@@ -10,22 +10,30 @@
   'use strict';
   const Loops = global.Loops = global.Loops || {};
 
-  const COLORS = ['', 'red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'violet', 'magenta'];
+  // The first colors are the ones files have always had. The rest came with
+  // patterns and gradients, and so did custom colors, written as '#rrggbb'.
+  const OLD_COLORS = ['', 'red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'violet', 'magenta'];
+  const COLORS = OLD_COLORS.concat(['rose', 'amber', 'olive', 'lime', 'mint', 'teal', 'sky', 'indigo', 'purple', 'brown', 'slate', 'gray']);
+  const PATTERNS = ['', 'dots', 'stripes', 'hatch', 'grid', 'waves'];
+  const GRADIENTS = ['', 'center', 'top', 'side'];
+  const isColor = value => COLORS.includes(value) || (typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value));
+  // Colors typed by hand may be in capitals.
+  const readColor = value => (typeof value === 'string' && isColor(value.toLowerCase()) ? value.toLowerCase() : '');
   const FILE_FORMAT = 'loop-tool';
   const CLIP_FORMAT = 'loop-tool-clip';
   // Version 3 added checkpoints, which older copies of the app would read as
-  // loops. Files without checkpoints keep version 2, so that older copies can
-  // still open them.
-  const VERSION = 3;
+  // loops, and version 4 the newer colors, patterns and gradients, which they
+  // would drop. A file gets the lowest version that can hold it, so that older
+  // copies can still open what they can show.
+  const VERSION = 4;
+  const POINTS = 3;
   const PLAIN = 2;
   // Clips have versions of their own. A clip with several loops has a higher
   // version, so that older copies of the app refuse it instead of pasting only
-  // a part. Versions 1 and 2 are single loops and 3 is a group, all without
-  // checkpoints; 4 and 5 are the same with checkpoints.
-  const CLIP_ONE = 4;
-  const CLIP_GROUP = 5;
-  const OLD_ONE = 2;
-  const OLD_GROUP = 3;
+  // a part. Versions 1 and 2 are single loops and 3 is a group, all plain; 4
+  // and 5 are the same with checkpoints, and 6 and 7 with the newer fills.
+  const CLIP_ONES = [2, 4, 6];
+  const CLIP_GROUPS = [3, 5, 7];
 
   // IDs are random rather than counted, so that loops pasted from another
   // window or restored by undo can never collide with newly made ones.
@@ -219,9 +227,27 @@
     return Object.keys(patch).some(key => object[key] !== patch[key]);
   }
 
+  // A pattern or gradient that is not set is left out, so that a body without
+  // them looks the same as one that never had them. Checkpoints have neither.
   function setBody(doc, bodyId, patch) {
     const body = findBody(doc, bodyId);
-    return changes(body, patch) ? replaceBody(doc, bodyId, Object.assign({}, body, patch)) : doc;
+    if (isCheckpoint(body) && ('pattern' in patch || 'gradient' in patch)) {
+      patch = Object.assign({}, patch);
+      delete patch.pattern;
+      delete patch.gradient;
+    }
+    // Missing and empty count as the same, so that clearing a fill that is not
+    // there is no change.
+    if (!Object.keys(patch).some(key => (body[key] || '') !== (patch[key] || ''))) return doc;
+    // The pattern and gradient follow the color, in the order in which files
+    // are read, so that saving again writes the same file.
+    const merged = Object.assign({}, body, patch), next = {};
+    Object.keys(merged).forEach(key => {
+      if (key === 'pattern' || key === 'gradient') return;
+      next[key] = merged[key];
+      if (key === 'color') Object.assign(next, fillOf(merged));
+    });
+    return replaceBody(doc, bodyId, next);
   }
 
   function setAfter(doc, loopId, after) {
@@ -457,7 +483,8 @@
   function createPrefab(doc, loopId) {
     const loop = findLoop(doc, loopId).loop;
     if (loop.prefab || isCheckpoint(loop)) return doc;
-    const prefab = { id: newId('p'), open: opensFree(doc, loop), label: loop.label, color: loop.color, lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids };
+    const prefab = Object.assign({ id: newId('p'), open: opensFree(doc, loop), label: loop.label, color: loop.color }, fillOf(loop),
+      { lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids });
     const next = replaceLoop(doc, loopId, { id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork });
     return Object.assign({}, next, { prefabs: next.prefabs.concat(prefab) });
   }
@@ -465,10 +492,9 @@
   // Kids get new IDs, because the prefab keeps the originals.
   function detached(doc, placement) {
     const body = findPrefab(doc, placement.prefab);
-    return {
-      id: placement.id, label: body.label, color: body.color, lead: body.lead, anyOrder: body.anyOrder,
-      kids: body.kids.map(cloneFresh), after: placement.after, inside: placement.inside, fork: placement.fork
-    };
+    return Object.assign({ id: placement.id, label: body.label, color: body.color }, fillOf(body), {
+      lead: body.lead, anyOrder: body.anyOrder, kids: body.kids.map(cloneFresh), after: placement.after, inside: placement.inside, fork: placement.fork
+    });
   }
 
   function makeIndependent(doc, loopId) {
@@ -526,22 +552,37 @@
 
   // ------------------------------------------------------------- clipboard
 
-  // Whether any of the loops or prefabs holds a checkpoint, at any depth.
-  function hasCheckpoint(loops, prefabs) {
-    const open = loops.concat(...prefabs.map(p => p.kids));
+  // The pattern and gradient of a body, if it has any.
+  function fillOf(body) {
+    const fill = {};
+    if (body.pattern) fill.pattern = body.pattern;
+    if (body.gradient) fill.gradient = body.gradient;
+    return fill;
+  }
+
+  /*
+   * What the loops and prefabs need, at any depth: 0 for nothing new, 1 for
+   * checkpoints, 2 for the newer colors, patterns or gradients. It picks the
+   * version of files and clips.
+   */
+  function needs(loops, prefabs) {
+    const open = loops.concat(prefabs);
+    let level = 0;
     while (open.length) {
       const loop = open.pop();
-      if (isCheckpoint(loop)) return true;
-      if (!loop.prefab) open.push(...loop.kids);
+      if (loop.prefab) continue;
+      if (loop.pattern || loop.gradient || !OLD_COLORS.includes(loop.color)) return 2;
+      if (isCheckpoint(loop)) level = 1;
+      open.push(...loop.kids);
     }
-    return false;
+    return level;
   }
 
   // The clip carries the definitions of all prefabs it uses, so that it can be
   // pasted into another window, or after the prefab was deleted.
   function copyLoop(doc, loopId) {
     const [loop] = lift(doc, [loopId]), prefabs = [...prefabsIn(doc, [loop])].map(id => findPrefab(doc, id));
-    return { format: CLIP_FORMAT, version: hasCheckpoint([loop], prefabs) ? CLIP_ONE : OLD_ONE, open: opensFree(doc, loop), loop, prefabs };
+    return { format: CLIP_FORMAT, version: CLIP_ONES[needs([loop], prefabs)], open: opensFree(doc, loop), loop, prefabs };
   }
 
   // Free-standing loops also keep their position, and with it the distances
@@ -550,7 +591,7 @@
     if (ids.length === 1) return copyLoop(doc, ids[0]);
     const loops = lift(doc, ids), prefabs = [...prefabsIn(doc, loops)].map(id => findPrefab(doc, id));
     return {
-      format: CLIP_FORMAT, version: hasCheckpoint(loops, prefabs) ? CLIP_GROUP : OLD_GROUP, prefabs,
+      format: CLIP_FORMAT, version: CLIP_GROUPS[needs(loops, prefabs)], prefabs,
       loops: loops.map(loop => {
         const root = findRoot(doc, loop.id);
         return Object.assign({ loop, open: opensFree(doc, loop) }, root ? { x: root.x, y: root.y } : null);
@@ -578,12 +619,12 @@
     if (!text || text.indexOf(CLIP_FORMAT) < 0) return null;
     try {
       const data = JSON.parse(text);
-      if (data.format !== CLIP_FORMAT || !(Number.isInteger(data.version) && data.version >= 1 && data.version <= CLIP_GROUP)) return null;
-      if (data.version === OLD_GROUP || data.version === CLIP_GROUP) return parseGroup(data);
+      if (data.format !== CLIP_FORMAT || !(Number.isInteger(data.version) && data.version >= 1 && data.version <= CLIP_GROUPS[2])) return null;
+      if (CLIP_GROUPS.includes(data.version)) return parseGroup(data);
       const doc = readContent({ roots: [{ loop: data.loop, open: data.open }], prefabs: data.prefabs }, true);
       // Reading it like a free-standing loop drops its side, which a copy keeps.
       const copied = Object.assign({}, doc.roots[0].loop, { inside: data.loop.inside === true && !isCheckpoint(doc.roots[0].loop) });
-      return { format: CLIP_FORMAT, version: hasCheckpoint([copied], doc.prefabs) ? CLIP_ONE : OLD_ONE, open: doc.roots[0].open, loop: copied, prefabs: doc.prefabs };
+      return { format: CLIP_FORMAT, version: CLIP_ONES[needs([copied], doc.prefabs)], open: doc.roots[0].open, loop: copied, prefabs: doc.prefabs };
     } catch (error) {
       return null;
     }
@@ -601,13 +642,13 @@
       const before = i ? loops[i - 1].loop : null;
       if (loop.fork && !(before && !before.fork && !isCheckpoint(before) && before.inside !== loop.inside)) loop.fork = false;
     });
-    return { format: CLIP_FORMAT, version: hasCheckpoint(loops.map(item => item.loop), doc.prefabs) ? CLIP_GROUP : OLD_GROUP, loops, prefabs: doc.prefabs };
+    return { format: CLIP_FORMAT, version: CLIP_GROUPS[needs(loops.map(item => item.loop), doc.prefabs)], loops, prefabs: doc.prefabs };
   }
 
   // ----------------------------------------------------------------- files
 
   function serialize(doc, view) {
-    const version = hasCheckpoint(doc.roots.map(root => root.loop), doc.prefabs) ? VERSION : PLAIN;
+    const version = [PLAIN, POINTS, VERSION][needs(doc.roots.map(root => root.loop), doc.prefabs)];
     const data = { format: FILE_FORMAT, version, roots: doc.roots, prefabs: doc.prefabs };
     if (view) data.view = { x: view.x, y: view.y, z: view.z };
     return JSON.stringify(data, null, 1);
@@ -647,7 +688,7 @@
       if (raw.checkpoint === true) {
         // The fields come in the order that createCheckpoint() gives them, so that
         // saving again writes the same file.
-        return Object.assign({ id, label: text(raw.label), color: COLORS.includes(raw.color) ? raw.color : '', lead: '', anyOrder: false, kids: [] },
+        return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: [] },
           readPlace(raw), { inside: false, fork: false, checkpoint: true });
       }
       return Object.assign({ id }, readBody(raw), readPlace(raw));
@@ -663,10 +704,10 @@
       });
       return kids;
     };
-    const readBody = raw => ({
-      label: text(raw.label), color: COLORS.includes(raw.color) ? raw.color : '', lead: text(raw.lead), anyOrder: raw.anyOrder === true,
-      kids: readKids(Array.isArray(raw.kids) ? raw.kids : [])
-    });
+    // Unknown patterns and gradients are dropped, and unknown colors become none.
+    const readBody = raw => Object.assign({ label: text(raw.label), color: readColor(raw.color) },
+      fillOf({ pattern: PATTERNS.includes(raw.pattern) ? raw.pattern : '', gradient: GRADIENTS.includes(raw.gradient) ? raw.gradient : '' }),
+      { lead: text(raw.lead), anyOrder: raw.anyOrder === true, kids: readKids(Array.isArray(raw.kids) ? raw.kids : []) });
     // Prefabs in older files do not say whether they are open. A placement that is
     // an open line on the canvas shows it; otherwise they are circles.
     const isOpen = p => (typeof p.open === 'boolean' ? p.open : data.roots.some(r => r && r.open && r.loop && r.loop.prefab === p.id));
@@ -771,7 +812,7 @@
   }
 
   Loops.model = {
-    COLORS, VERSION, History, CHECKPOINT_FREE,
+    COLORS, OLD_COLORS, PATTERNS, GRADIENTS, isColor, VERSION, History, CHECKPOINT_FREE,
     createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,

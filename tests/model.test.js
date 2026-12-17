@@ -194,7 +194,7 @@
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":4,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":5,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -771,7 +771,52 @@
     // Version 2 files and clips have no checkpoints and still open.
     ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
     ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
-    equal(M.parseClip('{"format":"loop-tool-clip","version":6,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+    equal(M.parseClip('{"format":"loop-tool-clip","version":8,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+  });
+
+  test('fills: more colors, patterns and gradients are saved, copied and shared by prefabs', () => {
+    let doc = M.insert(M.createDoc(), loop('A', [loop('B'), point('p')]), { x: 0, y: 0 });
+    const plain = M.serialize(doc);
+    equal(JSON.parse(plain).version, 3, 'with only a checkpoint a file has version 3');
+    doc = M.setBody(doc, 'B', { color: 'teal', pattern: 'dots', gradient: 'center' });
+    let b = M.findLoop(doc, 'B').loop;
+    equal([b.color, b.pattern, b.gradient], ['teal', 'dots', 'center']);
+    equal(M.setBody(doc, 'B', { pattern: 'dots' }), doc, 'the same fill again is no change');
+    b = M.findLoop(M.setBody(doc, 'B', { pattern: '', gradient: '' }), 'B').loop;
+    ok(!('pattern' in b) && !('gradient' in b), 'a cleared pattern or gradient is left out');
+    equal(M.setBody(M.insert(M.createDoc(), loop('X'), { x: 0, y: 0 }), 'X', { pattern: '' }).roots[0].loop.pattern, undefined);
+    const p = M.findLoop(M.setBody(doc, 'p', { color: '#12ab34', pattern: 'grid', gradient: 'top' }), 'p').loop;
+    equal([p.color, p.pattern, p.gradient], ['#12ab34', undefined, undefined], 'a checkpoint takes the color only');
+    // Saving and loading keeps the fill, and the file says that it needs this version.
+    const file = M.serialize(doc);
+    equal(JSON.parse(file).version, 4);
+    equal(M.parse(file).doc, doc, 'a fill survives saving and loading');
+    equal(JSON.parse(M.serialize(M.setBody(M.insert(M.createDoc(), loop('A'), { x: 0, y: 0 }), 'A', { color: 'sky' }))).version, 4, 'a newer color needs version 4');
+    // Clips get versions 6 and 7 with fills, and read back.
+    const one = M.copyLoop(doc, 'A'), group = M.copyGroup(M.insert(doc, loop('C'), { x: 400, y: 0 }), ['A', 'C']);
+    equal([one.version, group.version], [6, 7]);
+    equal(M.parseClip(JSON.stringify(one)).loop.kids[0].pattern, 'dots');
+    equal(M.parseClip(JSON.stringify(group)).loops[0].loop.kids[0].gradient, 'center');
+    // A prefab carries the fill to every placement, and keeps it when one is made independent.
+    let shared = M.createPrefab(doc, 'B');
+    const id = shared.prefabs[0].id;
+    equal([shared.prefabs[0].pattern, shared.prefabs[0].gradient], ['dots', 'center']);
+    shared = M.insert(shared, M.createPlacement(id), { x: 400, y: 0 });
+    shared = M.setBody(shared, id, { pattern: 'waves' });
+    equal(shared.roots.map(r => M.bodyOf(shared, M.findLoop(shared, 'B').loop).pattern), ['waves', 'waves']);
+    const own = M.findLoop(M.makeIndependent(shared, 'B'), 'B').loop;
+    equal([own.pattern, own.gradient, own.prefab], ['waves', 'center', undefined]);
+  });
+
+  test('fills are read with care, and old colors stay as they were', () => {
+    const read = raw => M.parse(JSON.stringify({ format: 'loop-tool', version: 4, prefabs: [], roots: [{ loop: Object.assign({ id: 'A' }, raw) }] })).doc.roots[0].loop;
+    const old = read({ color: 'red' });
+    equal([old.color, 'pattern' in old, 'gradient' in old], ['red', false, false]);
+    equal([read({ color: 'chartreuse' }).color, read({ color: '#12AB34' }).color, read({ color: '#12ab3' }).color], ['', '#12ab34', '']);
+    const odd = read({ pattern: 'zigzag', gradient: 'spiral' });
+    ok(!('pattern' in odd) && !('gradient' in odd), 'unknown patterns and gradients are dropped');
+    equal([read({ pattern: 'hatch' }).pattern, read({ gradient: 'side' }).gradient], ['hatch', 'side']);
+    ok(M.OLD_COLORS.every(color => M.COLORS.includes(color)) && M.COLORS.length >= 16, 'the palette grew and kept the old colors');
   });
 
   test('a checkpoint is a dot on the line, and takes less room than a loop', () => {

@@ -5,6 +5,8 @@
   --ink: #22262b; --muted: #62676e; --ring: #8d9299; --accent: #2f6fde; --danger: #b3382c;
   --shadow: 0 2px 10px rgba(0, 0, 0, .12);
   --tint-none: var(--canvas); --ink-none: var(--ink);
+  /* Patterns are a darker tone of a loop's color in light mode and a lighter one in dark mode. A gradient is a sheen of light. */
+  --pattern: #000; --pattern-alpha: .075; --sheen-alpha: .55;
   --tint-red: #fbe1de; --ink-red: #98291f;
   --tint-orange: #fde5d1; --ink-orange: #8a4510;
   --tint-yellow: #faefbf; --ink-yellow: #6d5604;
@@ -13,6 +15,19 @@
   --tint-blue: #dde9fb; --ink-blue: #214f95;
   --tint-violet: #e7e1fb; --ink-violet: #573fa8;
   --tint-magenta: #fadfee; --ink-magenta: #922d69;
+  /* The newer colors share one lightness per mode, so that labels read the same on all of them. */
+  --tint-rose: oklch(.935 0.04 8); --ink-rose: oklch(.43 0.13 8);
+  --tint-amber: oklch(.935 0.05 72); --ink-amber: oklch(.43 0.11 72);
+  --tint-olive: oklch(.935 0.04 112); --ink-olive: oklch(.43 0.09 112);
+  --tint-lime: oklch(.935 0.05 130); --ink-lime: oklch(.43 0.12 130);
+  --tint-mint: oklch(.935 0.04 162); --ink-mint: oklch(.43 0.1 162);
+  --tint-teal: oklch(.935 0.035 205); --ink-teal: oklch(.43 0.09 205);
+  --tint-sky: oklch(.935 0.035 232); --ink-sky: oklch(.43 0.11 232);
+  --tint-indigo: oklch(.935 0.04 275); --ink-indigo: oklch(.43 0.14 275);
+  --tint-purple: oklch(.935 0.04 315); --ink-purple: oklch(.43 0.14 315);
+  --tint-brown: oklch(.935 0.025 55); --ink-brown: oklch(.43 0.07 55);
+  --tint-slate: oklch(.935 0.015 250); --ink-slate: oklch(.43 0.04 250);
+  --tint-gray: oklch(.935 0 0); --ink-gray: oklch(.43 0 0);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -27,6 +42,19 @@
     --tint-blue: #1f3658; --ink-blue: #accaf6;
     --tint-violet: #372e5f; --ink-violet: #cbbff6;
     --tint-magenta: #4c2441; --ink-magenta: #f1b4d9;
+    --tint-rose: oklch(.32 0.055 8); --ink-rose: oklch(.85 0.08 8);
+    --tint-amber: oklch(.32 0.055 72); --ink-amber: oklch(.85 0.09 72);
+    --tint-olive: oklch(.32 0.045 112); --ink-olive: oklch(.85 0.07 112);
+    --tint-lime: oklch(.32 0.055 130); --ink-lime: oklch(.85 0.09 130);
+    --tint-mint: oklch(.32 0.05 162); --ink-mint: oklch(.85 0.08 162);
+    --tint-teal: oklch(.32 0.05 205); --ink-teal: oklch(.85 0.07 205);
+    --tint-sky: oklch(.32 0.05 232); --ink-sky: oklch(.85 0.08 232);
+    --tint-indigo: oklch(.32 0.06 275); --ink-indigo: oklch(.85 0.08 275);
+    --tint-purple: oklch(.32 0.06 315); --ink-purple: oklch(.85 0.08 315);
+    --tint-brown: oklch(.32 0.035 55); --ink-brown: oklch(.85 0.05 55);
+    --tint-slate: oklch(.32 0.02 250); --ink-slate: oklch(.85 0.03 250);
+    --tint-gray: oklch(.32 0 0); --ink-gray: oklch(.85 0 0);
+    --pattern: #fff; --pattern-alpha: .07; --sheen-alpha: .09;
   }
 }
 
@@ -123,12 +151,20 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .area { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 1.2px; stroke-linejoin: round; }
 .ghost { stroke: var(--ink); stroke-width: 2px; fill-opacity: .55; }
 .ghost.blocked { stroke: var(--danger); stroke-dasharray: 4 4; }
-.tint-none { fill: var(--tint-none); } .tint-red { fill: var(--tint-red); } .tint-orange { fill: var(--tint-orange); }
-.tint-yellow { fill: var(--tint-yellow); } .tint-green { fill: var(--tint-green); } .tint-aqua { fill: var(--tint-aqua); }
-.tint-blue { fill: var(--tint-blue); } .tint-violet { fill: var(--tint-violet); } .tint-magenta { fill: var(--tint-magenta); }
-.ink-none { fill: var(--ink-none); } .ink-red { fill: var(--ink-red); } .ink-orange { fill: var(--ink-orange); }
-.ink-yellow { fill: var(--ink-yellow); } .ink-green { fill: var(--ink-green); } .ink-aqua { fill: var(--ink-aqua); }
-.ink-blue { fill: var(--ink-blue); } .ink-violet { fill: var(--ink-violet); } .ink-magenta { fill: var(--ink-magenta); }
+.tint-none { fill: var(--tint-none); } .tint-red { fill: var(--tint-red); } .tint-orange { fill: var(--tint-orange); } .tint-yellow { fill: var(--tint-yellow); }
+.tint-green { fill: var(--tint-green); } .tint-aqua { fill: var(--tint-aqua); } .tint-blue { fill: var(--tint-blue); } .tint-violet { fill: var(--tint-violet); }
+.tint-magenta { fill: var(--tint-magenta); } .tint-rose { fill: var(--tint-rose); } .tint-amber { fill: var(--tint-amber); } .tint-olive { fill: var(--tint-olive); }
+.tint-lime { fill: var(--tint-lime); } .tint-mint { fill: var(--tint-mint); } .tint-teal { fill: var(--tint-teal); } .tint-sky { fill: var(--tint-sky); }
+.tint-indigo { fill: var(--tint-indigo); } .tint-purple { fill: var(--tint-purple); } .tint-brown { fill: var(--tint-brown); } .tint-slate { fill: var(--tint-slate); }
+.tint-gray { fill: var(--tint-gray); }
+.ink-none { fill: var(--ink-none); } .ink-red { fill: var(--ink-red); } .ink-orange { fill: var(--ink-orange); } .ink-yellow { fill: var(--ink-yellow); }
+.ink-green { fill: var(--ink-green); } .ink-aqua { fill: var(--ink-aqua); } .ink-blue { fill: var(--ink-blue); } .ink-violet { fill: var(--ink-violet); }
+.ink-magenta { fill: var(--ink-magenta); } .ink-rose { fill: var(--ink-rose); } .ink-amber { fill: var(--ink-amber); } .ink-olive { fill: var(--ink-olive); }
+.ink-lime { fill: var(--ink-lime); } .ink-mint { fill: var(--ink-mint); } .ink-teal { fill: var(--ink-teal); } .ink-sky { fill: var(--ink-sky); }
+.ink-indigo { fill: var(--ink-indigo); } .ink-purple { fill: var(--ink-purple); } .ink-brown { fill: var(--ink-brown); } .ink-slate { fill: var(--ink-slate); }
+.ink-gray { fill: var(--ink-gray); }
+.patterned { opacity: var(--pattern-alpha); } .pat-dot { fill: var(--pattern); } .pat-line { fill: none; stroke: var(--pattern); }
+.sheen { stop-color: #fff; stop-opacity: var(--sheen-alpha); } .sheen.none { stop-opacity: 0; }
 
 #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
 #empty .logo { width: min(340px, 60%); margin-bottom: 22px; }
@@ -155,6 +191,17 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .swatch { width: 22px; min-height: 22px; height: 22px; padding: 0; border-radius: 50%; }
 .swatch[aria-checked="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
 .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#selectionBar .fillPanel { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--border); max-width: 560px; }
+#selectionBar .fillPanel .group { display: flex; align-items: flex-start; gap: 6px; }
+#selectionBar .fillPanel .group > .info { width: 62px; flex: none; padding-top: 3px; }
+#selectionBar .fillPanel .custom { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); margin-left: 4px; }
+#selectionBar .fillPanel input[type="color"] { width: 26px; height: 22px; padding: 0 1px; border-radius: 4px; cursor: pointer; }
+.choice { width: 30px; height: 30px; padding: 2px; }
+.choice svg { width: 24px; height: 24px; display: block; }
+.choice[aria-checked="true"] { border-color: var(--ink); }
+/* The previews are small, so their patterns and gradients are stronger than on the canvas. */
+.choice .patterned { opacity: calc(var(--pattern-alpha) * 4); }
+.choice .sheen { stop-opacity: calc(var(--sheen-alpha) * 3); } .choice .sheen.none { stop-opacity: 0; }
 
 #toast {
   position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: var(--ink); color: var(--canvas);

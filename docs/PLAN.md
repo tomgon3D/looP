@@ -104,6 +104,14 @@
 - Proposed: it is stored as a loop with `checkpoint: true`, so that selection, moving, copying, prefabs and undo work unchanged. Files with checkpoints are version 3 and clips 4 and 5; content without checkpoints keeps the older versions.
 - Proposed: all three uses keep the filled dot for now. A hollow dot or a flag for start and end are ideas for later.
 
+### Fills
+
+- Owner: more color options, and also subtle patterns and gradients.
+- Proposed: 20 colors and none, the first eight unchanged so old files look the same, plus a custom color. A custom color keeps its hue but takes the palette's lightness in each mode, so labels stay readable.
+- Proposed: patterns are dots, stripes, cross-hatching, a grid and waves, in a darker or lighter tone of the loop's own color. Gradients are a light sheen in the middle, at the top or at the upper left. Color, pattern and gradient are separate choices and combine; together they still look calm, so they are not exclusive. Checkpoints get colors only.
+- Proposed: a pattern's tile grows with its loop between 7 and 14 pixels and is anchored at the loop's center. Fixed on screen, patterns slid under moving loops; fully relative to the loop, they became noise on small loops and coarse on large ones. Loops under 22 pixels show no pattern or gradient.
+- Proposed: the selection bar keeps the eight main colors and opens the rest with "Fill". Files and clips with newer fills get the next versions (4, and 6 and 7), so older copies refuse them instead of dropping the fills.
+
 ### Prefabs
 
 - Owner: a loop can be saved as a prefab in a library, and dragged from there onto a parent.

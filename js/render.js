@@ -73,6 +73,76 @@
     return lines;
   }
 
+  // ------------------------------------------------------------------ fills
+
+  /*
+   * The name of a color in class names and CSS variables: 'tint-' plus it is
+   * the fill of a loop, 'ink-' plus it its text and dot. A custom color gets
+   * its rules the first time it is drawn. It keeps its hue and, up to a limit,
+   * its strength, but takes the lightness of the palette in each mode, so that
+   * labels stay readable on it.
+   */
+  const customs = new Set();
+  let customSheet = null;
+  function hue(color) {
+    if (!color) return 'none';
+    if (color[0] !== '#') return color;
+    const name = 'x' + color.slice(1);
+    if (!customs.has(name)) {
+      customs.add(name);
+      if (!customSheet) customSheet = document.head.appendChild(document.createElement('style'));
+      const [, c, h] = oklch(color), tone = (l, most) => 'oklch(' + l + ' ' + Math.min(c, most).toFixed(3) + ' ' + h.toFixed(1) + ')';
+      customSheet.textContent += ':root { --tint-' + name + ': light-dark(' + tone(0.935, 0.045) + ', ' + tone(0.32, 0.06) + '); '
+        + '--ink-' + name + ': light-dark(' + tone(0.43, 0.14) + ', ' + tone(0.85, 0.09) + '); }\n'
+        + '.tint-' + name + ' { fill: var(--tint-' + name + '); } .ink-' + name + ' { fill: var(--ink-' + name + '); }\n';
+    }
+    return name;
+  }
+
+  // Lightness, chroma and hue in degrees of a color written as '#rrggbb'.
+  function oklch(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+    const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    const B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return [L, Math.hypot(A, B), (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
+  }
+
+  /*
+   * Patterns are drawn in a tile of 10 by 10 units. On screen a tile is between
+   * TILE_MIN and TILE_MAX pixels wide, growing with the loop, and it is anchored
+   * at the loop's center, so the pattern moves with its loop instead of sliding
+   * under it. Loops smaller than PATTERN_ROOM have none, because it would only
+   * be noise there.
+   */
+  const PATTERNS = {
+    dots: { d: 'M5 3.6a1.4 1.4 0 1 0 .01 0Z', cls: 'pat-dot' },
+    stripes: { d: 'M-2 2L2 -2M0 10L10 0M8 12L12 8', cls: 'pat-line', width: 1.1 },
+    hatch: { d: 'M-2 2L2 -2M0 10L10 0M8 12L12 8M-2 8L2 12M0 0L10 10M8 -2L12 2', cls: 'pat-line', width: 0.8 },
+    grid: { d: 'M0 5H10M5 0V10', cls: 'pat-line', width: 0.8 },
+    waves: { d: 'M-5 5Q-2.5 2.6 0 5T5 5T10 5T15 5', cls: 'pat-line', width: 1.1 }
+  };
+  const TILE_MIN = 7, TILE_MAX = 14, PATTERN_ROOM = 22;
+
+  // Gradients are a sheen of light over the loop's own color, placed by the
+  // loop's circle rather than by the outline of its fill, which reaches out to
+  // the crossing.
+  const GRADIENTS = {
+    center: rec => ({ tag: 'radialGradient', attrs: { cx: num(rec.C[0]), cy: num(rec.C[1]), r: num(rec.r) } }),
+    top: rec => ({ tag: 'linearGradient', attrs: { x1: 0, x2: 0, y1: num(rec.C[1] - rec.r), y2: num(rec.C[1] + rec.r * 0.6) } }),
+    side: rec => ({
+      tag: 'linearGradient', attrs: { x1: num(rec.C[0] - rec.r * 0.7), y1: num(rec.C[1] - rec.r * 0.7), x2: num(rec.C[0] + rec.r * 0.5), y2: num(rec.C[1] + rec.r * 0.5) }
+    })
+  };
+
+  let renderers = 0;
+
   const num = v => String(Math.round(v * 100) / 100);
   const pathOf = pts => 'M' + pts.map(p => num(p[0]) + ' ' + num(p[1])).join('L');
 
@@ -81,6 +151,9 @@
   class Renderer {
     constructor(svg) {
       this.svg = svg;
+      // IDs of patterns and gradients are unique to this renderer, because the
+      // library draws its pictures with renderers of its own in the same page.
+      this.prefix = 'r' + (++renderers) + '-';
       this.groups = new Map();
       this.overlay = this.makeGroup();
       // Where labels ended up, so that they can be clicked.
@@ -90,8 +163,8 @@
     makeGroup() {
       const g = document.createElementNS(NS, 'g');
       const group = { g, layers: {}, items: new Map(), used: new Set() };
-      ['fill', 'glow', 'ring', 'line', 'mark', 'text'].forEach(name => {
-        group.layers[name] = g.appendChild(document.createElementNS(NS, 'g'));
+      ['defs', 'fill', 'glow', 'ring', 'line', 'mark', 'text'].forEach(name => {
+        group.layers[name] = g.appendChild(document.createElementNS(NS, name === 'defs' ? 'defs' : 'g'));
       });
       this.svg.appendChild(g);
       return group;
@@ -161,11 +234,7 @@
       this.taken = [];
       root.loops.forEach(rec => {
         if (rec.point) { this.drawPoint(group, rec); return; }
-        if (rec.fill) {
-          this.put(group, 'fill', rec.key, 'path', {
-            d: rec.fill.length ? pathOf(rec.fill) + 'Z' : '', class: rec.held ? 'fill held' : 'fill tint-' + (rec.body.color || 'none')
-          });
-        }
+        if (rec.fill) this.drawFill(group, rec);
         const own = rec.strokes.map(pathOf).join(''), ring = rec.ringLine.map(pathOf).join(''), d = own + ring;
         if (rec.key === ui.target) this.drawGlow(group, rec, 'target', 9, ring);
         else if (ui.selected && ui.selected.has(rec.key)) this.drawGlow(group, rec, 'selected', 7, ring);
@@ -193,6 +262,33 @@
       });
     }
 
+    // The fill of a loop, with its gradient and pattern on top. They share a
+    // group, so that they stay below the fills of loops drawn later.
+    drawFill(group, rec) {
+      const d = rec.fill.length ? pathOf(rec.fill) + 'Z' : '', body = rec.body, held = rec.held;
+      const wrap = this.put(group, 'fill', 'w' + rec.key, 'g', {});
+      this.put(group, 'fill', rec.key, 'path', { d, class: held ? 'fill held' : 'fill tint-' + hue(body.color) }, undefined, wrap);
+      const id = this.prefix + rec.key.replace(/[^\w-]/g, '_');
+      // A gradient is not seen on a loop too small for a pattern either.
+      const gradient = !held && d && rec.r >= PATTERN_ROOM && GRADIENTS[body.gradient];
+      if (gradient) {
+        const { tag, attrs } = gradient(rec);
+        const el = this.put(group, 'defs', 'g' + body.gradient + rec.key, tag, Object.assign({ id: id + '-g', gradientUnits: 'userSpaceOnUse' }, attrs));
+        [0, 1].forEach(offset => this.put(group, 'defs', 'gs' + offset + body.gradient + rec.key, 'stop', { offset, class: offset ? 'sheen none' : 'sheen' }, undefined, el));
+        this.put(group, 'fill', 'gf' + rec.key, 'path', { d, fill: 'url(#' + id + '-g)' }, undefined, wrap);
+      }
+      const pattern = !held && d && rec.r >= PATTERN_ROOM && PATTERNS[body.pattern];
+      if (pattern) {
+        const k = clamp(rec.r * 0.08, TILE_MIN, TILE_MAX) / 10;
+        const el = this.put(group, 'defs', 'p' + rec.key, 'pattern', {
+          id: id + '-p', patternUnits: 'userSpaceOnUse', width: 10, height: 10,
+          patternTransform: 'translate(' + num(rec.C[0]) + ' ' + num(rec.C[1]) + ') scale(' + num(k) + ')'
+        });
+        this.put(group, 'defs', 'pc' + rec.key, 'path', { d: pattern.d, class: pattern.cls, 'stroke-width': pattern.width || 0 }, undefined, el);
+        this.put(group, 'fill', 'pf' + rec.key, 'path', { d, fill: 'url(#' + id + '-p)', class: 'patterned' }, undefined, wrap);
+      }
+    }
+
     // A checkpoint is a filled dot on the line of its loop, drawn over it. Its
     // glow is a ring around it.
     drawPoint(group, rec) {
@@ -200,7 +296,7 @@
       const glow = rec.key === ui.target ? 'target' : ui.selected && ui.selected.has(rec.key) ? 'selected' : rec.key === ui.hoverLoop ? 'near' : null;
       if (glow) this.put(group, 'glow', 'g' + rec.key, 'circle', { cx, cy, r: num(rec.r + 2), class: 'glow ' + glow, 'stroke-width': 6 });
       this.put(group, 'mark', 'p' + rec.key, 'circle', {
-        cx, cy, r: num(rec.r), class: rec.held ? 'dot held' : 'dot ink-' + (rec.body.color || 'none'), 'stroke-width': num(lineWidth(rec.parent.r))
+        cx, cy, r: num(rec.r), class: rec.held ? 'dot held' : 'dot ink-' + hue(rec.body.color), 'stroke-width': num(lineWidth(rec.parent.r))
       });
     }
 
@@ -256,7 +352,7 @@
         const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
         this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: w + 6, h: POINT_TEXT * 2, rec });
         this.taken.push({ x: left, y: y - POINT_TEXT / 2, w, h: POINT_TEXT });
-        if (!editing) this.text(group, 'n' + rec.key, label, x, y, POINT_TEXT, 'name ink-' + (rec.body.color || 'none'), anchor);
+        if (!editing) this.text(group, 'n' + rec.key, label, x, y, POINT_TEXT, 'name ink-' + hue(rec.body.color), anchor);
         return;
       }
       const { x, y, clear, fit, w, h } = this.placeName(rec);
@@ -285,7 +381,7 @@
         bottom = h / 2;
         if (!editing) {
           fit.lines.forEach((line, i) => {
-            this.text(group, 'n' + i + rec.key, line, x, y + (i - (fit.lines.length - 1) / 2) * step, fit.px, 'name ink-' + (rec.body.color || 'none'), 'middle');
+            this.text(group, 'n' + i + rec.key, line, x, y + (i - (fit.lines.length - 1) / 2) * step, fit.px, 'name ink-' + hue(rec.body.color), 'middle');
           });
         }
       }
@@ -299,7 +395,7 @@
     // The small diamond that marks a linked placement.
     drawMarker(group, rec, x, y, s) {
       this.put(group, 'mark', 'm' + rec.key, 'path', {
-        d: pathOf([[x, y - s], [x + s, y], [x, y + s], [x - s, y]]) + 'Z', class: 'marker ink-' + ((!rec.flat && rec.body.color) || 'none')
+        d: pathOf([[x, y - s], [x + s, y], [x, y + s], [x - s, y]]) + 'Z', class: 'marker ink-' + hue(!rec.flat && rec.body.color)
       });
     }
 
@@ -339,12 +435,12 @@
     drawGhost(ghost) {
       const [x, y] = ghost.at;
       this.put(this.overlay, 'fill', 'g', 'circle', {
-        cx: num(x), cy: num(y), r: num(ghost.r), class: 'ghost tint-' + (ghost.color || 'none') + (ghost.blocked ? ' blocked' : '')
+        cx: num(x), cy: num(y), r: num(ghost.r), class: 'ghost tint-' + hue(ghost.color) + (ghost.blocked ? ' blocked' : '')
       });
       const fit = ghost.label && fitName(ghost.label, ghost.r);
       if (fit) {
         fit.lines.forEach((line, i) => {
-          this.text(this.overlay, 'g' + i, line, x, y + (i - (fit.lines.length - 1) / 2) * fit.px * 1.15, fit.px, 'name ink-' + (ghost.color || 'none'), 'middle');
+          this.text(this.overlay, 'g' + i, line, x, y + (i - (fit.lines.length - 1) / 2) * fit.px * 1.15, fit.px, 'name ink-' + hue(ghost.color), 'middle');
         });
       }
       if (ghost.blocked) this.text(this.overlay, 'gb', ghost.blocked, x, y + ghost.r + 16, 12, 'note over', 'middle');
@@ -428,5 +524,5 @@
     };
   }
 
-  Loops.render = { Renderer, hasRoom, labelSpot, nameSpot, textWidth };
+  Loops.render = { Renderer, hasRoom, labelSpot, nameSpot, textWidth, hue, PATTERNS, GRADIENTS };
 })(window);

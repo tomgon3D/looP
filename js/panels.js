@@ -144,24 +144,109 @@
 
   // --------------------------------------------------------- selection bar
 
-  function swatches(current) {
+  // The short row of colors: the main ones, and the current one if it is
+  // another. The fill button opens all colors, patterns and gradients.
+  let fillOpen = false;
+  const MAIN = M.OLD_COLORS;
+  const colorName = color => (!color ? 'No color' : color[0] === '#' ? 'Custom ' + color : color[0].toUpperCase() + color.slice(1));
+
+  function swatch(color, current) {
+    const name = colorName(color), element = button('color-' + color, '', () => app.setColor(color));
+    element.className = 'swatch';
+    element.title = name;
+    element.setAttribute('aria-label', name);
+    element.setAttribute('role', 'radio');
+    element.setAttribute('aria-checked', String(color === current));
+    const tone = Loops.render.hue(color);
+    element.style.background = color ? 'var(--tint-' + tone + ')'
+      : 'linear-gradient(135deg, var(--canvas) 46%, var(--muted) 46% 54%, var(--canvas) 54%)';
+    element.style.borderColor = color ? 'var(--ink-' + tone + ')' : 'var(--muted)';
+    return element;
+  }
+
+  // `fill` has the color, pattern and gradient that all selected loops share;
+  // each is null where they differ.
+  function swatches(fill, point) {
     const group = make('span', { className: 'row' });
     group.setAttribute('role', 'radiogroup');
     group.setAttribute('aria-label', 'Color');
-    M.COLORS.forEach(color => {
-      const name = color ? color[0].toUpperCase() + color.slice(1) : 'No color';
-      const element = button('color-' + color, '', () => app.setColor(color));
-      element.className = 'swatch';
-      element.title = name;
-      element.setAttribute('aria-label', name);
-      element.setAttribute('role', 'radio');
-      element.setAttribute('aria-checked', String(color === current));
-      element.style.background = color ? 'var(--tint-' + color + ')'
-        : 'linear-gradient(135deg, var(--canvas) 46%, var(--muted) 46% 54%, var(--canvas) 54%)';
-      element.style.borderColor = color ? 'var(--ink-' + color + ')' : 'var(--muted)';
-      group.append(element);
-    });
+    const shown = fill.color !== null && !MAIN.includes(fill.color) ? MAIN.concat(fill.color) : MAIN;
+    shown.forEach(color => group.append(swatch(color, fill.color)));
+    const more = button('fill', point ? 'More colors' : 'Fill', () => { fillOpen = !fillOpen; drawSelection(); });
+    more.title = point ? 'All colors' : 'All colors, patterns and gradients';
+    more.setAttribute('aria-expanded', String(fillOpen));
+    more.setAttribute('aria-pressed', String(fillOpen));
+    group.append(more);
     return group;
+  }
+
+  // A small circle in the current color, with a pattern or gradient.
+  function preview(kind, name, fill) {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), id = 'fill-' + kind + '-' + name;
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const tone = Loops.render.hue(fill.color || '');
+    let defs = '', over = '';
+    if (kind === 'pattern' && name) {
+      const pattern = Loops.render.PATTERNS[name];
+      defs = '<pattern id="' + id + '" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="translate(12 12) scale(.7)">'
+        + '<path class="' + pattern.cls + '" stroke-width="' + (pattern.width || 0) + '" d="' + pattern.d + '"/></pattern>';
+      over = '<circle cx="12" cy="12" r="10" class="patterned" fill="url(#' + id + ')"/>';
+    }
+    if (kind === 'gradient' && name) {
+      const at = { center: 'cx="12" cy="12" r="10"', top: 'x1="0" x2="0" y1="2" y2="18"', side: 'x1="5" y1="5" x2="18" y2="18"' }[name];
+      const tag = name === 'center' ? 'radialGradient' : 'linearGradient';
+      defs = '<' + tag + ' id="' + id + '" gradientUnits="userSpaceOnUse" ' + at + '><stop offset="0" class="sheen"/><stop offset="1" class="sheen none"/></' + tag + '>';
+      over = '<circle cx="12" cy="12" r="10" fill="url(#' + id + ')"/>';
+    }
+    svg.innerHTML = '<defs>' + defs + '</defs><circle cx="12" cy="12" r="10" class="tint-' + tone + '" stroke="var(--ink-' + tone + ')" stroke-width="1"/>' + over;
+    return svg;
+  }
+
+  const PATTERN_NAMES = { '': 'No pattern', dots: 'Dots', stripes: 'Stripes', hatch: 'Cross-hatching', grid: 'Grid', waves: 'Waves' };
+  const GRADIENT_NAMES = { '': 'No gradient', center: 'Lighter in the middle', top: 'Lighter at the top', side: 'Lighter at the upper left' };
+
+  // All colors, a custom color, and for loops the patterns and gradients.
+  function fillPanel(fill, point) {
+    const panel = make('div', { className: 'fillPanel' });
+    const colors = make('div', { className: 'row' });
+    colors.setAttribute('role', 'radiogroup');
+    colors.setAttribute('aria-label', 'All colors');
+    M.COLORS.forEach(color => colors.append(swatch(color, fill.color)));
+    const custom = make('input', { type: 'color', value: fill.color && fill.color[0] === '#' ? fill.color : '#3a7bd5' });
+    custom.title = 'Any color. Its lightness is set for each mode, so that labels stay readable.';
+    custom.setAttribute('aria-label', 'Custom color');
+    custom.dataset.key = 'custom-color';
+    // The picker reports every move while it is open, but only its last
+    // color becomes a step of undo.
+    custom.onchange = () => app.setColor(custom.value.toLowerCase());
+    colors.append(make('label', { className: 'custom' }, custom, 'Custom'));
+    panel.append(make('div', { className: 'group' }, make('span', { className: 'info', textContent: point ? 'Color' : 'Colors' }), colors));
+    if (point) return panel;
+    const choices = (kind, names, current) => {
+      const row = make('div', { className: 'row' });
+      row.setAttribute('role', 'radiogroup');
+      row.setAttribute('aria-label', kind === 'pattern' ? 'Pattern' : 'Gradient');
+      Object.entries(names).forEach(([name, title]) => {
+        const element = button(kind + '-' + name, '', () => app.setFill({ [kind]: name }));
+        element.className = 'choice';
+        element.title = title;
+        element.setAttribute('aria-label', title);
+        element.setAttribute('role', 'radio');
+        element.setAttribute('aria-checked', String(current === name));
+        element.append(preview(kind, name, fill));
+        row.append(element);
+      });
+      return make('div', { className: 'group' }, make('span', { className: 'info', textContent: kind === 'pattern' ? 'Pattern' : 'Gradient' }), row);
+    };
+    panel.append(choices('pattern', PATTERN_NAMES, fill.pattern), choices('gradient', GRADIENT_NAMES, fill.gradient));
+    return panel;
+  }
+
+  // The fill that all bodies share, with null where they differ.
+  function sharedFill(bodies) {
+    const one = key => { const values = new Set(bodies.map(body => body[key] || '')); return values.size === 1 ? [...values][0] : null; };
+    return { color: one('color'), pattern: one('pattern'), gradient: one('gradient') };
   }
 
   const info = text => make('span', { className: 'info', textContent: text });
@@ -208,6 +293,8 @@
     return buttons;
   }
 
+  const withFill = (row, fill, point) => (fillOpen ? [row, fillPanel(fill, point)] : [row]);
+
   function drawSelection() {
     const bar = $('selectionBar'), s = app.selection;
     bar.hidden = !s || editor.active || canvas.dragging;
@@ -222,19 +309,19 @@
       name.onkeydown = event => { if (event.key === 'Enter') name.blur(); };
       const shape = button('open', prefab.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
       shape.title = 'The form of new placements on the canvas. Loops that are there already keep theirs.';
-      row.append(name, swatches(prefab.color), orderSwitch(prefab), shape, separator(),
+      row.append(name, swatches(sharedFill([prefab])), orderSwitch(prefab), shape, separator(),
         info(places(M.prefabUsage(app.doc).get(s.id).onCanvas)),
         button('place', 'Place on canvas', () => { app.selection = null; app.placePrefab(s.id); }),
         button('delete', 'Delete prefab (its loops stay)', () => app.remove(), 'trash'));
-      bar.replaceChildren(row);
+      bar.replaceChildren(...withFill(row, sharedFill([prefab]), false));
       return;
     }
     if (s.type === 'loops') {
-      const colors = new Set(app.selectedBodies().map(body => body.color));
-      row.append(info(s.paths.length + ' loops'), swatches(colors.size === 1 ? [...colors][0] : null), separator(),
+      const bodies = app.selectedBodies(), fill = sharedFill(bodies), points = bodies.every(M.isCheckpoint);
+      row.append(info(s.paths.length + ' loops'), swatches(fill, points), separator(),
         button('duplicate', 'Duplicate', () => app.duplicate()),
         button('delete', 'Remove these loops (Delete)', () => app.remove(), 'trash'));
-      bar.replaceChildren(row);
+      bar.replaceChildren(...withFill(row, fill, points));
       return;
     }
     const here = app.current(), top = trail(here);
@@ -261,11 +348,11 @@
       checkpoint.title = 'Add a moment on the line, such as a start, a save point or an end';
       if (M.isCheckpoint(loop)) {
         // A checkpoint has no inside, side, branch, order or form.
-        row.append(swatches(body.color), separator(), checkpoint, button('delete', 'Remove checkpoint (Delete)', () => app.remove(), 'trash'));
-        bar.replaceChildren(...(top.children.length ? [top, row] : [row]));
+        row.append(swatches(sharedFill([body]), true), separator(), checkpoint, button('delete', 'Remove checkpoint (Delete)', () => app.remove(), 'trash'));
+        bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, sharedFill([body]), true));
         return;
       }
-      row.append(swatches(body.color), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
+      row.append(swatches(sharedFill([body])), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
       if (!root) row.append(...placeButtons(here));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
@@ -277,6 +364,8 @@
           button('detach', 'Make independent', () => app.makeIndependent()));
       } else row.append(button('prefab', 'Save as prefab', () => app.savePrefab()));
       row.append(button('delete', 'Remove loop (Delete)', () => app.remove(), 'trash'));
+      bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, sharedFill([body]), false));
+      return;
     }
     bar.replaceChildren(...(top.children.length ? [top, row] : [row]));
   }
@@ -329,7 +418,8 @@
     }
     if (field || event.altKey) return;
     if (key === 'escape') {
-      if (canvas.cancelDrag()) app.changed(); else app.select(null);
+      if (canvas.cancelDrag()) app.changed();
+      else if (fillOpen && !$('selectionBar').hidden) { fillOpen = false; drawSelection(); } else app.select(null);
       return;
     }
     if (canvas.dragging) return;

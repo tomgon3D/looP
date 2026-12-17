@@ -359,14 +359,17 @@
 
   app.selectedBodies = () => app.selectedPaths().map(path => M.bodyOf(app.doc, M.resolvePath(app.doc, path).pop()));
 
-  app.setColor = color => {
+  // `fill` holds any of color, pattern and gradient. All selected loops change
+  // in one step of undo. Checkpoints take only the color.
+  app.setFill = fill => {
     const s = app.selection, here = selectedLoop();
-    if (s && s.type === 'prefab') app.commit(M.setBody(app.doc, s.id, { color }));
-    // Setting the same color twice changes nothing, so loops that share a body
+    if (s && s.type === 'prefab') app.commit(M.setBody(app.doc, s.id, fill));
+    // Setting the same fill twice changes nothing, so loops that share a body
     // need no special care.
-    else if (severalSelected()) app.commit(app.selectedBodies().reduce((doc, body) => M.setBody(doc, body.id, { color }), app.doc));
-    else if (here) app.commit(M.setBody(app.doc, here.body.id, { color }));
+    else if (severalSelected()) app.commit(app.selectedBodies().reduce((doc, body) => M.setBody(doc, body.id, fill), app.doc));
+    else if (here) app.commit(M.setBody(app.doc, here.body.id, fill));
   };
+  app.setColor = color => app.setFill({ color });
 
   // For a prefab, this is the form of its next placements on the canvas. Those
   // that are there already keep their own.
