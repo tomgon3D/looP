@@ -6,7 +6,7 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 
 ## Where things are
 
-- Main branch: `master`. Remote: `origin`, https://github.com/tomgon3d/loop.git
+- Main branch: `master`. Remote: `origin`, https://github.com/tomgon3d/looP.git
 - `index.html`: the app. Opens by double-click.
 - `assets/logo.svg`: the logo, used by the app.
 - `assets/logo-on-light.svg` and `assets/logo-on-dark.svg`: copies of the logo with fixed colors, for the README. They change together with `assets/logo.svg`.
