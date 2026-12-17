@@ -15,7 +15,8 @@ Describes how the app behaves, how its data is built and where the code is. The 
 
 - Curves join without visible corners: position, direction and curvature match at each joint.
 - Where a line crosses itself at the foot of a sub-loop, the way in passes below the way out and has a gap there. The gap has a fixed size on screen and is left out for loops smaller than 12 pixels in radius. Selection highlights have the same gap.
-- The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. Open lines have no color.
+- The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. On a ring, it covers the whole disc and the areas between the ring and the crossings outside it. Open lines have no color.
+- Clicking or dragging anywhere on that area takes the loop.
 
 ### Inside loops
 
@@ -31,15 +32,15 @@ Describes how the app behaves, how its data is built and where the code is. The 
 
 ### Any order
 
-The look described here is a placeholder, see `docs/PLAN.md`.
-
 - The "Any order" switch belongs to a loop and is shared by all placements of a prefab. It shows as soon as the loop has sub-loops.
-- The line bends into a short stem, from which lines fan out to the sub-loops, which hang at their ends like drops. Nothing crosses. The rim is a thin, muted circle with gaps where lines pass over it. The arrows are on the fan lines, which get thinner as their number grows and break around the loop's name.
-- A free-standing circle has its stem at the bottom, where it would attach when nested. Its sub-loops therefore leave the bottom free.
-- Inside loops stand in front of the rim, and their fan lines end at them. A branch has one fan line that forks at the blue dot: one way goes to the inside loop, which stands beside the line, the other on to the outside loop.
-- Switching animates the sub-loops to their new places; the lines change at once.
+- The rim becomes a ring: a closed circle, thinner than other lines and gray, with small arrows. It shows that the line leads past each sub-loop and around again, so sub-loops can be taken in any order, skipped or repeated.
+- Each sub-loop leaves the ring in its direction, crosses itself once, and rejoins it in the same direction. Sub-loops sit further out than on an ordinary rim, so that the ring stays visible below them. The line of the parent joins and leaves the ring in the same way, crossing itself at the foot of the loop.
+- With many sub-loops, their lines take up at most 72% of the ring, and the rest shows between them. The arrows get smaller, down to 65%.
+- Inside loops leave and rejoin the ring on its inner side and have the same size limits as on an ordinary rim. Both halves of a branch leave and rejoin the ring at the same point, where the blue dot sits on the ring.
+- A free-standing circle is the ring alone, with its first sub-loop at the top.
+- On an open line, the part between the first and last sub-loop, including the line below them, is gray and drawn like a ring. The first and last line stay as they are, with arrow and label, because start and end are fixed. This line does not lead back by itself, so "any order" follows its name. Circles do not show the text.
+- Switching animates the sub-loops to their new places; the ring appears or disappears at once.
 - Labels of the lines between the sub-loops are hidden, kept, and return when the loop is switched back.
-- An open line has no inside to fan out in. Its part between the first and last point is thin and muted, with the sub-loops hanging on it as drops, and "any order" follows its name. The first and last line stay as they are, with arrow and label, because start and end are fixed.
 
 ### Labels
 
@@ -130,7 +131,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/canvas.js` | View, frame loop, hit testing, dragging |
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
-- The look of any-order loops is in the section "fan" of `js/layout.js`, with its proportions in `FAN`, and in `drawFan` of `js/render.js`. `walkRim` and `walkFan` in `buildScene` draw the two kinds of loops.
+- The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
 - Coordinates are converted to screen pixels in double precision before they reach SVG, which only keeps about seven digits. Curves are split only where they are on screen. This allows more than twenty levels of nesting; the zoom limit is `MAX_ZOOM` in `js/canvas.js`.
 - Loops smaller than a pixel or off screen are not built, so heavily nested prefabs stay cheap.
 - While dragging or typing, `app.preview` holds a document that is shown but not committed.

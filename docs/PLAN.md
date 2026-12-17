@@ -24,9 +24,12 @@
 - Proposed: on an open line, inside means below. An inside loop turns the same way as its parent.
 - Proposed: a branch is two loops at the same point, and the player takes one per lap. A blue dot marks it. More than two options are made by nesting.
 - Proposed: the label after a branch belongs to the point and stays with the half that remains when the branch breaks up.
-- Proposed: any order is a switch per loop. Arrows and line labels on its rim are hidden, and the labels are kept. On an open line, the first and last stretch stay as they are.
-- Open: what an any-order loop looks like. The current fan with a stem is a placeholder that the owner rejected: its sub-loops look like balloons rather than loops, and its lines point only one way.
-- Owner: it must be clear that the lines of an any-order loop also lead back and can even repeat. The line where nothing travels is weak. A dashed rim was rejected as unclear.
+- Proposed: any order is a switch per loop. Line labels on its rim are hidden and kept. On an open line, the first and last stretch stay as they are.
+- Owner: an any-order loop is a closed ring, weaker than the other lines. Its sub-loops leave it, cross themselves once and rejoin it.
+- Owner: it must be clear that the lines of an any-order loop also lead back and can even repeat.
+- Owner: two other looks were rejected. A dashed rim was unclear. In a fan with a stem, sub-loops looked like balloons rather than loops, and lines pointed only one way.
+- Proposed: the proportions of the ring, which are the height of its sub-loops, how much of it stays free between them, its gray and its width.
+- Proposed: only open lines say "any order" in words, because their gray part does not lead back by itself.
 - Proposed: the side is chosen by dragging, and a drop directly opposite a loop pairs the two. Buttons and keys do the same without dragging.
 - Proposed: inside loops are limited in size so that the parent's name keeps its place.
 

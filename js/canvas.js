@@ -170,6 +170,19 @@
    * What is under a point: { rec } for a loop, { rec, stretch } for a line, or
    * null. Free-standing loops drawn later lie on top.
    */
+  // Whether a point is on the area of a loop outside its circle, which reaches up
+  // to the crossings at its sub-loops. The second look, a little closer to the
+  // center, includes the line around the area.
+  function onFoot(rec, p) {
+    const d = distance(p, rec.C);
+    if (rec.flat || !rec.fill || !d || d > rec.r * 2.5) return false;
+    const within = q => rec.fill.reduce((is, a, i) => {
+      const b = rec.fill[(i + 1) % rec.fill.length];
+      return (a[1] > q[1]) !== (b[1] > q[1]) && q[0] < a[0] + (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) ? !is : is;
+    }, false);
+    return within(p) || within([0, 1].map(i => p[i] + (rec.C[i] - p[i]) * Math.min(1, 4 / d)));
+  }
+
   function hitTest(p) {
     const scene = canvas.scene;
     if (!scene) return null;
@@ -189,6 +202,8 @@
       const owner = box && (box.rec || box.stretch.rec);
       if (owner && owner.path[0] === id && (!inside || inside === owner)) return { rec: owner, stretch: box.stretch };
       if (inside) return { rec: inside };
+      const foot = loops.find(rec => onFoot(rec, p));
+      if (foot) return { rec: foot };
       // An open line too small for labels can still be grabbed.
       const root = loops[0];
       if (root && root.flat && Math.abs(p[1] - root.C[1]) < 9 && Math.abs(p[0] - root.C[0]) < root.rim.L / 2) return { rec: root };

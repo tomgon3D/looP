@@ -88,7 +88,7 @@
     makeGroup() {
       const g = document.createElementNS(NS, 'g');
       const group = { g, layers: {}, items: new Map(), used: new Set() };
-      ['fill', 'glow', 'line', 'mark', 'text'].forEach(name => {
+      ['fill', 'glow', 'ring', 'line', 'mark', 'text'].forEach(name => {
         group.layers[name] = g.appendChild(document.createElementNS(NS, 'g'));
       });
       this.svg.appendChild(g);
@@ -159,22 +159,19 @@
             d: rec.fill.length ? pathOf(rec.fill) + 'Z' : '', class: rec.held ? 'fill held' : 'fill tint-' + (rec.body.color || 'none')
           });
         }
-        // The fan goes around the name, so the name has to find its place first.
-        const name = this.placeName(rec), width = lineWidth(rec.r) * rec.weight;
-        const fan = rec.fan.map(line => ({ held: line.held, d: breakAround(line.pieces, name).map(pathOf).join('') }));
-        const own = rec.strokes.map(pathOf).join(''), d = own + fan.map(line => line.d).join('');
+        const own = rec.strokes.map(pathOf).join(''), ring = rec.ringLine.map(pathOf).join(''), d = own + ring;
         if (rec.key === ui.target) this.put(group, 'glow', 't' + rec.key, 'path', { d, class: 'glow target' });
         else if (rec.key === ui.selected) this.put(group, 'glow', 's' + rec.key, 'path', { d, class: 'glow selected' });
         else if (ui.linked && rec.loop.prefab === ui.linked) this.put(group, 'glow', 'l' + rec.key, 'path', { d, class: 'glow linked' });
         this.put(group, 'line', rec.key, 'path', {
-          d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(width)
+          d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(lineWidth(rec.r))
         });
-        this.drawFan(group, rec, fan);
+        if (ring) this.drawRing(group, rec, ring);
         rec.forks.forEach((fork, i) => {
           if (fork.r < 3) return;
           this.put(group, 'mark', 'f' + i + rec.key, 'circle', { class: 'fork', cx: num(fork.p[0]), cy: num(fork.p[1]), r: num(clamp(fork.r * 0.16, 1.5, 5)) });
         });
-        rec.arrows.forEach((arrow, i) => this.drawArrow(group, rec, arrow, i, name));
+        rec.arrows.forEach((arrow, i) => this.drawArrow(group, 'mark', 'a' + i + rec.key, arrow, Math.min(8, rec.r * 0.17), 'ink'));
         if (rec.flat) {
           const p = rec.rim.at(0).p, r = clamp(rec.r * 0.04, 1, 3.5);
           this.put(group, 'mark', 'dot' + rec.key, 'circle', { class: 'ink', cx: num(p[0]), cy: num(p[1]), r: num(r) });
@@ -186,31 +183,19 @@
       });
     }
 
-    // Draws the rim of an any-order loop as a mere background, and the lines that
-    // fan out to its sub-loops. Their shape comes from the section "fan" in
-    // layout.js.
-    drawFan(group, rec, fan) {
-      if (rec.weak.length) {
-        this.put(group, 'line', 'w' + rec.key, 'path', {
-          d: rec.weak.map(pathOf).join(''), class: 'line weak', 'stroke-width': num(lineWidth(rec.r) * 0.5)
-        });
-      }
-      const width = num(lineWidth(rec.r) * (rec.fanWeight || 1)), lines = held => fan.filter(line => line.held === held).map(line => line.d).join('');
-      if (!fan.length) return;
-      this.put(group, 'line', 'f' + rec.key, 'path', { d: lines(false), class: rec.held ? 'line held' : 'line', 'stroke-width': width });
-      if (fan.some(line => line.held)) this.put(group, 'line', 'fh' + rec.key, 'path', { d: lines(true), class: 'line held', 'stroke-width': width });
+    // The ring of an any-order loop lies below all lines and is weaker, because it
+    // is the way past the sub-loops.
+    drawRing(group, rec, d) {
+      this.put(group, 'ring', rec.key, 'path', { d, class: 'line ring', 'stroke-width': num(lineWidth(rec.r) * 0.7) });
+      const size = Math.min(5.5, rec.r * 0.12) * Math.max(0.65, 1 - 0.03 * rec.ringArrows.length);
+      rec.ringArrows.forEach((arrow, i) => this.drawArrow(group, 'ring', 'a' + i + rec.key, arrow, size, 'ringArrow'));
     }
 
-    drawArrow(group, rec, arrow, i, name) {
-      const s = Math.min(8, rec.r * 0.17) * (arrow.size || 1);
+    drawArrow(group, layer, id, arrow, s, cls) {
+      const { p, o, t } = arrow.at;
       if (s < 2.5 || arrow.len < s * 2.2) return;
-      const spot = arrow.spots.length === 1 ? arrow.spots[0] : arrow.spots.find(({ p }) => !name.box || !near(p, name.box, s));
-      if (!spot) return;
-      const { p, o, t } = spot;
       const at = (along, out) => [p[0] + t[0] * along + o[0] * out, p[1] + t[1] * along + o[1] * out];
-      this.put(group, 'mark', 'a' + i + rec.key, 'path', {
-        d: pathOf([at(s, 0), at(-0.8 * s, 0.8 * s), at(-0.8 * s, -0.8 * s)]) + 'Z', class: 'ink'
-      });
+      this.put(group, layer, id, 'path', { d: pathOf([at(s, 0), at(-0.8 * s, 0.8 * s), at(-0.8 * s, -0.8 * s)]) + 'Z', class: cls });
     }
 
     // Finds the size and place of a loop's name: in the middle, or beside a
@@ -226,9 +211,7 @@
       }
       if (!fit) return { x, y, clear };
       const w = Math.max(...fit.lines.map(textWidth)) * fit.px, h = fit.px * 1.15 * fit.lines.length;
-      // The marker of a linked placement sits below the name.
-      const below = rec.loop.prefab ? 14 : 0;
-      return { x, y, clear, fit, w, h, box: { x: x - w / 2 - 6, y: y - h / 2 - 3, w: w + 12, h: h + 6 + below } };
+      return { x, y, clear, fit, w, h };
     }
 
     drawName(group, rec) {
@@ -243,7 +226,7 @@
         if (editing) return;
         this.text(group, 'n' + rec.key, text, x, y, px, label ? 'name' : 'name unnamed', 'start');
         let end = x + w;
-        // An open line has no fan that would show its order.
+        // An open line has no ring that would lead back to the start.
         if (rec.body.anyOrder) {
           this.text(group, 'o' + rec.key, ANY, end + 8, y, 11, 'note', 'start');
           this.taken.push({ x: end, y: y - 6, w: 60, h: 12 });
@@ -327,36 +310,6 @@
         x: num(x), y: num(y), class: cls, 'text-anchor': anchor, 'dominant-baseline': 'central', style: 'font-size:' + px + 'px'
       }, text);
     }
-  }
-
-  const near = (p, box, reach) => p[0] > box.x - reach && p[0] < box.x + box.w + reach && p[1] > box.y - reach && p[1] < box.y + box.h + reach;
-
-  // Cuts the part out of lines that lies in the box of a name.
-  function breakAround(lines, name) {
-    const box = name.box;
-    if (!box) return lines;
-    const out = [];
-    lines.forEach(pts => {
-      let piece = [pts[0]];
-      const close = () => { if (piece.length > 1) out.push(piece); piece = []; };
-      for (let i = 1; i < pts.length; i++) {
-        const p = pts[i - 1], q = pts[i], at = t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-        let enter = 0, leave = 1;
-        [[0, box.x, box.x + box.w], [1, box.y, box.y + box.h]].forEach(([axis, low, high]) => {
-          const d = q[axis] - p[axis];
-          if (Math.abs(d) < 1e-9) { if (p[axis] < low || p[axis] > high) leave = -1; return; }
-          const a = (low - p[axis]) / d, b = (high - p[axis]) / d;
-          enter = Math.max(enter, Math.min(a, b));
-          leave = Math.min(leave, Math.max(a, b));
-        });
-        if (enter >= leave) { piece.push(q); continue; }
-        if (enter > 0) piece.push(at(enter));
-        close();
-        if (leave < 1) piece = [at(leave), q];
-      }
-      close();
-    });
-    return out;
   }
 
   const ANY = 'any order';
