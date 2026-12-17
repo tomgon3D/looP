@@ -201,13 +201,16 @@
     return { r, span, L: r * span, near: Math.max(reach(true), 0.6 * r), far: Math.max(reach(false), 0.25 * r) };
   }
 
-  // Exits leave an open line below and a circle outward, or the other way when
-  // they are flipped. Returns that direction, the radius of the exit and the
-  // least distance from the line.
+  /*
+   * Every exit runs from left to right, like the lines on the canvas. Off an
+   * open line it runs below, off a circle above it when it leaves the upper
+   * half and below otherwise; flipping it swaps the two. Returns that side as
+   * `s`, up or down, the radius of the exit and its least distance.
+   */
   function exitSide(rim, at, exit) {
-    const sign = exit.inside ? -1 : 1, away = rim.flat ? [-at.o[0], -at.o[1]] : at.o;
+    const below = rim.flat || at.o[1] > -0.05, sign = (below ? 1 : -1) * (exit.inside ? -1 : 1);
     return {
-      s: [away[0] * sign, away[1] * sign], sign,
+      s: [0, sign], sign,
       r: rim.r * (rim.flat ? EXIT_LINE : EXIT_CIRCLE), least: rim.r * (rim.flat ? EXIT_AWAY.line : EXIT_AWAY.circle)
     };
   }
@@ -219,6 +222,24 @@
   function exitRim(at, bend, s, D, a, plan) {
     const S = add(add(at.p, at.t, a), s, D);
     return { rim: straightRim(S, at.t, s, plan.L, plan.r), curve: joint(at.p, at.t, bend, S, at.t, 0, a) };
+  }
+
+  /*
+   * An exit off a circle leaves outward, where the dot hides the bend, and
+   * turns to run to the right at distance D from the circle and what hangs
+   * on it, within `extent` of its center. It starts to the right of the
+   * circle where it runs at the circle's height, and otherwise at `x` if
+   * given, so that further exits of the same checkpoint keep their curves
+   * apart. A checkpoint on the right side keeps its exit near its own height.
+   */
+  const aroundCircle = (at, s) => !(at.o[0] > 0.25 && at.o[1] * s[1] > -0.5);
+  function circleExit(rim, at, s, D, plan, extent, x) {
+    const C = rim.C, right = !aroundCircle(at, s);
+    const y = right ? at.p[1] + s[1] * D : C[1] + s[1] * (extent + D), dy = Math.abs(y - C[1]);
+    const clear = dy < extent ? C[0] + Math.sqrt(extent * extent - dy * dy) + 0.5 * D : -Infinity;
+    const S = [Math.max(x === undefined ? at.p[0] + EXIT_SWITCH * D : x, clear), y];
+    const length = Math.hypot(S[0] - at.p[0], S[1] - at.p[1]);
+    return { rim: straightRim(S, [1, 0], s, plan.L, plan.r), curve: joint(at.p, at.o, 0, S, [1, 0], 0, length), x: S[0] };
   }
 
   function rootRim(C, z, open, angle) {
@@ -778,6 +799,11 @@
         const at = rim.at(q), full = Loops.model.bodyOf(doc, d.loop).kids.some(k => !k.inside);
         discs.push({ C: add(at.p, at.o, d.h), R: d.r * (full ? 2.3 : 1.15) });
       }));
+      // Exits off a circle pass around it and the loops on it.
+      const extent = rim.flat ? 0 : Math.max(rim.r, ...discs.map(d => Math.hypot(d.C[0] - rim.C[0], d.C[1] - rim.C[1]) + d.R));
+      // How far beyond that the exits that pass around the circle reach so
+      // far, above and below, so that those of different checkpoints stack.
+      const around = new Map();
       rec.subs.forEach(pt => {
         if (!pt.point || !pt.body.kids.length) return;
         // How far the exits so far reach on each side, and how far away the
@@ -790,6 +816,18 @@
           const side = exitSide(rim, pt.at, exit), { s } = side, t = pt.at.t, plan = exitPlan(doc, exit, side.r);
           let D = Math.max(side.least, reached.has(side.sign) ? reached.get(side.sign) + plan.near + EXIT_GAP * plan.r : 0);
           const limit = 4 * D, margin = 0.15 * plan.r;
+          if (!rim.flat) {
+            const passes = aroundCircle(pt.at, s);
+            if (passes && around.has(side.sign)) D = Math.max(D, around.get(side.sign) + plan.near + EXIT_GAP * plan.r);
+            const { rim: own, curve, x } = circleExit(rim, pt.at, s, D, plan, extent, first.get(side.sign));
+            if (passes) around.set(side.sign, D + plan.far);
+            if (!first.has(side.sign)) first.set(side.sign, x);
+            const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
+            stroke(line, bezierPoints(curve, size));
+            walk(line);
+            reached.set(side.sign, D + plan.far);
+            return;
+          }
           const switchFor = D => (first.has(side.sign) ? EXIT_SWITCH * first.get(side.sign) * Math.pow(D / first.get(side.sign), 0.25) : EXIT_SWITCH * D);
           // Pushing the exit further away also makes its switch longer, so this
           // looks again a few times.
@@ -898,7 +936,8 @@
         if (i === chain.length - 1) return { x: at.p[0], y: at.p[1], r: dotRadius(rim.r, DOT), flat: false };
         // An exit, where it would be without others on its side.
         const exit = chain[++i], side = exitSide(rim, at, exit), plan = exitPlan(doc, exit, side.r);
-        rim = exitRim(at, rim.bend, side.s, side.least, EXIT_SWITCH * side.least, plan).rim;
+        rim = rim.flat ? exitRim(at, rim.bend, side.s, side.least, EXIT_SWITCH * side.least, plan).rim
+          : circleExit(rim, at, side.s, side.least, plan, rim.r).rim;
         kind = 'line';
         span = plan.span;
         continue;
@@ -922,7 +961,9 @@
       };
     }
     const R = RING * (full ? (isRing(doc, root.loop) ? 2.35 : 2.1) : 1.1);
-    return { left: root.x - R, right: root.x + R, top: root.y - R, bottom: root.y + R };
+    // Exits run off to the right, around the circle.
+    const exits = kids.some(k => Loops.model.isCheckpoint(k) && k.kids.length) ? RING * 0.6 : 0;
+    return { left: root.x - R, right: root.x + R + 4 * exits, top: root.y - R - exits, bottom: root.y + R + exits };
   }
 
   /*

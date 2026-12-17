@@ -49,10 +49,10 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Exits
 
 - A checkpoint can have exits: open lines that leave it like a railway switch, run alongside its line, end in an end dot and never come back. An exit holds loops, checkpoints (the last one is its end) and exits, and has line labels. Its name, if any, stands after its end.
-- Exits leave below an open line and outward from a circle; "Other side" (`I`) flips one. On an exit, outside loops and checkpoint names are away from the line it left, line labels toward it.
-- Exits on one side fan out without crossing. Sub-loops never move for an exit: it moves away from them and from other exits on that line, up to four times its usual distance, and beyond that passes under them with a gap, as at any crossing. The line it leaves does not grow. Sizes are the `EXIT_` constants in `js/layout.js`.
+- Exits run left to right: below an open line, and off a circle outward, then above or below it by the half they leave, or level on its right. "Other side" (`I`) flips one. On an exit, outside loops and checkpoint names face away from the line it left, line labels toward it.
+- Exits on one side fan out without crossing. Sub-loops never move for an exit: it moves away from them and other exits, up to four times its usual distance, then passes under them with a gap. The line it leaves does not grow. Sizes: `EXIT_` in `js/layout.js`.
 - "Add exit" (`E`) on a selected checkpoint adds one and opens the label of its first line. An open line dropped on a checkpoint becomes an exit; an exit taken out is an open line.
-- Removing a checkpoint removes its exits; a message says so, and undo restores them.
+- Removing a checkpoint removes its exits with a message; undo restores them.
 
 ### Name and logo
 

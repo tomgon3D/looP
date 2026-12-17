@@ -943,6 +943,15 @@
     const ring = draw(docOf(loop('R', [loop('a'), exits(point('c'), [loop('x')]), loop('b')])));
     const rec = ring.byKey.get('R'), out = ring.byKey.get('R/c/x');
     ok(Math.hypot(out.C[0] - rec.C[0], out.C[1] - rec.C[1]) > rec.r, 'off a circle, the exit runs outside');
+    // Wherever its checkpoint is on a circle, an exit runs left to right and
+    // clear of the circle.
+    const around = draw(docOf(loop('R', ['a', 'b', 'c', 'd', 'e', 'f'].map(id => exits(point(id), [loop('x' + id)])))));
+    const R = around.byKey.get('R');
+    ['a', 'b', 'c', 'd', 'e', 'f'].forEach(id => {
+      const line = around.byKey.get('R/' + id + '/x' + id), start = line.rim.at(0).p;
+      equal(line.rim.at(0).t, [1, 0], id);
+      ok(Math.abs(start[1] - R.C[1]) > R.r || start[0] > R.C[0] + R.r, 'clear of the circle: ' + id);
+    });
   });
 
   const failed = results.filter(r => !r.ok);
