@@ -58,6 +58,19 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - The name of an open line is below its start, and below any inside loops that hang there.
 - The label after a loop is kept, but not shown, while the loop is free-standing.
 
+### Selecting several loops
+
+- Shift+click adds a loop to the selection or takes it out. Ctrl+click does the same.
+- Shift+drag draws a marquee and Ctrl+drag a lasso (Cmd on a Mac). Both work anywhere, also on top of a loop, and add to the selection. Dragging without a key pans or moves loops as usual.
+- They catch loops whose circle is completely inside, and open lines whose whole length is inside. Sub-loops are caught as loops of their own. Loops smaller than 4 pixels in radius are left out, because nobody could see that they are selected.
+- Escape or a click on empty canvas clears the selection. Escape while drawing only drops the outline.
+- Moving, copying, cutting, duplicating and removing act on the outermost selected loops, since their sub-loops come along. Color applies to every selected loop. Each action is one undo step. Everything that only makes sense for one loop is not offered.
+- A loop inside a prefab that is selected through two placements counts once.
+- Dragging one of the selected loops moves all of them. On a rim they take up places next to each other, in the order of the drawing. They change sides together, so an inside loop among outside ones goes outside when the others go inside. They do not form branches with loops that are there, but a branch whose halves are both selected stays one. Moves within the first place do nothing, so that a small slip does not pull loops together.
+- On the canvas, free-standing loops keep their distances. Sub-loops among them find room next to the others.
+- If one of the loops cannot go somewhere, the whole drop or paste is refused.
+- Paste puts a group where it would put one loop. While several loops are selected, it goes behind them if they have the same parent, and onto the canvas otherwise.
+
 ### Dragging
 
 - Any loop can be dragged; dragging a line drags the loop it belongs to. Holding a loop over another one for about a third of a second nests it. Moving well away from a parent takes it out, up to the canvas.
@@ -124,6 +137,8 @@ JSON, by default named `*.loops.json`:
 { "format": "loop-tool", "version": 2, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
 ```
 
+A copied loop on the clipboard has the format `loop-tool-clip`. With one loop it has version 2, with several version 3, which older copies of the app refuse.
+
 `view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Prefabs saved before they had `open` are open if one of their placements is an open line on the canvas, and closed otherwise. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
 
 ## Code
@@ -144,6 +159,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 - The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing. SVG lines cannot have slanted ends, so each end is a small filled shape, kept in `tips`. This avoids masks, which would be slow with many loops.
 - Coordinates are converted to screen pixels in double precision before they reach SVG, which only keeps about seven digits. Curves are split only where they are on screen. This allows more than twenty levels of nesting; the zoom limit is `MAX_ZOOM` in `js/canvas.js`.
+- The functions for several loops in `js/model.js` work on lists of IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` describes a drag of several loops.
 - Loops smaller than a pixel or off screen are not built, so heavily nested prefabs stay cheap.
 - While dragging or typing, `app.preview` holds a document that is shown but not committed.
 

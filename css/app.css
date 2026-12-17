@@ -91,6 +91,7 @@ body.noLibrary #stage { grid-column: 1 / -1; }
 #canvas.quiet { outline: none; }
 #canvas.over { cursor: pointer; }
 #canvas.text { cursor: text; }
+#canvas.mark { cursor: crosshair; }
 #canvas.pan, #canvas.grab { cursor: grabbing; }
 
 /* The drawing */
@@ -113,6 +114,7 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .glow .tips { fill: var(--accent); stroke: none; }
 .glow.hover { stroke-width: 7px; stroke-opacity: .25; }
 .glow.linked { stroke-width: 6px; stroke-opacity: .55; stroke-dasharray: 1 8; }
+.area { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 1.2px; stroke-linejoin: round; }
 .ghost { stroke: var(--ink); stroke-width: 2px; fill-opacity: .55; }
 .ghost.blocked { stroke: var(--danger); stroke-dasharray: 4 4; }
 .tint-none { fill: var(--tint-none); } .tint-red { fill: var(--tint-red); } .tint-orange { fill: var(--tint-orange); }

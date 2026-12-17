@@ -16,6 +16,7 @@
      * One of:
      *   null
      *   { type: 'loop', path }
+     *   { type: 'loops', paths }      several loops
      *   { type: 'line', path, key }   key 'after': the line after the loop at
      *                                 path; 'lead': the first line inside it
      *   { type: 'prefab', id }        a prefab chosen in the library
@@ -42,10 +43,16 @@
 
   // ------------------------------------------------------------- selection
 
+  const selectionOf = paths => {
+    const unique = [...new Map(paths.map(path => [path.join('/'), path])).values()];
+    return unique.length > 1 ? { type: 'loops', paths: unique } : unique.length ? { type: 'loop', path: unique[0] } : null;
+  };
+
   // Falls back to the closest loop that still exists.
   function validSelection(selection) {
     if (!selection) return null;
     if (selection.type === 'prefab') return M.findPrefab(app.doc, selection.id) ? selection : null;
+    if (selection.type === 'loops') return selectionOf(selection.paths.filter(path => M.resolvePath(app.doc, path)));
     if (M.resolvePath(app.doc, selection.path)) {
       // A line can disappear while its loops stay, for example in a new branch.
       return selection.type === 'line' && !M.hasLine(app.doc, selection.path, selection.key)
@@ -63,6 +70,21 @@
     app.changed();
   };
   app.selectLoop = path => app.select(path && path.length ? { type: 'loop', path } : null);
+
+  // The paths of all selected loops. A selected line is no loop.
+  app.selectedPaths = () => {
+    const s = app.selection;
+    return s && s.type === 'loops' ? s.paths : s && s.type === 'loop' ? [s.path] : [];
+  };
+  app.selectLoops = paths => app.select(selectionOf(paths));
+  app.toggleLoop = path => {
+    const key = path.join('/'), paths = app.selectedPaths(), rest = paths.filter(p => p.join('/') !== key);
+    app.selectLoops(rest.length < paths.length ? rest : paths.concat([path]));
+  };
+  const severalSelected = () => !!app.selection && app.selection.type === 'loops';
+  // The selected loops that have to be moved, copied or removed, as paths.
+  const topPaths = () => M.topLoops(app.doc, app.selectedPaths());
+  const lastOf = path => path[path.length - 1];
 
   app.commit = (doc, selection) => {
     app.preview = null;
@@ -88,7 +110,7 @@
   // that the label belongs to.
   app.current = () => {
     const s = app.selection;
-    if (!s || s.type === 'prefab') return null;
+    if (!s || !s.path) return null;
     const chain = M.resolvePath(app.doc, s.path);
     const loop = chain[chain.length - 1];
     return { path: s.path, loop, body: M.bodyOf(app.doc, loop), root: s.path.length === 1 ? M.findRoot(app.doc, loop.id) : null, chain };
@@ -97,32 +119,54 @@
 
   // --------------------------------------------------------------- placing
 
-  // Finds room for a free-standing loop as close as possible to a point.
-  function freeSpot(doc, loop, open, near) {
-    const size = layout.rootBounds(doc, { x: 0, y: 0, open, loop });
+  // Finds the place closest to a point where a box is free of other loops. The
+  // box is given like the bounds of a loop, relative to the place.
+  function freePlace(doc, box, near) {
     const others = doc.roots.map(root => layout.rootBounds(doc, root));
     const free = (x, y) => others.every(o =>
-      x + size.left > o.right || x + size.right < o.left || y + size.top > o.bottom || y + size.bottom < o.top);
+      x + box.left > o.right || x + box.right < o.left || y + box.top > o.bottom || y + box.bottom < o.top);
     for (let ring = 0; ring < 200; ring++) {
       for (let i = 0; i < (ring ? 16 : 1); i++) {
         const a = i * Math.PI / 8, x = near.x + ring * 40 * Math.cos(a), y = near.y + ring * 40 * Math.sin(a);
-        if (free(x, y)) return { x: Math.round(x), y: Math.round(y), open };
+        if (free(x, y)) return { x: Math.round(x), y: Math.round(y) };
       }
     }
-    return { x: near.x, y: near.y, open };
+    return { x: near.x, y: near.y };
   }
+
+  const freeSpot = (doc, loop, open, near) =>
+    Object.assign(freePlace(doc, layout.rootBounds(doc, { x: 0, y: 0, open, loop }), near), { open });
+
+  // Gives every loop of a group a position. Those that have one keep it; the
+  // others, which were sub-loops, find room next to them.
+  app.spreadOut = (doc, items) => {
+    const start = items.find(item => item.x !== undefined) || { x: 0, y: 0 };
+    let group = { roots: items.filter(item => item.x !== undefined), prefabs: doc.prefabs };
+    return items.map(item => {
+      if (item.x !== undefined) return item;
+      const placed = Object.assign({}, item, freeSpot(group, item.loop, item.open, start));
+      group = { roots: group.roots.concat(placed), prefabs: doc.prefabs };
+      return placed;
+    });
+  };
 
   /*
    * Where a pasted or new loop goes: in place of the selected line, at the end
-   * of the selected loop, or onto the canvas. `beside` puts it next to the
-   * selected loop instead of into it.
+   * of the selected loop, or onto the canvas near a point. `beside` puts it next
+   * to the selected loop instead of into it. Nothing can go into several loops
+   * at once, so next to them is the only place.
    */
-  function targetFor(doc, loop, open, beside) {
+  function targetFor(doc, beside) {
+    if (severalSelected()) {
+      const entries = topPaths().map(path => M.findLoop(doc, lastOf(path))), { parent, pos } = entries[entries.length - 1];
+      if (parent !== null && entries.every(entry => entry.parent === parent)) return { target: { parent, index: pos + 1 }, parentPath: topPaths().pop().slice(0, -1) };
+      return { near: entries.map(entry => M.findRoot(doc, entry.loop.id)).find(Boolean) || Loops.canvas.center() };
+    }
     const here = app.current();
-    if (!here) return { target: freeSpot(doc, loop, open, Loops.canvas.center()), parentPath: [] };
+    if (!here) return { near: Loops.canvas.center() };
     const line = app.selection.type === 'line';
     if ((beside && !line) || (line && app.selection.key === 'after')) {
-      if (here.root) return { target: freeSpot(doc, loop, open, here.root), parentPath: [] };
+      if (here.root) return { near: here.root };
       // The model moves this behind the whole branch, if there is one.
       const entry = M.findLoop(doc, here.loop.id);
       return { target: { parent: entry.parent, index: entry.pos + 1 }, parentPath: here.path.slice(0, -1) };
@@ -132,13 +176,28 @@
 
   app.SELF = 'A prefab cannot contain itself';
 
-  function place(doc, loop, open, beside) {
-    const { target, parentPath } = targetFor(doc, loop, open, beside);
-    if (target.parent && !M.canInsert(doc, loop, target.parent)) { app.toast(app.SELF + '.'); return null; }
-    const path = parentPath.concat(loop.id);
-    app.commit(M.insert(doc, loop, target), { type: 'loop', path });
-    Loops.canvas.reveal(path);
-    return path;
+  // Places one or more loops, each given as { loop, open } and, if it has one,
+  // a position. On the canvas, a group keeps its distances.
+  function place(doc, items, beside) {
+    const { target, near, parentPath } = targetFor(doc, beside), paths = items.map(({ loop }) => (parentPath || []).concat(loop.id));
+    if (target) {
+      if (!items.every(({ loop }) => M.canInsert(doc, loop, target.parent))) { app.toast(app.SELF + '.'); return null; }
+      app.commit(M.insertGroup(doc, items.map(item => item.loop), target), selectionOf(paths));
+      Loops.canvas.reveal(paths[0]);
+      return paths;
+    }
+    if (items.length === 1) {
+      const [{ loop, open }] = items;
+      app.commit(M.insert(doc, loop, freeSpot(doc, loop, open, near)), selectionOf(paths));
+    } else {
+      const group = app.spreadOut(doc, items), all = group.map(item => layout.rootBounds(doc, item));
+      const box = { left: Math.min(...all.map(b => b.left)), right: Math.max(...all.map(b => b.right)), top: Math.min(...all.map(b => b.top)), bottom: Math.max(...all.map(b => b.bottom)) };
+      const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+      const at = freePlace(doc, { left: box.left - x, right: box.right - x, top: box.top - y, bottom: box.bottom - y }, near);
+      app.commit(group.reduce((next, item) => M.insert(next, item.loop, { x: item.x + at.x - x, y: item.y + at.y - y, open: item.open }), doc), selectionOf(paths));
+    }
+    paths.forEach(path => Loops.canvas.reveal(path));
+    return paths;
   }
 
   // ---------------------------------------------------------------- adding
@@ -156,7 +215,7 @@
   app.addSub = () => {
     if (!app.current()) return;
     const before = app.selection, after = before.type === 'loop' ? before : null;
-    if (place(app.doc, M.createLoop())) Loops.editor.open(app.selection, after);
+    if (place(app.doc, [{ loop: M.createLoop() }])) Loops.editor.open(app.selection, after);
   };
 
   // The branch that the selected sub-loop is part of, as its partner, or null.
@@ -199,16 +258,16 @@
   };
 
   app.placePrefab = id => {
-    place(app.doc, M.createPlacement(id), M.findPrefab(app.doc, id).open);
+    place(app.doc, [{ loop: M.createPlacement(id), open: M.findPrefab(app.doc, id).open }]);
   };
 
   // ------------------------------------------------------------- clipboard
 
   app.copy = () => {
-    const here = selectedLoop();
-    if (!here) return null;
-    app.clip = M.copyLoop(app.doc, here.loop.id);
-    app.pasted = here.loop.id;
+    const paths = topPaths();
+    if (!paths.length) return null;
+    app.clip = M.copyGroup(app.doc, paths.map(lastOf));
+    app.pasted = paths.length === 1 ? lastOf(paths[0]) : null;
     return JSON.stringify(app.clip);
   };
 
@@ -227,15 +286,15 @@
     const source = clip || app.clip;
     if (!source) { app.toast('There is no copied loop. To paste from another window, press Ctrl+V.'); return; }
     const here = selectedLoop();
-    const { doc, loop } = M.unpackClip(app.doc, source);
-    if (place(doc, loop, source.open, !!here && here.loop.id === app.pasted)) app.pasted = loop.id;
+    const { doc, items, loop } = M.unpackClip(app.doc, source);
+    if (place(doc, items, !!here && here.loop.id === app.pasted)) app.pasted = items.length === 1 ? loop.id : null;
   };
 
   app.duplicate = () => {
-    const here = selectedLoop();
-    if (!here) return;
-    const clip = M.copyLoop(app.doc, here.loop.id), { doc, loop } = M.unpackClip(app.doc, clip);
-    place(doc, loop, clip.open, true);
+    const paths = topPaths();
+    if (!paths.length) return;
+    const { doc, items } = M.unpackClip(app.doc, M.copyGroup(app.doc, paths.map(lastOf)));
+    place(doc, items, true);
   };
 
   // --------------------------------------------------------------- editing
@@ -245,6 +304,12 @@
     if (!s) return;
     if (s.type === 'prefab') { app.deletePrefab(s.id); return; }
     if (s.type === 'line') { app.commit(app.withLabel(app.doc, s, '')); return; }
+    if (severalSelected()) {
+      // If they all have the same parent, it is selected next, like for one loop.
+      const paths = topPaths(), above = paths[0].slice(0, -1), together = paths.every(path => path.slice(0, -1).join('/') === above.join('/'));
+      app.commit(M.removeGroup(app.doc, paths.map(lastOf)), together && above.length ? { type: 'loop', path: above } : null);
+      return;
+    }
     app.commit(M.remove(app.doc, app.current().loop.id), s.path.length > 1 ? { type: 'loop', path: s.path.slice(0, -1) } : null);
   };
 
@@ -261,9 +326,14 @@
     return M.bodyOf(app.doc, loop).label;
   };
 
+  app.selectedBodies = () => app.selectedPaths().map(path => M.bodyOf(app.doc, M.resolvePath(app.doc, path).pop()));
+
   app.setColor = color => {
     const s = app.selection, here = selectedLoop();
     if (s && s.type === 'prefab') app.commit(M.setBody(app.doc, s.id, { color }));
+    // Setting the same color twice changes nothing, so loops that share a body
+    // need no special care.
+    else if (severalSelected()) app.commit(app.selectedBodies().reduce((doc, body) => M.setBody(doc, body.id, { color }), app.doc));
     else if (here) app.commit(M.setBody(app.doc, here.body.id, { color }));
   };
 
@@ -296,6 +366,8 @@
   // Moves the selection through the tree: 'parent', 'child', or by a number of
   // neighbors. Free-standing loops are neighbors of each other.
   app.step = where => {
+    // From several loops, the way goes on from the one selected last.
+    if (severalSelected()) app.selectLoop(app.selection.paths[app.selection.paths.length - 1]);
     const here = app.current();
     if (!here) {
       if (app.doc.roots.length) app.selectLoop([app.doc.roots[0].loop.id]);

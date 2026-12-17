@@ -14,6 +14,9 @@
   const FILE_FORMAT = 'loop-tool';
   const CLIP_FORMAT = 'loop-tool-clip';
   const VERSION = 2;
+  // A clip with several loops has a higher version, so that older copies of the
+  // app refuse it instead of pasting only a part. Single loops keep the old one.
+  const CLIP_GROUP = 3;
 
   // IDs are random rather than counted, so that loops pasted from another
   // window or restored by undo can never collide with newly made ones.
@@ -261,6 +264,75 @@
     return insert(remove(doc, loopId), loop, target);
   }
 
+  // --------------------------------------------------------------- groups
+
+  /*
+   * Several selected loops, given as paths, reduced to those that have to be
+   * moved, copied or removed: a loop comes along with a selected parent, and a
+   * loop inside a prefab counts once, however many placements show it. Returns
+   * paths in the order of the drawing.
+   */
+  function topLoops(doc, paths) {
+    const keys = new Set(paths.map(path => path.join('/'))), found = new Map();
+    paths.forEach(path => {
+      const id = path[path.length - 1];
+      if (!found.has(id) && !path.some((_, i) => i > 0 && keys.has(path.slice(0, i).join('/')))) found.set(id, path);
+    });
+    // The parent may have been selected through another placement.
+    const covered = id => {
+      for (let up = findLoop(doc, id).parent; up && !findPrefab(doc, up); up = findLoop(doc, up).parent) if (found.has(up)) return true;
+      return false;
+    };
+    const place = path => path.map(id => findLoop(doc, id).pos);
+    return [...found].filter(([id]) => !covered(id)).map(([, path]) => ({ path, place: place(path) })).sort((a, b) => {
+      for (let i = 0; i < a.place.length && i < b.place.length; i++) if (a.place[i] !== b.place[i]) return a.place[i] - b.place[i];
+      return a.place.length - b.place.length;
+    }).map(entry => entry.path);
+  }
+
+  // The loops as they are away from their places. A branch stays one if both
+  // halves are taken. Half of a branch leaves the label of the branch behind.
+  function lift(doc, ids) {
+    const taken = new Set(ids), loops = [];
+    ids.forEach(id => {
+      const { loop, parent } = findLoop(doc, id), partner = parent === null ? undefined : partnerOf(findBody(doc, parent).kids, id);
+      if (!partner) loops.push(loop);
+      else if (!taken.has(partner.id)) loops.push(Object.assign({}, loop, { fork: false, after: loop.fork ? loop.after : '' }));
+      else if (!loop.fork) loops.push(loop, partner);
+    });
+    return loops;
+  }
+
+  // Inserts loops one after the other into a body. `flip` moves all of them to
+  // the other side of the rim.
+  function insertGroup(doc, loops, { parent, index, flip }) {
+    const body = findBody(doc, parent), kids = body.kids.slice();
+    if (kids[index] && kids[index].fork) index++;
+    kids.splice(index, 0, ...loops.map(loop => (flip ? Object.assign({}, loop, { inside: !loop.inside }) : loop)));
+    return replaceBody(doc, parent, Object.assign({}, body, { kids }));
+  }
+
+  const removeGroup = (doc, ids) => ids.reduce((next, id) => remove(next, id), doc);
+
+  /*
+   * Moves several loops at once, as listed by topLoops(). The target is either
+   *   { parent, index, flip }   where index counts the kids that remain
+   *   { spots }                 a map from loop ID to { x, y, open }
+   */
+  function moveGroup(doc, ids, target) {
+    const loops = lift(doc, ids), rest = removeGroup(doc, ids);
+    if (target.spots) {
+      const same = ids.every(id => {
+        const root = findRoot(doc, id), spot = target.spots.get(id);
+        return root && root.x === spot.x && root.y === spot.y && root.open === !!spot.open;
+      });
+      return same ? doc : loops.reduce((next, loop) => insert(next, loop, target.spots.get(loop.id)), rest);
+    }
+    const next = insertGroup(rest, loops, target), kids = findBody(doc, target.parent).kids, now = findBody(next, target.parent).kids;
+    const same = kids.length === now.length && kids.every((kid, i) => kid.id === now[i].id && !changes(kid, { inside: now[i].inside, fork: now[i].fork, after: now[i].after }));
+    return same ? doc : next;
+  }
+
   function changeKids(doc, loopId, change) {
     const parent = findLoop(doc, loopId).parent, body = findBody(doc, parent);
     return replaceBody(doc, parent, Object.assign({}, body, { kids: change(body.kids) }));
@@ -340,6 +412,9 @@
     }
     return canInsert(doc, findLoop(doc, loopId).loop, bodyId);
   }
+
+  // If one of the loops cannot go there, none of them moves.
+  const canMoveGroup = (doc, ids, bodyId) => ids.every(id => canMove(doc, id, bodyId));
 
   // Placements inside the copy keep their prefab, so they stay linked.
   function cloneFresh(loop) {
@@ -425,30 +500,39 @@
   // The clip carries the definitions of all prefabs it uses, so that it can be
   // pasted into another window, or after the prefab was deleted.
   function copyLoop(doc, loopId) {
-    const entry = findLoop(doc, loopId);
-    let loop = entry.loop;
-    // Half a branch is copied as a loop of its own. The label after a branch
-    // belongs to the branch and stays out of the copy.
-    if (entry.parent !== null && partnerOf(findBody(doc, entry.parent).kids, loopId)) {
-      loop = Object.assign({}, loop, { fork: false, after: loop.fork ? loop.after : '' });
-    }
+    const [loop] = lift(doc, [loopId]);
     return {
       format: CLIP_FORMAT, version: VERSION, open: opensFree(doc, loop), loop,
-      prefabs: [...prefabsIn(doc, [entry.loop])].map(id => findPrefab(doc, id))
+      prefabs: [...prefabsIn(doc, [loop])].map(id => findPrefab(doc, id))
+    };
+  }
+
+  // Free-standing loops also keep their position, and with it the distances
+  // between them.
+  function copyGroup(doc, ids) {
+    if (ids.length === 1) return copyLoop(doc, ids[0]);
+    const loops = lift(doc, ids);
+    return {
+      format: CLIP_FORMAT, version: CLIP_GROUP, prefabs: [...prefabsIn(doc, loops)].map(id => findPrefab(doc, id)),
+      loops: loops.map(loop => {
+        const root = findRoot(doc, loop.id);
+        return Object.assign({ loop, open: opensFree(doc, loop) }, root ? { x: root.x, y: root.y } : null);
+      })
     };
   }
 
   /*
-   * Returns the document with any missing prefabs added, plus a fresh copy of
-   * the copied loop, ready to be inserted. A prefab that still exists is used
+   * Returns the document with any missing prefabs added, plus fresh copies of
+   * the copied loops, ready to be inserted. `loop` is the first of them. A prefab that still exists is used
    * as it is now, so a pasted placement is linked like any other.
    */
   function unpackClip(doc, clip) {
+    const items = (clip.loops || [{ loop: clip.loop, open: clip.open }]).map(item => Object.assign({}, item, { loop: cloneFresh(item.loop) }));
     const missing = clip.prefabs.filter(p => !findPrefab(doc, p.id))
       .map(p => Object.assign({}, p, { kids: p.kids.map(cloneFresh) }));
     return {
       doc: missing.length ? Object.assign({}, doc, { prefabs: doc.prefabs.concat(missing) }) : doc,
-      loop: cloneFresh(clip.loop)
+      items, loop: items[0].loop
     };
   }
 
@@ -457,7 +541,8 @@
     if (!text || text.indexOf(CLIP_FORMAT) < 0) return null;
     try {
       const data = JSON.parse(text);
-      if (data.format !== CLIP_FORMAT || !(data.version >= 1 && data.version <= VERSION)) return null;
+      if (data.format !== CLIP_FORMAT || !(data.version >= 1 && data.version <= CLIP_GROUP)) return null;
+      if (data.version === CLIP_GROUP) return parseGroup(data);
       const doc = readContent({ roots: [{ loop: data.loop, open: data.open }], prefabs: data.prefabs });
       // Reading it like a free-standing loop drops its side, which a copy keeps.
       const copied = Object.assign({}, doc.roots[0].loop, { inside: data.loop.inside === true });
@@ -465,6 +550,21 @@
     } catch (error) {
       return null;
     }
+  }
+
+  function parseGroup(data) {
+    if (!data.loops.length) return null;
+    const doc = readContent({ roots: data.loops, prefabs: data.prefabs });
+    const loops = doc.roots.map(({ loop, open }, i) => {
+      const { x, y, loop: raw } = data.loops[i];
+      return Object.assign({ loop: Object.assign({}, loop, { inside: raw.inside === true, fork: raw.fork === true }), open },
+        Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null);
+    });
+    loops.forEach(({ loop }, i) => {
+      const before = i ? loops[i - 1].loop : null;
+      if (loop.fork && !(before && !before.fork && before.inside !== loop.inside)) loop.fork = false;
+    });
+    return { format: CLIP_FORMAT, version: CLIP_GROUP, loops, prefabs: doc.prefabs };
   }
 
   // ----------------------------------------------------------------- files
@@ -628,6 +728,7 @@
     setBody, setAfter, setRoot, insert, remove, move,
     pointsOf, partnerOf, without, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,
+    topLoops, insertGroup, removeGroup, moveGroup, canMoveGroup, lift, copyGroup,
     copyLoop, unpackClip, parseClip, serialize, parse
   };
 })(window);

@@ -89,7 +89,7 @@
   // --------------------------------------------------------------- top bar
 
   function drawTopbar() {
-    const s = app.selection, loop = !!(s && s.type === 'loop');
+    const loop = app.selectedPaths().length > 0;
     const name = app.fileName || 'Untitled workspace';
     $('fileName').textContent = name + (app.dirty ? ' •' : '');
     $('fileName').title = app.dirty ? name + ' has changes that are not saved to a file' : name;
@@ -229,6 +229,14 @@
       bar.replaceChildren(row);
       return;
     }
+    if (s.type === 'loops') {
+      const colors = new Set(app.selectedBodies().map(body => body.color));
+      row.append(info(s.paths.length + ' loops'), swatches(colors.size === 1 ? [...colors][0] : null), separator(),
+        button('duplicate', 'Duplicate', () => app.duplicate()),
+        button('delete', 'Remove these loops (Delete)', () => app.remove(), 'trash'));
+      bar.replaceChildren(row);
+      return;
+    }
     const here = app.current(), top = trail(here);
     if (s.type === 'line') {
       const text = app.labelOf(s);
@@ -311,7 +319,7 @@
     if (canvas.dragging) return;
     // Enter and Space press a focused button.
     if ((key === 'enter' || key === ' ') && event.target instanceof HTMLButtonElement) return;
-    const s = app.selection, labeled = s && s.type !== 'prefab';
+    const s = app.selection, labeled = s && !!s.path;
     const actions = {
       ' ': () => canvas.holdSpace(true),
       enter: () => labeled && editor.open(s), f2: () => labeled && editor.open(s),

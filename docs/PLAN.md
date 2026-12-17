@@ -76,6 +76,16 @@
 - Proposed: paste inserts at a selected line, appends to a selected loop, or makes a free-standing loop when nothing is selected. The whole subtree is always taken.
 - Proposed: while the copied loop or its latest copy is still selected, paste puts the copy next to it instead of inside it. A linked placement could not be pasted into itself.
 
+### Selecting several loops
+
+- Owner: several loops can be selected with Shift+click, with a marquee or with a lasso.
+- Proposed: Shift+drag is the marquee and Ctrl+drag (Cmd on a Mac) the lasso, because a plain drag pans. Shift+Alt was considered for the lasso, but it switches the keyboard layout on Windows.
+- Proposed: both also start on top of a loop, because a large loop can fill the window. Both add to the selection.
+- Proposed: they catch what is completely inside.
+- Proposed: a sub-loop comes along with its selected parent, and only color applies to both. A loop selected through two placements counts once.
+- Proposed: a group keeps its order on a rim, changes sides together and keeps its distances on the canvas.
+- Proposed: if one loop of a group cannot go somewhere, none of them does.
+
 ### Prefabs
 
 - Owner: a loop can be saved as a prefab in a library, and dragged from there onto a parent.
@@ -106,7 +116,7 @@ The first version:
 5. Library with linked prefabs.
 6. Saving and loading files.
 
-After it: inside loops, branches and any-order loops.
+After it: inside loops, branches, any-order loops and selecting several loops.
 
 ## Parked
 

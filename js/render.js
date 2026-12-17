@@ -124,10 +124,10 @@
     }
 
     /*
-     * `ui` describes what is drawn on top of the plain scene: selected and
-     * target (keys of loops), line and hover (IDs of stretches), linked (a
-     * prefab ID), editing (what is being labeled right now), ghost (the loop
-     * at the pointer).
+     * `ui` describes what is drawn on top of the plain scene: selected (a set of
+     * keys of loops), target (one key), area (the outline that selects loops),
+     * line and hover (IDs of stretches), linked (a prefab ID), editing (what is
+     * being labeled right now), ghost (the loop at the pointer).
      */
     draw(scene, size, ui) {
       this.size = size;
@@ -148,6 +148,7 @@
         if (!seen.has(id)) { group.g.remove(); this.groups.delete(id); }
       });
       if (this.ui.ghost) this.drawGhost(this.ui.ghost);
+      if (this.ui.area) this.put(this.overlay, 'mark', 'area', 'path', { d: pathOf(this.ui.area) + 'Z', class: 'area' });
       this.sweep(this.overlay);
       if (this.svg.lastChild !== this.overlay.g) this.svg.appendChild(this.overlay.g);
     }
@@ -165,7 +166,7 @@
         }
         const own = rec.strokes.map(pathOf).join(''), ring = rec.ringLine.map(pathOf).join(''), d = own + ring;
         if (rec.key === ui.target) this.drawGlow(group, rec, 'target', 9, ring);
-        else if (rec.key === ui.selected) this.drawGlow(group, rec, 'selected', 7, ring);
+        else if (ui.selected && ui.selected.has(rec.key)) this.drawGlow(group, rec, 'selected', 7, ring);
         else if (ui.linked && rec.loop.prefab === ui.linked) this.put(group, 'glow', 'l' + rec.key, 'path', { d, class: 'glow linked' });
         this.put(group, 'line', rec.key, 'path', {
           d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(lineWidth(rec.r))
@@ -285,7 +286,7 @@
       if (ui.editing === s.id) return;
       // An empty line says that it can be labeled when the pointer is on it,
       // and when its loop is selected.
-      const hint = !s.text && (active || hover || (ui.selected === rec.key && s.b - s.a > 50 && !ui.ghost));
+      const hint = !s.text && (active || hover || (ui.selected && ui.selected.size === 1 && ui.selected.has(rec.key) && s.b - s.a > 50 && !ui.ghost));
       if (!s.text && !hint) return;
       const text = s.text || '+ label', w = textWidth(text) * 12;
       // A label that would cover other text slides along its line or moves

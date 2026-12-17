@@ -20,11 +20,16 @@
   // Double precision keeps positions exact to a fraction of a pixel up to
   // here, which is more than twenty levels of nesting.
   const MAX_ZOOM = 1e11;
+  // Loops smaller than this many pixels are too small to see whether they are
+  // selected, so a marquee or lasso leaves them out.
+  const CATCH = 4;
+  // On a Mac, pressing the button with Ctrl opens the context menu.
+  const lassoKey = /Mac|iP/.test(navigator.platform) ? 'metaKey' : 'ctrlKey';
 
   const renderer = new Renderer(svg), motion = new layout.Motion();
   const canvas = Loops.canvas = { view: { x: 0, y: 0, z: 1 }, scene: null };
 
-  let request = 0, lastTime = 0, flight = null, press = null, drag = null, hover = null, spaceDown = false;
+  let request = 0, lastTime = 0, flight = null, press = null, drag = null, area = null, hover = null, spaceDown = false;
 
   canvas.size = () => ({ w: svg.clientWidth || 1, h: svg.clientHeight || 1 });
   // The app moves the focus here after most actions. Only focus that arrives
@@ -36,7 +41,7 @@
   svg.addEventListener('blur', () => svg.classList.remove('quiet'));
   canvas.center = () => ({ x: canvas.view.x, y: canvas.view.y });
   canvas.kick = () => { if (!request) request = requestAnimationFrame(frame); };
-  Object.defineProperty(canvas, 'dragging', { get: () => !!drag });
+  Object.defineProperty(canvas, 'dragging', { get: () => !!drag || !!area });
 
   // ----------------------------------------------------------------- frame
 
@@ -56,18 +61,20 @@
     const size = canvas.size(), s = app.selection, here = app.current();
     const nested = drag && (drag.parentPath || drag.zone);
     const scene = canvas.scene = layout.buildScene(app.shown, canvas.view, size, motion, {
-      dt, held: nested ? drag.loop.id : null, steady: drag && !nested ? drag.loop.id : null
+      dt, held: nested ? drag.ids : null, steady: drag && !nested ? drag.ids : null
     });
+    const chosen = drag ? [] : area ? caught() : app.selectedPaths();
     const path = s && s.path ? s.path.join('/') : null;
     renderer.draw(scene, size, {
-      selected: s && s.type === 'loop' && !drag ? path : null,
+      selected: new Set(chosen.map(p => p.join('/'))),
+      area: area && area.points.length > 1 ? outline() : null,
       line: s && s.type === 'line' && !drag ? path + ':' + s.key : null,
       hover: !drag && !press && hover && hover.stretch ? hover.stretch.id : null,
-      linked: drag ? null : s && s.type === 'prefab' ? s.id : s && s.type === 'loop' && here.loop.prefab,
+      linked: drag || area ? null : s && s.type === 'prefab' ? s.id : s && s.type === 'loop' && here.loop.prefab,
       target: drag ? (drag.over || (drag.parentPath && !drag.zone && drag.parentPath.join('/'))) : null,
       editing: Loops.editor.key,
       ghost: drag && (nested || drag.blocked) ? {
-        at: drag.at, r: drag.r, label: drag.body.label, color: drag.body.color, blocked: drag.blocked ? app.SELF : ''
+        at: drag.at, r: drag.r, label: drag.group ? drag.ids.size + ' loops' : drag.body.label, color: drag.group ? '' : drag.body.color, blocked: drag.blocked ? app.SELF : ''
       } : null
     });
     Loops.editor.position(scene);
@@ -123,7 +130,15 @@
 
   canvas.fitAll = () => flyTo(viewOfAll(app.doc));
   canvas.fitSelection = () => {
-    if (app.selection && app.selection.path) flyTo(viewOf(app.selection.path)); else canvas.fitAll();
+    const several = app.selectedPaths();
+    if (several.length > 1) {
+      // Fit the box around all of them, with some room for their sub-loops.
+      const size = canvas.size(), spots = several.map(path => layout.locate(app.doc, path));
+      const reach = (spot, axis) => (spot.flat ? (axis === 'x' ? layout.LINE / 2 : layout.LINE_SCALE) : spot.r) * 1.2;
+      const low = axis => Math.min(...spots.map(spot => spot[axis] - reach(spot, axis))), high = axis => Math.max(...spots.map(spot => spot[axis] + reach(spot, axis)));
+      const z = Math.min(size.w / (high('x') - low('x')), (size.h - BAR) / (high('y') - low('y'))) * 0.85;
+      flyTo({ x: (low('x') + high('x')) / 2, y: (low('y') + high('y')) / 2 + BAR / 2 / z, z });
+    } else if (app.selection && app.selection.path) flyTo(viewOf(app.selection.path)); else canvas.fitAll();
   };
 
   // Jumps to a view without animation, for a newly opened workspace.
@@ -218,6 +233,21 @@
   };
   const selectionOf = s => ({ type: 'line', path: s.path, key: s.key });
 
+  // ---------------------------------------------------- marquee and lasso
+
+  // Selecting loops by drawing around them: { kind, points, base }, with the
+  // points on screen and the paths that were selected before.
+  function outline() {
+    const first = area.points[0], last = area.points[area.points.length - 1];
+    return area.kind === 'lasso' ? area.points : [first, [last[0], first[1]], last, [first[0], last[1]]];
+  }
+
+  // Both add to what is selected, like a click with the same key.
+  function caught() {
+    const shape = outline(), found = canvas.scene.loops.filter(rec => rec.r >= CATCH && layout.encloses(shape, rec));
+    return area.base.concat(found.map(rec => rec.path));
+  }
+
   // -------------------------------------------------------------- dragging
 
   /*
@@ -232,8 +262,19 @@
    *                pointer was when the two were paired
    *   over, since  a loop that the pointer rests on, but is not nested in yet
    *   zone         'library' or 'outside' when the pointer left the canvas
+   *   ids          the IDs of everything that moves: the loop, and the others
+   *                that are selected with it
+   *   chosen       the selected paths, to select the same loops afterwards
+   *   group        only for several loops, see beginGroup()
    */
   function beginDrag(loop, path, event, open) {
+    const chosen = path && app.selectedPaths().some(p => p.join('/') === path.join('/')) ? app.selectedPaths() : null;
+    const top = chosen ? M.topLoops(app.doc, chosen) : [], ids = new Set(top.map(p => p[p.length - 1]));
+    if (chosen) {
+      // Dragging a sub-loop of a selected loop drags that loop.
+      path = path.slice(0, path.findIndex(id => ids.has(id)) + 1);
+      loop = M.findLoop(app.doc, path[path.length - 1]).loop;
+    }
     const entry = path && M.findLoop(app.doc, loop.id), root = path && M.findRoot(app.doc, loop.id);
     const rec = path && canvas.scene.byKey.get(path.join('/'));
     flight = null;
@@ -242,7 +283,8 @@
       open: !!open || M.opensFree(app.doc, loop), grab: [0, 0],
       parentPath: path && path.length > 1 ? path.slice(0, -1) : null, spot: null,
       over: null, since: 0, zone: null, blocked: false,
-      r: rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event)
+      r: rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event),
+      ids: chosen ? ids : new Set([loop.id]), chosen: chosen || (path ? [path] : null), group: null
     };
     if (root) {
       const p = layout.toWorld(canvas.view, canvas.size(), press.start);
@@ -253,7 +295,32 @@
       const own = points.findIndex(p => p.loops.includes(loop)), partner = M.partnerOf(kids, loop.id);
       drag.spot = partner ? { pair: partner.id, at: null } : { index: own, inside: loop.inside };
     }
+    if (ids.size > 1) beginGroup([...ids]);
     svg.classList.add('grab');
+  }
+
+  /*
+   * Several loops move together, in the order of the drawing:
+   *   ids       their IDs in this order
+   *   offsets   where each one is on the canvas, from the pointer
+   *   size      how many points they take up on a rim, and `lead`, which of them
+   *             is the loop at the pointer
+   *   home      the place of that loop at the beginning. Until it leaves this
+   *             place, the others stay where they are.
+   */
+  function beginGroup(ids) {
+    const doc = app.doc, p = layout.toWorld(canvas.view, canvas.size(), press.start), own = drag.loop.id;
+    const items = M.lift(doc, ids).map(loop => {
+      const root = M.findRoot(doc, loop.id), at = root || (loop.id === own ? { x: p[0], y: p[1] } : null);
+      return Object.assign({ loop, open: M.opensFree(doc, loop) }, at ? { x: at.x, y: at.y } : null);
+    });
+    const points = M.pointsOf(items.map(item => item.loop)), lead = points.findIndex(point => point.loops.some(loop => loop.id === own));
+    const offsets = new Map(app.spreadOut(doc, items).map(item => [item.loop.id, { x: item.x - p[0], y: item.y - p[1], open: item.open }]));
+    drag.group = { ids, offsets, size: points.length, lead, home: null };
+    if (!drag.parentPath) return;
+    const kids = M.findBody(doc, M.findLoop(doc, own).parent).kids, all = M.pointsOf(kids);
+    drag.group.home = { index: all.findIndex(point => point.loops.some(loop => loop.id === own)), count: all.length };
+    drag.spot = { index: drag.group.home.index, inside: drag.loop.inside };
   }
 
   // Has the pointer moved so far away that the dragged loop leaves this one?
@@ -272,7 +339,7 @@
     const scene = canvas.scene;
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
-        if (rec.path.includes(drag.loop.id) || rec.r < 14) return;
+        if (rec.path.some(id => drag.ids.has(id)) || rec.r < 14) return;
         const z = rec.r / layout.LINE_SCALE, y = rec.C[1] - p[1];
         const inside = rec.flat
           ? Math.abs(p[0] - rec.C[0]) < rec.rim.L / 2 + 10 && Math.abs(y) < 110 * z
@@ -285,6 +352,7 @@
   }
 
   function mayEnter(rec) {
+    if (drag.group) return M.canMoveGroup(drag.base, drag.group.ids, rec.body.id);
     return drag.fresh ? M.canInsert(drag.base, drag.loop, rec.body.id) : M.canMove(drag.base, drag.loop.id, rec.body.id);
   }
 
@@ -292,9 +360,25 @@
   // with it: never more than a part of the way to the next point.
   const PAIR = { line: 0.1, ring: 0.07, curl: 0.1 };
 
+  // The same for several loops. They take up points next to each other, and
+  // never pair with a loop that is there.
+  function settleGroup(rec, p, isNew) {
+    const { group } = drag, n = M.pointsOf(group.ids.reduce(M.without, M.findBody(drag.base, rec.body.id).kids)).length;
+    const { v, depth } = layout.pointerOn(rec, p);
+    const inside = !isNew && Math.abs(depth * rec.r) < 4 ? drag.spot.inside : depth > 0;
+    if (isNew) group.home = null;
+    if (group.home) {
+      if (inside === drag.loop.inside && layout.nearestPoint(rec, v, group.home.count) === group.home.index) return;
+      group.home = null;
+    }
+    const index = isNew ? layout.gapAt(rec, v, n) : clamp(layout.nearestPoint(rec, v, n + group.size) - group.lead, 0, n);
+    drag.spot = { index: Math.min(index, n), inside };
+  }
+
   // Finds the place for the dragged loop on a rim that it has just entered or
   // is already on.
   function settle(rec, p, isNew) {
+    if (drag.group) { settleGroup(rec, p, isNew); return; }
     const points = M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)), n = points.length;
     const { v, depth } = layout.pointerOn(rec, p);
     const old = isNew ? null : drag.spot;
@@ -361,7 +445,10 @@
         while (rec && isOutside(rec, p)) rec = rec.parent;
         if (rec && rec === parent) settle(rec, p, false);
         else if (rec && mayEnter(rec)) enter(rec, p);
-        else drag.parentPath = null;
+        else {
+          drag.parentPath = null;
+          if (drag.group) drag.group.home = null;
+        }
       }
     }
     preview();
@@ -371,6 +458,7 @@
     const { base, loop } = drag;
     let target;
     if (drag.zone) { app.preview = null; return; }
+    if (drag.group) { previewGroup(); return; }
     if (drag.parentPath) {
       const chain = M.resolvePath(base, drag.parentPath);
       const body = M.bodyOf(base, chain[chain.length - 1]), kids = M.without(body.kids, loop.id), point = M.pointsOf(kids)[drag.spot.index];
@@ -381,6 +469,25 @@
       target = { x: w[0] - drag.grab[0], y: w[1] - drag.grab[1], open: drag.open };
     }
     app.preview = drag.fresh ? M.insert(base, loop, target) : M.move(base, loop.id, target);
+  }
+
+  function previewGroup() {
+    const { base, group, spot } = drag;
+    app.preview = null;
+    if (group.home) return;
+    if (drag.parentPath) {
+      const chain = M.resolvePath(base, drag.parentPath), body = M.bodyOf(base, chain[chain.length - 1]);
+      // The parent that the loop at the pointer comes from may not be allowed for
+      // the others.
+      if (!M.canMoveGroup(base, group.ids, body.id)) { drag.blocked = true; return; }
+      const kids = group.ids.reduce(M.without, body.kids), point = M.pointsOf(kids)[spot.index];
+      app.preview = M.moveGroup(base, group.ids, { parent: body.id, index: point ? point.index : kids.length, flip: spot.inside !== drag.loop.inside });
+    } else {
+      const w = layout.toWorld(canvas.view, canvas.size(), drag.at);
+      app.preview = M.moveGroup(base, group.ids, {
+        spots: new Map([...group.offsets].map(([id, at]) => [id, { x: w[0] + at.x, y: w[1] + at.y, open: at.open }]))
+      });
+    }
   }
 
   function zoneAt([x, y]) {
@@ -402,9 +509,11 @@
       enter(under, drag.at);
       preview();
     }
-    const { zone, blocked, loop, from } = drag, done = app.preview, path = (drag.parentPath || []).concat(loop.id);
+    const { zone, blocked, loop, from, ids, chosen, group } = drag, done = app.preview, above = drag.parentPath || [], path = above.concat(loop.id);
+    // Loops that were selected stay selected, also those inside of what moved.
+    const selected = (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
     endDrag();
-    if (zone === 'library' && from) {
+    if (zone === 'library' && from && !group) {
       app.selectLoop(from);
       app.savePrefab();
     } else if (blocked) {
@@ -413,7 +522,8 @@
     } else if (zone || !done) {
       app.changed();
     } else {
-      app.commit(done, { type: 'loop', path });
+      app.commit(done);
+      app.selectLoops(selected);
       // Curling in can carry the loop out of sight, at the top of an open line
       // for example.
       canvas.reveal(path);
@@ -428,7 +538,14 @@
     canvas.kick();
   }
 
+  function endArea() {
+    area = null;
+    svg.classList.remove('mark');
+    canvas.kick();
+  }
+
   canvas.cancelDrag = () => {
+    if (area) { press = null; endArea(); return true; }
     if (!drag) return false;
     press = null;
     endDrag();
@@ -454,7 +571,10 @@
     // A loop larger than the window cannot sensibly be dragged, so there the
     // pointer moves the view instead.
     const huge = hit && (hit.rec.flat ? hit.rec.rim.L > 1.6 * size.w : hit.rec.r > 0.55 * Math.min(size.w, size.h));
-    press = { id: event.pointerId, client: [event.clientX, event.clientY], start, hit, pan: event.button === 1 || spaceDown || !hit || huge };
+    // With a key held down, the pointer selects, also on top of a loop. Zoomed in,
+    // there may be no empty canvas left to start from.
+    const mode = event.button || spaceDown ? null : event.shiftKey ? 'marquee' : event[lassoKey] ? 'lasso' : null;
+    press = { id: event.pointerId, client: [event.clientX, event.clientY], start, hit, mode, pan: event.button === 1 || spaceDown || !hit || huge };
     svg.setPointerCapture(event.pointerId);
   });
 
@@ -475,13 +595,21 @@
       if (Math.hypot(dx, dy) < 5) return;
       press.moved = true;
       if (press.make) beginDrag(press.make(), null, event, press.open);
-      else if (press.pan) svg.classList.add('pan');
+      else if (press.mode) {
+        area = { kind: press.mode, points: [press.start], base: app.selectedPaths() };
+        svg.classList.add('mark');
+        app.changed();
+      } else if (press.pan) svg.classList.add('pan');
       else beginDrag(press.hit.rec.loop, press.hit.rec.path, event);
     }
-    if (drag) {
+    if (area) {
+      const p = pointOf(event), last = area.points[area.points.length - 1];
+      if (area.kind === 'marquee') area.points[1] = p;
+      else if (distance(p, last) > 3) area.points.push(p);
+    } else if (drag) {
       drag.client = [event.clientX, event.clientY];
       const zone = zoneAt(drag.client);
-      document.getElementById('library').classList.toggle('drop', zone === 'library' && !drag.fresh && !drag.loop.prefab);
+      document.getElementById('library').classList.toggle('drop', zone === 'library' && !drag.fresh && !drag.group && !drag.loop.prefab);
     } else if (press.pan) {
       flight = null;
       const view = canvas.view;
@@ -499,6 +627,12 @@
     if (drag) {
       drag.client = [event.clientX, event.clientY];
       drop();
+    } else if (area) {
+      const paths = caught();
+      endArea();
+      app.selectLoops(paths);
+    } else if (done.mode) {
+      if (!done.moved && done.hit) app.toggleLoop(done.hit.rec.path);
     } else if (done.click) {
       done.click();
     } else if (!done.moved && !done.make && event.button === 0) {
@@ -515,10 +649,14 @@
     if (!press || event.pointerId !== press.id) return;
     press = null;
     svg.classList.remove('pan');
-    if (drag) { endDrag(); app.changed(); }
+    if (drag) endDrag();
+    endArea();
+    app.changed();
   });
 
   svg.addEventListener('dblclick', event => {
+    // Two quick clicks with a key held down select, like one.
+    if (event.shiftKey || event[lassoKey]) return;
     const p = pointOf(event), hit = hitTest(p);
     if (hit && !hit.stretch) {
       app.selectLoop(hit.rec.path);
@@ -531,6 +669,8 @@
 
   svg.addEventListener('wheel', event => {
     event.preventDefault();
+    // The outline is drawn on the screen, so the view must hold still.
+    if (area) return;
     // Wheels report pixels, lines or pages. Pinching on a touchpad arrives as
     // a wheel with Ctrl held and much smaller steps.
     const unit = event.deltaMode === 1 ? 30 : event.deltaMode === 2 ? 300 : 1;

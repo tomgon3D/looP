@@ -24,6 +24,7 @@ Download the repository and double-click `index.html`. There is nothing to insta
 - Mark loops that can happen in any order, as often as the player likes.
 - Name and color loops, and label the lines between them.
 - Rearrange by drag and drop, copy and paste, and undo.
+- Select several loops with Shift+click, a marquee or a lasso, and move, copy, color or delete them together.
 - Save a loop as a prefab. A change to it reaches every place that uses it.
 - Save your work as a file. It is also kept in the browser between visits.
 

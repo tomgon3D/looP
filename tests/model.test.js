@@ -341,6 +341,83 @@
     equal([older(doc), older(away), older(M.setRoot(doc, 'A', { open: false }))], [true, false, false]);
   });
 
+  // Two circles, A(B C(X) D) and E(F), an open line O(G) and a prefab P(K L)
+  // that is placed on the canvas and in E.
+  const several = () => {
+    let doc = docOf(loop('A', [loop('B', [], { after: 'b' }), loop('C', [loop('X')], { after: 'c' }), loop('D', [], inner)]), loop('E', [loop('F')]), loop('P', [loop('K'), loop('L')]));
+    doc = M.insert(doc, loop('O', [loop('G')]), { x: 0, y: 900, open: true });
+    doc = M.createPrefab(doc, 'P');
+    return M.insert(doc, Object.assign(M.createPlacement(doc.prefabs[0].id), { id: 'P2' }), { parent: 'E' });
+  };
+  const top = (doc, ...paths) => M.topLoops(doc, paths.map(path => path.split('/')));
+  const kidsOf = (doc, id) => M.findBody(doc, id).kids.map(k => k.id + (k.inside ? '-' : '') + (k.fork ? '|' : '') + (k.after ? ':' + k.after : '')).join(' ');
+
+  test('a group leaves out sub-loops of selected loops and follows the drawing', () => {
+    const doc = several(), ids = (...paths) => top(doc, ...paths).map(path => path.join('/'));
+    equal(ids('E/F', 'A/D', 'A/C/X', 'A/C', 'A/B'), ['A/B', 'A/C', 'A/D', 'E/F']);
+    equal(ids('A/C/X', 'A'), ['A']);
+    equal(ids('E/P2/K', 'P/K'), ['E/P2/K'], 'the same loop in two placements counts once');
+    equal(ids('P', 'P/K', 'E/P2/K'), ['E/P2/K', 'P'], 'a loop in another placement does not come along');
+  });
+
+  test('a group moves together, in order and to either side', () => {
+    const doc = several(), ids = ['B', 'D'];
+    const next = M.moveGroup(doc, ids, { parent: 'E', index: 1 });
+    equal([kidsOf(next, 'A'), kidsOf(next, 'E')], ['C:c', 'F B:b D- P2']);
+    equal(kidsOf(M.moveGroup(doc, ids, { parent: 'E', index: 0, flip: true }), 'E'), 'B-:b D F P2');
+    equal(kidsOf(M.moveGroup(doc, ids, { parent: 'A', index: 0 }), 'A'), 'B:b D- C:c', 'within one parent');
+    ok(M.moveGroup(doc, ['B', 'C'], { parent: 'A', index: 0 }) === doc, 'a move without effect is recognized');
+    equal(kidsOf(M.moveGroup(doc, ['B', 'E', 'O'], { parent: 'C', index: 1 }), 'C'), 'X B:b E O', 'loops from everywhere');
+  });
+
+  test('a group keeps its distances on the canvas', () => {
+    const doc = several(), at = (x, y, open) => ({ x, y, open }), spots = new Map([['A', at(10, 20, false)], ['O', at(10, 920, true)], ['F', at(400, 20, false)]]);
+    const next = M.moveGroup(doc, ['A', 'F', 'O'], { spots });
+    equal(['A', 'F', 'O'].map(id => [M.findRoot(next, id).x, M.findRoot(next, id).y, M.findRoot(next, id).open]), [[10, 20, false], [400, 20, false], [10, 920, true]]);
+    equal(kidsOf(next, 'E'), 'P2');
+    ok(M.moveGroup(next, ['A', 'F', 'O'], { spots }) === next);
+  });
+
+  test('a branch stays one in a group, half of it does not', () => {
+    const doc = M.pairWithNext(several(), 'B'), both = M.moveGroup(doc, ['B', 'C'], { parent: 'E', index: 0 });
+    equal([kidsOf(doc, 'A'), kidsOf(both, 'A'), kidsOf(both, 'E')], ['B:c C-|:b D-', 'D-', 'B:c C-|:b F P2']);
+    equal(kidsOf(M.moveGroup(doc, ['B', 'D'], { parent: 'E', index: 0 }), 'E'), 'B D- F P2');
+    equal(kidsOf(M.moveGroup(doc, ['B', 'D'], { parent: 'E', index: 0 }), 'A'), 'C-:c', 'the label stays at the point');
+  });
+
+  test('one loop that cannot go somewhere stops the whole group', () => {
+    const doc = several();
+    ok(!M.canMoveGroup(doc, ['F', 'A'], 'C') && M.canMoveGroup(doc, ['F', 'B'], 'C'), 'not into itself');
+    ok(!M.canMoveGroup(doc, ['B', 'P2'], 'K') && M.canMoveGroup(doc, ['B', 'D'], 'K'), 'nor a prefab into itself');
+  });
+
+  test('copies of a group keep order, branches, forms and distances', () => {
+    const doc = M.pairWithNext(several(), 'B'), clip = M.copyGroup(doc, ['B', 'C', 'P2', 'O', 'A']);
+    const read = M.parseClip(JSON.stringify(clip)), { doc: other, items } = M.unpackClip(M.createDoc(), read);
+    equal(items.map(i => M.bodyOf(other, i.loop).label), ['B', 'C', 'P', 'O', 'A']);
+    equal(items.map(i => [i.open, i.x, i.y]), [[false, undefined, undefined], [false, undefined, undefined], [false, undefined, undefined], [true, 0, 900], [false, 0, 0]]);
+    ok(items[1].loop.fork && items[1].loop.inside && other.prefabs.length === 1);
+    ok(items.every(i => !M.findLoop(doc, i.loop.id)), 'copies get new IDs');
+    equal([M.copyGroup(doc, ['D']).version, clip.version], [2, 3], 'single loops can be pasted into older copies of the app');
+    equal([M.parseClip(JSON.stringify(Object.assign({}, clip, { loops: [] }))), M.parseClip(JSON.stringify(Object.assign({}, clip, { loops: 1 })))], [null, null]);
+  });
+
+  test('removing a group keeps what is not in it', () => {
+    const doc = several(), next = M.removeGroup(doc, ['B', 'D', 'O']);
+    equal([kidsOf(next, 'A'), next.roots.length], ['C:c', 3]);
+    equal(kidsOf(M.removeGroup(doc, ['K']), doc.prefabs[0].id), 'L', 'in a prefab, for all placements');
+  });
+
+  test('a marquee or lasso catches what is completely inside', () => {
+    const circle = { C: [100, 100], r: 20 }, flat = { flat: true, C: [100, 100], rim: { L: 100, at: q => ({ p: [50 + q, 100] }) } };
+    const box = (l, t, r, b) => [[l, t], [r, t], [r, b], [l, b]];
+    equal([box(70, 70, 130, 130), box(90, 70, 130, 130), box(95, 95, 105, 105), box(300, 70, 400, 130), box(130, 130, 70, 70)].map(shape => L.encloses(shape, circle)), [true, false, false, false, true]);
+    equal([box(40, 90, 160, 110), box(60, 90, 160, 110), box(60, 90, 90, 110)].map(shape => L.encloses(shape, flat)), [true, false, false]);
+    // A C-shaped lasso around the circle, and one that cuts across the line.
+    const bent = [[60, 60], [140, 60], [140, 75], [75, 75], [75, 125], [140, 125], [140, 140], [60, 140]];
+    ok(!L.encloses(bent, circle) && !L.encloses([[40, 90], [95, 90], [100, 105], [105, 90], [160, 90], [160, 120], [40, 120]], flat));
+  });
+
   test('undo restores a branch and its label', () => {
     const history = new M.History(branch());
     history.commit(M.pairWithNext(history.doc, 'B'));

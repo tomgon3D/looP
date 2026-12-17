@@ -396,13 +396,35 @@
 
   // ----------------------------------------------------------------- scene
 
+  // Whether an outline, given as a list of points, has a loop completely inside
+  // it: its circle, or the whole length of an open line.
+  function encloses(outline, rec) {
+    const from = rec.flat ? rec.rim.at(0).p : rec.C, to = rec.flat ? rec.rim.at(rec.rim.L).p : rec.C;
+    let inside = false;
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i], b = outline[(i + 1) % outline.length], d = [b[0] - a[0], b[1] - a[1]], size = dot(d, d);
+      if ((a[1] > from[1]) !== (b[1] > from[1]) && from[0] < a[0] + d[0] * (from[1] - a[1]) / d[1]) inside = !inside;
+      if (rec.flat) {
+        // The line is horizontal, so an edge crosses it at its height.
+        if ((a[1] > from[1]) !== (b[1] > from[1])) {
+          const x = a[0] + d[0] * (from[1] - a[1]) / d[1];
+          if (x >= from[0] && x <= to[0]) return false;
+        }
+      } else {
+        const t = size ? clamp(dot([from[0] - a[0], from[1] - a[1]], d) / size, 0, 1) : 0;
+        if (Math.hypot(a[0] + d[0] * t - from[0], a[1] + d[1] * t - from[1]) < rec.r) return false;
+      }
+    }
+    return inside;
+  }
+
   const toScreen = (view, size, x, y) => [(x - view.x) * view.z + size.w / 2, (y - view.y) * view.z + size.h / 2];
   const toWorld = (view, size, p) => [(p[0] - size.w / 2) / view.z + view.x, (p[1] - size.h / 2) / view.z + view.y];
 
   /*
    * Builds everything visible. `motion` may be null for a still picture.
-   * `options.steady` names a free-standing loop that follows the pointer and
-   * must not lag behind it; `options.held` names a loop that is being dragged.
+   * `options.steady` is a set of free-standing loops that follow the pointer and
+   * must not lag behind it; `options.held` is a set of loops that are being dragged.
    */
   function buildScene(doc, view, size, motion, options) {
     const M = Loops.model, opts = options || {};
@@ -411,7 +433,7 @@
     const record = (data, parent) => {
       data.parent = parent;
       data.key = data.path.join('/');
-      data.held = !!(parent && parent.held) || data.loop.id === opts.held;
+      data.held = !!(parent && parent.held) || !!(opts.held && opts.held.has(data.loop.id));
       data.body = M.bodyOf(doc, data.loop);
       data.strokes = [];
       // Where the line passes under itself, and the ends of the line there.
@@ -582,7 +604,7 @@
         const old = motion.states.get(id);
         if (old && old.root) place = old.root;
         else if (!first) place.scale = 0.2;
-        if (opts.steady === id) { place.x = root.x; place.y = root.y; }
+        if (opts.steady && opts.steady.has(id)) { place.x = root.x; place.y = root.y; }
         motion.ease(place, 'x', root.x, 0.1 / view.z);
         motion.ease(place, 'y', root.y, 0.1 / view.z);
         motion.ease(place, 'scale', 1, 1e-3);
@@ -667,6 +689,6 @@
 
   Loops.layout = {
     RING, LINE, LINE_SCALE, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
-    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder
+    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses
   };
 })(window);
