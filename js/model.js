@@ -91,6 +91,14 @@
     return entry && !entry.loop.prefab ? entry.loop : undefined;
   }
 
+  // The form a loop has when it is taken out onto the canvas. A placement has the
+  // form of its prefab, any other sub-loop is a circle. A free-standing loop
+  // keeps the form it has there.
+  function opensFree(doc, loop) {
+    const root = findRoot(doc, loop.id);
+    return root ? root.open : !!loop.prefab && findPrefab(doc, loop.prefab).open;
+  }
+
   /*
    * A prefab's content is drawn once per placement, so a loop on screen is
    * identified by the chain of loop IDs leading to it, not by its ID alone.
@@ -345,7 +353,7 @@
   function createPrefab(doc, loopId) {
     const loop = findLoop(doc, loopId).loop;
     if (loop.prefab) return doc;
-    const prefab = { id: newId('p'), label: loop.label, color: loop.color, lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids };
+    const prefab = { id: newId('p'), open: opensFree(doc, loop), label: loop.label, color: loop.color, lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids };
     const next = replaceLoop(doc, loopId, { id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork });
     return Object.assign({}, next, { prefabs: next.prefabs.concat(prefab) });
   }
@@ -418,7 +426,6 @@
   // pasted into another window, or after the prefab was deleted.
   function copyLoop(doc, loopId) {
     const entry = findLoop(doc, loopId);
-    const root = findRoot(doc, loopId);
     let loop = entry.loop;
     // Half a branch is copied as a loop of its own. The label after a branch
     // belongs to the branch and stays out of the copy.
@@ -426,7 +433,7 @@
       loop = Object.assign({}, loop, { fork: false, after: loop.fork ? loop.after : '' });
     }
     return {
-      format: CLIP_FORMAT, version: VERSION, open: !!(root && root.open), loop,
+      format: CLIP_FORMAT, version: VERSION, open: opensFree(doc, loop), loop,
       prefabs: [...prefabsIn(doc, [entry.loop])].map(id => findPrefab(doc, id))
     };
   }
@@ -514,7 +521,10 @@
       label: text(raw.label), color: COLORS.includes(raw.color) ? raw.color : '', lead: text(raw.lead), anyOrder: raw.anyOrder === true,
       kids: readKids(Array.isArray(raw.kids) ? raw.kids : [])
     });
-    const prefabs = data.prefabs.map(p => Object.assign({ id: p.id }, readBody(p)));
+    // Prefabs in older files do not say whether they are open. A placement that is
+    // an open line on the canvas shows it; otherwise they are circles.
+    const isOpen = p => (typeof p.open === 'boolean' ? p.open : data.roots.some(r => r && r.open && r.loop && r.loop.prefab === p.id));
+    const prefabs = data.prefabs.map(p => Object.assign({ id: p.id, open: isOpen(p) }, readBody(p)));
     const roots = data.roots.map(r => {
       if (!r) throw new Error('The file has a damaged loop.');
       return { x: number(r.x), y: number(r.y), open: !!r.open, loop: Object.assign(readLoop(r.loop), { inside: false, fork: false }) };
@@ -614,7 +624,7 @@
   Loops.model = {
     COLORS, VERSION, History,
     createDoc, createLoop, createPlacement, exampleDoc, levelDoc,
-    findLoop, findPrefab, findRoot, findBody, bodyOf, resolvePath,
+    findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,
     pointsOf, partnerOf, without, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,

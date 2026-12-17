@@ -80,6 +80,9 @@
 
 - Owner: a loop can be saved as a prefab in a library, and dragged from there onto a parent.
 - Owner: placements stay linked, with the option to make one its own thing.
+- Owner: a prefab made from an open line is placed on the canvas as an open line.
+- Proposed: in a parent, a placement of an open prefab closes. The prefab keeps its form, so the placement is open again when it is taken out.
+- Proposed: the form of a prefab can be changed in the library. This affects new placements only, and it repairs prefabs that were saved before they kept their form.
 - Proposed: dropping a loop on the library saves it as a prefab.
 - Proposed: label, color, order, sub-loops and inner line labels are shared. Position, side and the label on the line after a placement belong to the placement.
 - Proposed: placements carry a small marker. Selecting one highlights the others and shows how many places use it.

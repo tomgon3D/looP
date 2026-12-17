@@ -239,7 +239,7 @@
     flight = null;
     drag = {
       base: app.doc, loop, body: M.bodyOf(app.doc, loop), fresh: !path, from: path,
-      open: root ? root.open : !!open, grab: [0, 0],
+      open: !!open || M.opensFree(app.doc, loop), grab: [0, 0],
       parentPath: path && path.length > 1 ? path.slice(0, -1) : null, spot: null,
       over: null, since: 0, zone: null, blocked: false,
       r: rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event)

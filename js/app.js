@@ -199,7 +199,7 @@
   };
 
   app.placePrefab = id => {
-    place(app.doc, M.createPlacement(id));
+    place(app.doc, M.createPlacement(id), M.findPrefab(app.doc, id).open);
   };
 
   // ------------------------------------------------------------- clipboard
@@ -234,8 +234,8 @@
   app.duplicate = () => {
     const here = selectedLoop();
     if (!here) return;
-    const { doc, loop } = M.unpackClip(app.doc, M.copyLoop(app.doc, here.loop.id));
-    place(doc, loop, !!(here.root && here.root.open), true);
+    const clip = M.copyLoop(app.doc, here.loop.id), { doc, loop } = M.unpackClip(app.doc, clip);
+    place(doc, loop, clip.open, true);
   };
 
   // --------------------------------------------------------------- editing
@@ -267,9 +267,12 @@
     else if (here) app.commit(M.setBody(app.doc, here.body.id, { color }));
   };
 
+  // For a prefab, this is the form of its next placements on the canvas. Those
+  // that are there already keep their own.
   app.toggleOpen = () => {
-    const here = selectedLoop();
-    if (here && here.root) app.commit(M.setRoot(app.doc, here.loop.id, { open: !here.root.open }));
+    const s = app.selection, here = selectedLoop();
+    if (s && s.type === 'prefab') app.commit(M.setBody(app.doc, s.id, { open: !M.findPrefab(app.doc, s.id).open }));
+    else if (here && here.root) app.commit(M.setRoot(app.doc, here.loop.id, { open: !here.root.open }));
   };
 
   app.savePrefab = () => {

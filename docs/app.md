@@ -64,7 +64,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Where the pointer is decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop that is held just outside its rim.
 - Directly opposite a single sub-loop, the dragged loop pairs with it. Elsewhere it gets a point of its own.
 - Dropping quickly on a loop also nests, if the pointer has clearly left the old parent.
-- An open line nested in a loop becomes a sub-loop. Taken out again in a later drag, it is a circle.
+- An open line nested in a loop becomes a sub-loop. Taken out again in a later drag, it is a circle, unless it is a placement of an open prefab.
 - Escape cancels a drag. A drag is one undo step.
 
 ### Without dragging
@@ -83,6 +83,8 @@ The selection bar and the keys offer the same for a selected sub-loop: "Add bran
 
 - "Save as prefab", or dropping a loop on the library, creates a prefab and turns the loop into its first placement.
 - Prefabs are dragged onto a loop or the canvas. Clicking one highlights its placements and offers renaming, color, placing and deleting in the selection bar.
+- A prefab keeps the form it was saved in, open or closed, and its picture in the library shows it. New placements on the canvas have this form, however they get there. Nested in a loop, a placement of an open prefab is closed like any sub-loop, with all its labels, and it is an open line again when it is taken out.
+- Each placement on the canvas can be opened or closed by itself. The same button for a prefab chosen in the library changes the form of its next placements only.
 - An edit inside any placement reaches all of them. The line label after a placement belongs to that placement.
 - Placements have a small diamond. Selecting one highlights the others and shows how often the prefab appears on the canvas, counting appearances inside other prefabs.
 - "Make independent" unlinks one placement; prefabs inside it stay linked. Deleting a prefab makes its placements independent.
@@ -103,11 +105,12 @@ document   { roots: [root], prefabs: [prefab] }
 root       { x, y, open, loop }                        a free-standing loop; x, y is its center
 loop       { id, label, color, lead, anyOrder, kids: [loop], after, inside, fork }
 placement  { id, prefab, after, inside, fork }         a loop that takes its content from a prefab
-prefab     { id, label, color, lead, anyOrder, kids: [loop] }
+prefab     { id, open, label, color, lead, anyOrder, kids: [loop] }
 ```
 
 - `color` is `''` or one of `red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `violet`, `magenta`.
 - The **body** of a loop is the object that holds its label, color, lead, order and kids: the loop itself, or the prefab of a placement. Edits are addressed to bodies. This is why an edit reaches all placements and undo reverts them together.
+- `open` of a root is its form now, `open` of a prefab the form for new placements. `opensFree` in `js/model.js` tells which form a loop gets on the canvas.
 - `inside` is the side of the rim. `fork` marks the second half of a branch, which directly follows the first half in `kids` and is on the other side. The label after the branch is the `after` of the first half. `pointsOf` in `js/model.js` groups kids into points. Only `insert`, `without`, `flipSide`, `pairWithNext` and `splitPair` change these fields, and they keep branches valid.
 - `after`, `inside` and `fork` belong to the place of a loop, so placements of a prefab have their own.
 - A loop inside a prefab has one ID but appears once per placement. On screen a loop is therefore identified by its **path**, the list of loop IDs from the free-standing loop down to it. Selection and animation use paths.
@@ -121,7 +124,7 @@ JSON, by default named `*.loops.json`:
 { "format": "loop-tool", "version": 2, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
 ```
 
-`view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
+`view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Prefabs saved before they had `open` are open if one of their placements is an open line on the canvas, and closed otherwise. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
 
 ## Code
 

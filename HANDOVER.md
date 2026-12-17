@@ -31,7 +31,7 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 - Two tabs share one autosave, so the last one to change wins. Files are not affected.
 - Undo steps are lost when the page is reloaded.
 - No pinch zoom on touch screens, and the view does not scroll while dragging at the edge. Zooming with the wheel during a drag works.
-- A line that was nested and is taken out later is a circle until the user opens it again.
+- A line that was nested and is taken out later is a circle until the user opens it again. Placements of open prefabs are an exception.
 - On rings with more than about ten sub-loops, names and arrows of the sub-loops show only after zooming in.
 - A label is limited to 40 characters.
 - Copies of the app from before file version 2 refuse files saved now.

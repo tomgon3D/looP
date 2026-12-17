@@ -289,6 +289,58 @@
     ok(!M.canMove(doc, second, 'B'), 'pairing cannot make a prefab contain itself');
   });
 
+  // An open line with a label on every stretch, a branch and an inside loop.
+  const line = () => M.insert(M.createDoc(), loop('A', [
+    loop('B', [], { after: 'b' }), loop('C', [], { inside: true, fork: true }), loop('D', [], { inside: true, after: 'last' })
+  ], { lead: 'first' }), { x: 0, y: 0, open: true });
+  const formOf = (doc, id) => M.findRoot(doc, id).open;
+  const linesOf = (doc, id) => L.buildScene(doc, { x: 0, y: 0, z: 1 }, { w: 2000, h: 2000 }, null).byKey.get(id).stretches.map(s => s.text);
+
+  test('a prefab made from an open line is placed as an open line', () => {
+    const doc = M.createPrefab(line(), 'A'), prefab = doc.prefabs[0], copy = M.createPlacement(prefab.id);
+    ok(prefab.open && formOf(doc, 'A'), 'the first placement stays open');
+    ok(M.opensFree(doc, copy), 'a new placement is open');
+    const placed = M.insert(doc, copy, { x: 500, y: 500, open: M.opensFree(doc, copy) });
+    equal(linesOf(placed, copy.id), ['first', 'b', 'last']);
+    equal(M.bodyOf(placed, copy).kids, line().roots[0].loop.kids, 'the same sub-loops on the same sides');
+    ok(!M.createPrefab(docOf(loop('A')), 'A').prefabs[0].open, 'a circle stays a circle');
+    ok(!M.createPrefab(docOf(loop('A', [loop('B')])), 'B').prefabs[0].open, 'so does a sub-loop');
+  });
+
+  test('an open prefab closes in a parent, and opens again with all labels', () => {
+    const doc = M.insert(M.createPrefab(line(), 'A'), loop('P'), { x: 900, y: 0 }), id = doc.prefabs[0].id;
+    const nested = M.move(doc, 'A', { parent: 'P', index: 0 }), A = M.findLoop(nested, 'A').loop;
+    ok(M.findPrefab(nested, id).open && M.opensFree(nested, A), 'the prefab keeps its form');
+    equal(L.buildScene(nested, { x: 900, y: 0, z: 2 }, { w: 2000, h: 2000 }, null).byKey.get('P/A').stretches.map(s => s.text), ['first', 'b', 'last']);
+    const out = M.move(nested, 'A', { x: 0, y: 0, open: M.opensFree(nested, A) });
+    equal([formOf(out, 'A'), linesOf(out, 'A')], [true, ['first', 'b', 'last']]);
+    equal(M.copyLoop(nested, 'A').open, true, 'a copy of the nested placement is open on the canvas');
+    ok(!M.opensFree(M.makeIndependent(nested, 'A'), M.findLoop(M.makeIndependent(nested, 'A'), 'A').loop), 'an unlinked sub-loop is an ordinary one');
+  });
+
+  test('a placement on the canvas has a form of its own', () => {
+    const doc = M.createPrefab(line(), 'A'), id = doc.prefabs[0].id, closed = M.setRoot(doc, 'A', { open: false });
+    ok(closed.prefabs[0].open && !M.copyLoop(closed, 'A').open, 'closing it leaves the prefab open');
+    ok(formOf(M.setBody(doc, id, { open: false }), 'A'), 'closing the prefab leaves it open');
+    [M.makeIndependent(doc, 'A'), M.deletePrefab(doc, id)].forEach(next => {
+      ok(formOf(next, 'A') && !('open' in next.roots[0].loop));
+      equal(linesOf(next, 'A'), ['first', 'b', 'last']);
+    });
+  });
+
+  test('files and clips keep the form of prefabs, and older ones get it from a placement', () => {
+    const doc = M.createPrefab(line(), 'A'), away = M.remove(doc, 'A');
+    equal(M.parse(M.serialize(away)).doc, away);
+    const clip = M.copyLoop(doc, 'A'), pasted = M.unpackClip(M.createDoc(), M.parseClip(JSON.stringify(clip)));
+    ok(clip.open && pasted.doc.prefabs[0].open);
+    const older = source => {
+      const data = JSON.parse(M.serialize(source));
+      data.prefabs.forEach(p => { delete p.open; });
+      return M.parse(JSON.stringify(data)).doc.prefabs[0].open;
+    };
+    equal([older(doc), older(away), older(M.setRoot(doc, 'A', { open: false }))], [true, false, false]);
+  });
+
   test('undo restores a branch and its label', () => {
     const history = new M.History(branch());
     history.commit(M.pairWithNext(history.doc, 'B'));

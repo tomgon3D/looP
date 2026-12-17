@@ -132,8 +132,11 @@
   // A still picture of the prefab, made by the same code as the canvas.
   function drawThumb(svg, prefab) {
     const size = { w: 46, h: 46 }, full = prefab.kids.length > 0;
-    const doc = { roots: [{ x: 0, y: 0, open: false, loop: M.createPlacement(prefab.id) }], prefabs: app.doc.prefabs };
-    const scene = Loops.layout.buildScene(doc, { x: 0, y: 0, z: full ? 0.092 : 0.15 }, size, null);
+    const root = { x: 0, y: 0, open: prefab.open, loop: M.createPlacement(prefab.id) }, doc = { roots: [root], prefabs: app.doc.prefabs };
+    // A line fills the width, and its sub-loops decide where its middle is.
+    const box = Loops.layout.rootBounds(doc, root);
+    const view = prefab.open ? { x: 0, y: (box.top + box.bottom) / 2, z: size.w / (box.right - box.left) } : { x: 0, y: 0, z: full ? 0.092 : 0.15 };
+    const scene = Loops.layout.buildScene(doc, view, size, null);
     // The marker says nothing here, where everything is a prefab.
     scene.loops.forEach(rec => { rec.loop = Object.assign({}, rec.loop, { prefab: null }); });
     new Loops.render.Renderer(svg).draw(scene, size, {});
@@ -217,7 +220,9 @@
       name.dataset.key = 'prefab-name';
       name.onchange = () => app.commit(M.setBody(app.doc, s.id, { label: name.value.trim() }));
       name.onkeydown = event => { if (event.key === 'Enter') name.blur(); };
-      row.append(name, swatches(prefab.color), orderSwitch(prefab), separator(),
+      const shape = button('open', prefab.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
+      shape.title = 'The form of new placements on the canvas. Loops that are there already keep theirs.';
+      row.append(name, swatches(prefab.color), orderSwitch(prefab), shape, separator(),
         info(places(M.prefabUsage(app.doc).get(s.id).onCanvas)),
         button('place', 'Place on canvas', () => { app.selection = null; app.placePrefab(s.id); }),
         button('delete', 'Delete prefab (its loops stay)', () => app.remove(), 'trash'));
