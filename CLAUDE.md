@@ -4,13 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A browser tool for game developers that draws gameplay loops as actual nested loops on one continuous line. Start with `HANDOVER.md`; the rules of the model and the decisions behind them are in `docs/PLAN.md`.
+A browser tool for game developers that draws gameplay loops as actual nested loops on one continuous line. Start with `HANDOVER.md`; behavior, data model and code structure are in `docs/app.md`, and the decisions behind them in `docs/PLAN.md`.
 
 ## Running
 
 - Node is not installed on this machine, so there is no build step, package manager or linter.
-- The app is planned as plain HTML, CSS and JavaScript loaded with classic `<script>` tags. ES modules do not load from `file://`, and the app must open by double-clicking `index.html`.
+- The app is plain HTML, CSS and JavaScript loaded with classic `<script>` tags that share the global `Loops`. ES modules do not load from `file://`, and the app must open by double-clicking `index.html`.
 - For testing in the browser pane, start the `loop-tool` server from `.claude/launch.json` (Python, port 8321).
+- The browser caches scripts from that server. After an edit, reload without the cache, for example with `fetch(file, { cache: 'reload' })` for each changed file and then a normal reload.
+- Run the tests by opening `tests/model.html`; `window.testResult` holds the result. They cover the model and layout, so check interaction in the browser.
+- Simulated Ctrl+C, X and V in the browser pane send no clipboard events. Dispatch a `ClipboardEvent` to test that path.
 
 ## Reference
 

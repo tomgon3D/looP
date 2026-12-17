@@ -7,24 +7,31 @@ A tool for visualizing gameplay loops as literal loops. A drawing is one continu
 ## Where things are
 
 - Main branch: `master`, local only, no remote.
+- `index.html`: the app. Opens by double-click.
 - `CLAUDE.md`: how to run and test.
+- `docs/app.md`: behavior, data model, file format, code structure.
 - `docs/PLAN.md`: decisions, backlog and parked plans.
 - `docs/BRIEF_TEMPLATE.md`: the form for build briefs.
 - `docs/reference/sketch.html`: the prototype from the planning conversation.
+- `tests/model.html`: tests of model and layout, run in the browser.
 - `sourceFiles/`: the owner's own folder. Ignore it completely; git ignores it too.
 
 ## State
 
-- Built: nothing yet besides the reference sketch. The first version is specified in `docs/PLAN.md`.
-- Not verified: Claude wrote the sketch without seeing it rendered. The owner used an earlier revision and said it looked good; line labels were added after that.
+- Built: the first version, all six items of the backlog in `docs/PLAN.md`.
+- Not verified: the native file dialogs (tested with stand-ins), Ctrl+C, X and V with a physical keyboard (tested with simulated clipboard events), and any browser other than Chrome and Edge.
 
 ## Known gaps
 
-The sketch has no copy and paste, undo, prefabs, files or multiple roots.
+- Two tabs share one autosave, so the last one to change wins. Files are not affected.
+- Undo steps are lost when the page is reloaded.
+- No pinch zoom on touch screens, and the view does not scroll while dragging at the edge. Zooming with the wheel during a drag works.
+- A line that was nested and is taken out later is a circle until the user opens it again.
+- A label is limited to 40 characters.
 
 ## Next step
 
-Build the first version from `docs/PLAN.md`.
+Let the owner use the first version, then decide which of the "Proposed" points and parked plans in `docs/PLAN.md` to take up.
 
 ## Working agreement
 
