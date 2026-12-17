@@ -50,7 +50,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
 - The logo, `assets/logo.svg`, is on the start screen and in the top bar. A filter in `css/app.css` gives it the text color in both modes; in the top bar a tight shadow strengthens its line.
-- The icon of the browser tab is a simplified ö with two loops for dots. It is written directly into `index.html`.
+- The icon of the browser tab is a simplified ö with two loops for dots, in `assets/favicon.svg`.
 - The help ends with the copyright and `LICENSE`.
 
 ### Inside loops

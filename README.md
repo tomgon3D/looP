@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+https://tomgon3d.github.io/looP/
+
 lööP draws gameplay loops as actual loops. It is a tool for game developers: one continuous line curls into a loop for each thing the player does, and every loop can hold smaller loops.
 
 <picture>
