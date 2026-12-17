@@ -178,6 +178,8 @@
     }
     const here = app.current();
     if (!here) return { near: Loops.canvas.center() };
+    // Nothing goes into a checkpoint, so next to it is the only place.
+    if (M.isCheckpoint(here.loop)) beside = true;
     // A clicked line counts like a selected one, so that a loop pasted after
     // clicking a line goes there.
     const marked = app.markedLine(), line = !!marked;
@@ -197,6 +199,7 @@
   // a position. On the canvas, a group keeps its distances.
   function place(doc, items, beside) {
     const { target, near, parentPath } = targetFor(doc, beside), paths = items.map(({ loop }) => (parentPath || []).concat(loop.id));
+    if (!target && items.some(({ loop }) => M.isCheckpoint(loop))) { app.toast(M.CHECKPOINT_FREE + '. Select a loop or a line first.'); return null; }
     if (target) {
       if (!items.every(({ loop }) => M.canInsert(doc, loop, target.parent))) { app.toast(app.SELF + '.'); return null; }
       app.commit(M.insertGroup(doc, items.map(item => item.loop), target), selectionOf(paths));
@@ -235,6 +238,16 @@
     if (place(app.doc, [{ loop: M.createLoop() }])) Loops.editor.open(app.selection, after);
   };
 
+  // Adds a checkpoint and asks for its name: at the selected or marked line,
+  // behind the selected sub-loop or checkpoint, or at the end of the selected
+  // free-standing loop.
+  app.addCheckpoint = () => {
+    const here = app.current();
+    if (!here || severalSelected()) { app.toast('Select a loop or a line first, or drag the checkpoint onto a line.'); return; }
+    const before = app.selection;
+    if (place(app.doc, [{ loop: M.createCheckpoint() }], !here.root)) Loops.editor.open(app.selection, before.type === 'loop' ? before : null);
+  };
+
   // The branch that the selected sub-loop is part of, as its partner, or null.
   app.partner = () => {
     const here = selectedLoop(), entry = here && M.findLoop(app.doc, here.loop.id);
@@ -246,6 +259,7 @@
   app.addBranch = () => {
     const here = selectedSub();
     if (!here) return;
+    if (M.isCheckpoint(here.loop)) { app.toast('A checkpoint cannot be part of a branch.'); return; }
     if (app.partner()) { app.toast('This point already has a loop on each side. Branch again inside one of them.'); return; }
     const loop = M.createLoop(), before = app.selection, path = here.path.slice(0, -1).concat(loop.id);
     app.commit(M.insert(app.doc, loop, { parent: M.findLoop(app.doc, here.loop.id).parent, pair: here.loop.id }), { type: 'loop', path });
@@ -271,7 +285,7 @@
 
   app.toggleOrder = () => {
     const s = app.selection, body = s && (s.type === 'prefab' ? M.findPrefab(app.doc, s.id) : selectedLoop() && selectedLoop().body);
-    if (body) app.commit(M.setBody(app.doc, body.id, { anyOrder: !body.anyOrder }));
+    if (body && !M.isCheckpoint(body)) app.commit(M.setBody(app.doc, body.id, { anyOrder: !body.anyOrder }));
   };
 
   app.placePrefab = id => {
@@ -365,6 +379,7 @@
   app.savePrefab = () => {
     const here = selectedLoop();
     if (!here || here.loop.prefab) return;
+    if (M.isCheckpoint(here.loop)) { app.toast('A checkpoint cannot be a prefab. Save the loop it is on instead.'); return; }
     app.commit(M.createPrefab(app.doc, here.loop.id));
     app.toast('Saved to the library. This loop is now linked to the prefab.');
   };

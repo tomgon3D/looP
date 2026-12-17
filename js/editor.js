@@ -28,8 +28,9 @@
       const initial = app.labelOf(target);
       session = { target, initial, after };
       field.value = initial;
-      field.placeholder = target.type === 'line' ? 'Label this line' : 'Name this loop';
-      field.setAttribute('aria-label', target.type === 'line' ? 'Line label' : 'Loop name');
+      const M = Loops.model, point = target.type !== 'line' && M.isCheckpoint(M.resolvePath(app.doc, target.path).pop());
+      field.placeholder = target.type === 'line' ? 'Label this line' : point ? 'Name this checkpoint' : 'Name this loop';
+      field.setAttribute('aria-label', target.type === 'line' ? 'Line label' : point ? 'Checkpoint name' : 'Loop name');
       field.hidden = false;
       fitWidth();
       editor.position(Loops.canvas.scene);

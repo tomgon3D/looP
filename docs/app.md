@@ -25,6 +25,18 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - If the click is on a stretch that can carry a label, or close to one where a stretch meets the foot of a sub-loop, that stretch is marked. It has a stronger glow than its loop, and the selection bar offers "Label line" or "Edit line label". The ring of an any-order loop and the gray part of an open any-order line have no stretches to mark.
 - Hovering shows what a click would select: a faint glow on the loop, and on the stretch with "+ label" if there is one. Over a label or "+ label", the pointer is a text cursor, because a click there edits the label.
 
+### Checkpoints
+
+- A checkpoint is a filled dot on a line for a moment that is no action, such as a start, a save point or an end. It sits on an open line or a rim, and the line runs through it.
+- It has a name, shown beside the dot away from its loop once that loop shows labels, and a color for the dot.
+- The dot is 0.05 of its loop's radius, at least 1.6 line widths. It takes half the room of a sub-loop on the rim.
+- On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end. The `lead` label is kept but hidden while a checkpoint is at the start.
+- It has no sub-loops, inside, side, branch or order, and is no prefab. On an any-order ring it is a moment passed in any order.
+- It comes from the library tile, dragged onto a line or clicked, or from "Add checkpoint" in the selection bar. A click adds it at the selected or marked line, behind the selected sub-loop or checkpoint, or at the end of a selected free-standing loop.
+- It is edited like a loop, alone or with others, also inside prefabs. A marquee or lasso catches it from a radius of 2 pixels.
+- It never stands on the canvas alone: such a drop or paste is refused with a message, also for a group that holds one.
+- The line after it belongs to it, like the line after a loop.
+
 ### Name and logo
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
@@ -123,11 +135,12 @@ A document is immutable. Every operation in `js/model.js` returns a new document
 ```
 document   { roots: [root], prefabs: [prefab] }
 root       { x, y, open, loop }                        a free-standing loop; x, y is its center
-loop       { id, label, color, lead, anyOrder, kids: [loop], after, inside, fork }
+loop       { id, label, color, lead, anyOrder, kids: [loop], after, inside, fork, checkpoint }
 placement  { id, prefab, after, inside, fork }         a loop that takes its content from a prefab
 prefab     { id, open, label, color, lead, anyOrder, kids: [loop] }
 ```
 
+- `checkpoint` is `true` for a checkpoint, which is stored like a loop without kids, lead or order, and never inside, half of a branch or free-standing. Loops leave the field out. `createCheckpoint` and `isCheckpoint` in `js/model.js` make and recognize them.
 - `color` is `''` or one of `red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `violet`, `magenta`.
 - The **body** of a loop is the object that holds its label, color, lead, order and kids: the loop itself, or the prefab of a placement. Edits are addressed to bodies. This is why an edit reaches all placements and undo reverts them together.
 - `open` of a root is its form now, `open` of a prefab the form for new placements. `opensFree` in `js/model.js` tells which form a loop gets on the canvas.
@@ -141,12 +154,14 @@ prefab     { id, open, label, color, lead, anyOrder, kids: [loop] }
 JSON, by default named `*.loops.json`:
 
 ```
-{ "format": "loop-tool", "version": 2, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
+{ "format": "loop-tool", "version": 3, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
 ```
 
-A copied loop on the clipboard has the format `loop-tool-clip`. With one loop it has version 2, with several version 3, which older copies of the app refuse.
+Version 3 added checkpoints. A file without checkpoints is still written as version 2, so that older copies of the app keep opening it; one with checkpoints is version 3, which they refuse instead of showing the checkpoints as loops.
 
-`view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Prefabs saved before they had `open` are open if one of their placements is an open line on the canvas, and closed otherwise. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
+A copied loop on the clipboard has the format `loop-tool-clip`. With one loop it has version 2, with several version 3, which older copies of the app refuse. With checkpoints, the versions are 4 and 5.
+
+`view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Prefabs saved before they had `open` are open if one of their placements is an open line on the canvas, and closed otherwise. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. A checkpoint in a file loses any kids, lead, order, side and branch, and a free-standing one becomes a loop. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
 
 ## Code
 
@@ -164,6 +179,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
 - The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
+- `arrange` in `js/layout.js` gives checkpoints `DOT_ROOM` of a slot and pins them to the ends of an open line. They become scene records of kind `point`, with a center and radius but no line, drawn by `drawPoint` in `js/render.js`. Dragging still finds places as if all slots were even, so near checkpoints the preview may differ slightly from the pointer.
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing. SVG lines cannot have slanted ends, so each end is a small filled shape, kept in `tips`. This avoids masks, which would be slow with many loops.
 - Coordinates are converted to screen pixels in double precision before they reach SVG, which only keeps about seven digits. Curves are split only where they are on screen. This allows more than twenty levels of nesting; the zoom limit is `MAX_ZOOM` in `js/canvas.js`.
 - The functions for several loops in `js/model.js` work on lists of IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` describes a drag of several loops.

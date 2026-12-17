@@ -194,7 +194,7 @@
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":3,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":4,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -705,6 +705,88 @@
     equal(L.distanceToRim(line, [end[0] + 10, end[1]]), Infinity, 'past the end of an open line');
     ok(Math.abs(L.distanceToRim(sub, sub.C) - sub.r) < 1e-6, 'the center of a circle is its radius away from the rim');
     ok(L.distanceToLine(sub, sub.C) > sub.r / 2, 'the center of a circle is far from its line');
+  });
+
+  // ----------------------------------------------------------- checkpoints
+
+  const point = (id, props) => M.createCheckpoint(Object.assign({ id, label: id }, props));
+  const kinds = (doc, id) => M.bodyOf(doc, M.findLoop(doc, id).loop).kids.map(k => (k.checkpoint ? '.' : '') + M.bodyOf(doc, k).label).join(' ');
+
+  test('checkpoints sit on a line and never inside, in a branch or on their own', () => {
+    let doc = docOf(loop('A', [loop('B'), loop('C', [], { inside: true })]));
+    doc = M.insert(doc, point('s'), { parent: 'A', index: 0, inside: true });
+    doc = M.insert(doc, point('e'), { parent: 'A' });
+    equal(kinds(doc, 'A'), '.s B C .e');
+    ok(!M.findLoop(doc, 's').loop.inside, 'a checkpoint is on the line itself');
+    throws(() => M.insert(doc, point('x'), { x: 0, y: 0 }), 'only goes on a line');
+    throws(() => M.insert(doc, point('x'), { parent: 'A', pair: 'B' }), 'branch');
+    throws(() => M.insert(doc, loop('x'), { parent: 'A', pair: 's' }), 'branch');
+    ok(!M.canInsert(doc, loop('x'), 's'), 'nothing goes into a checkpoint');
+    ok(!M.canMove(doc, 'B', 's'));
+    ok(!M.findLoop(M.flipSide(doc, 's'), 's').loop.inside, 'it has no other side');
+    equal(M.nextToPair(doc, 's'), undefined);
+    equal(M.nextToPair(M.insert(doc, loop('D'), { parent: 'A' }), 'e'), undefined);
+    ok(M.createPrefab(doc, 's') === doc, 'a checkpoint is no prefab');
+  });
+
+  test('checkpoints move, keep their labels and are removed like loops', () => {
+    let doc = docOf(loop('A', [loop('B'), point('p', { after: 'onward' })]), loop('Z'));
+    doc = M.move(doc, 'p', { parent: 'A', index: 0 });
+    equal(kinds(doc, 'A'), '.p B');
+    equal(M.findLoop(doc, 'p').loop.after, 'onward');
+    ok(M.hasLine(doc, ['A', 'p'], 'after'), 'the line after a checkpoint can be labeled');
+    doc = M.move(doc, 'p', { parent: 'Z' });
+    equal([kinds(doc, 'A'), kinds(doc, 'Z')], ['B', '.p']);
+    doc = M.moveGroup(doc, M.topLoops(doc, [['A', 'B'], ['Z', 'p']]).map(path => path[path.length - 1]), { parent: 'Z', index: 0, flip: true });
+    equal(kinds(doc, 'Z'), 'B .p');
+    ok(M.findLoop(doc, 'B').loop.inside && !M.findLoop(doc, 'p').loop.inside, 'a group flips its loops, never a checkpoint');
+    equal(kinds(M.remove(doc, 'p'), 'Z'), 'B');
+  });
+
+  test('checkpoints are copied, saved and loaded, also inside prefabs', () => {
+    let doc = docOf(loop('A', [loop('B', [point('q', { color: 'red' })]), point('p', { after: 'x' })]));
+    doc = M.createPrefab(doc, 'B');
+    const one = M.copyLoop(doc, 'p'), group = M.copyGroup(doc, ['B', 'p']);
+    equal([one.version, group.version, M.copyGroup(docOf(loop('X')), ['X']).version], [4, 5, 2]);
+    const read = M.parseClip(JSON.stringify(one)), { loop: copy } = M.unpackClip(doc, read);
+    ok(copy.checkpoint && copy.id !== 'p' && copy.after === 'x');
+    const items = M.unpackClip(doc, M.parseClip(JSON.stringify(group))).items;
+    equal(items.map(i => !!i.loop.checkpoint), [false, true]);
+    const text = M.serialize(doc), back = M.parse(text).doc;
+    equal(JSON.parse(text).version, 3);
+    equal(M.serialize(back), text);
+    const inPrefab = back.prefabs[0].kids[0];
+    ok(inPrefab.checkpoint && inPrefab.color === 'red', 'a checkpoint inside a prefab');
+    equal(JSON.parse(M.serialize(docOf(loop('X')))).version, 2, 'files without checkpoints still open in older copies');
+  });
+
+  test('files are read with care for checkpoints', () => {
+    const file = kids => JSON.stringify({ format: 'loop-tool', version: 3, prefabs: [], roots: [{ loop: { id: 'A', label: 'A', kids } }] });
+    let { doc } = M.parse(file([{ id: 'p', checkpoint: true, label: 'P', inside: true, anyOrder: true, lead: 'l', kids: [{ id: 'k' }] }, { id: 'b', fork: true, inside: true }]));
+    const [p, b] = doc.roots[0].loop.kids;
+    equal([p.checkpoint, p.inside, p.anyOrder, p.lead, p.kids.length], [true, false, false, '', 0]);
+    ok(!b.fork, 'a loop after a checkpoint is no half of a branch');
+    doc = M.parse(JSON.stringify({ format: 'loop-tool', version: 3, prefabs: [], roots: [{ loop: { id: 'p', checkpoint: true } }] })).doc;
+    ok(!M.isCheckpoint(doc.roots[0].loop), 'a checkpoint on its own becomes a loop');
+    // Version 2 files and clips have no checkpoints and still open.
+    ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
+    ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
+    equal(M.parseClip('{"format":"loop-tool-clip","version":6,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+  });
+
+  test('a checkpoint is a dot on the line, and takes less room than a loop', () => {
+    const line = kids => draw(M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true }));
+    const scene = line([point('s'), loop('B'), point('m'), loop('C'), point('e')]), rec = scene.byKey.get('A');
+    const at = id => scene.byKey.get('A/' + id);
+    ok(at('s').point && at('s').r > L.lineWidth(rec.r), 'the dot is wider than the line');
+    equal(at('s').C, rec.rim.at(0).p, 'a checkpoint first on an open line is its start');
+    equal(at('e').C, rec.rim.at(rec.rim.L).p, 'a checkpoint last on an open line is its end');
+    ok(rec.started, 'the plain start dot makes way');
+    equal(rec.stretches.map(s => s.key + ':' + s.path[s.path.length - 1]), ['after:s', 'after:B', 'after:m', 'after:C']);
+    const loops = line([loop('B'), loop('x'), loop('C')]).byKey.get('A/B').r;
+    ok(at('B').r > loops, 'loops beside a checkpoint are larger than beside a loop');
+    const located = L.locate(M.insert(M.createDoc(), loop('A', [point('s'), loop('B'), point('m'), loop('C'), point('e')]), { x: 0, y: 0, open: true }), ['A', 'm']);
+    ok(Math.abs(located.y) < 1e-9, 'locate() puts a checkpoint on the line');
   });
 
   const failed = results.filter(r => !r.ok);

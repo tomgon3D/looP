@@ -160,6 +160,7 @@
       // line labels where there is no room and brings them back on zooming in.
       this.taken = [];
       root.loops.forEach(rec => {
+        if (rec.point) { this.drawPoint(group, rec); return; }
         if (rec.fill) {
           this.put(group, 'fill', rec.key, 'path', {
             d: rec.fill.length ? pathOf(rec.fill) + 'Z' : '', class: rec.held ? 'fill held' : 'fill tint-' + (rec.body.color || 'none')
@@ -180,7 +181,8 @@
           this.put(group, 'mark', 'f' + i + rec.key, 'circle', { class: 'fork', cx: num(fork.p[0]), cy: num(fork.p[1]), r: num(clamp(fork.r * 0.16, 1.5, 5)) });
         });
         rec.arrows.forEach((arrow, i) => this.drawArrow(group, 'mark', 'a' + i + rec.key, arrow, Math.min(8, rec.r * 0.17), 'ink'));
-        if (rec.flat) {
+        // A checkpoint at the start takes the place of the start dot.
+        if (rec.flat && !rec.started) {
           const p = rec.rim.at(0).p, r = clamp(rec.r * 0.04, 1, 3.5);
           this.put(group, 'mark', 'dot' + rec.key, 'circle', { class: 'ink', cx: num(p[0]), cy: num(p[1]), r: num(r) });
         }
@@ -188,6 +190,17 @@
       root.loops.forEach(rec => { if (!rec.held) this.drawName(group, rec); });
       root.loops.forEach(rec => {
         if (!rec.held && hasRoom(rec)) rec.stretches.forEach(s => this.drawStretch(group, rec, s));
+      });
+    }
+
+    // A checkpoint is a filled dot on the line of its loop, drawn over it. Its
+    // glow is a ring around it.
+    drawPoint(group, rec) {
+      const ui = this.ui, [cx, cy] = rec.C.map(num);
+      const glow = rec.key === ui.target ? 'target' : ui.selected && ui.selected.has(rec.key) ? 'selected' : rec.key === ui.hoverLoop ? 'near' : null;
+      if (glow) this.put(group, 'glow', 'g' + rec.key, 'circle', { cx, cy, r: num(rec.r + 2), class: 'glow ' + glow, 'stroke-width': 6 });
+      this.put(group, 'mark', 'p' + rec.key, 'circle', {
+        cx, cy, r: num(rec.r), class: rec.held ? 'dot held' : 'dot ink-' + (rec.body.color || 'none'), 'stroke-width': num(lineWidth(rec.parent.r))
       });
     }
 
@@ -235,6 +248,17 @@
 
     drawName(group, rec) {
       const label = rec.body.label, editing = this.ui.editing === rec.key;
+      if (rec.point) {
+        // Beside the dot, away from its loop, once the loop is large enough to
+        // show labels.
+        if (!label || !hasRoom(rec.parent)) return;
+        const { x, y, anchor } = nameSpot(rec), w = textWidth(label) * POINT_TEXT;
+        const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
+        this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: w + 6, h: POINT_TEXT * 2, rec });
+        this.taken.push({ x: left, y: y - POINT_TEXT / 2, w, h: POINT_TEXT });
+        if (!editing) this.text(group, 'n' + rec.key, label, x, y, POINT_TEXT, 'name ink-' + (rec.body.color || 'none'), anchor);
+        return;
+      }
       const { x, y, clear, fit, w, h } = this.placeName(rec);
       if (rec.flat) {
         if (rec.rim.L < 90) return;
@@ -335,6 +359,7 @@
 
   const ANY = 'any order';
   const tagSize = rec => (rec.r >= 50 ? 16 : 12);
+  const POINT_TEXT = 12;
 
   // Does a loop overlap a box?
   function covers(rec, x, y, w, h) {
@@ -344,6 +369,13 @@
   // The name of a loop sits in its middle. An open line has no inside, so its
   // name is below its start, and stays in view while any part of the line does.
   function nameSpot(rec) {
+    if (rec.point) {
+      const [ox, oy] = rec.out, d = rec.r + 6, side = Math.abs(ox) <= 0.35;
+      return {
+        x: rec.C[0] + ox * d, y: rec.C[1] + oy * d + (side ? Math.sign(oy) * POINT_TEXT / 2 : 0),
+        anchor: side ? 'middle' : ox > 0 ? 'start' : 'end'
+      };
+    }
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
     const start = rec.rim.at(0).p[0], px = tagSize(rec);
     const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));

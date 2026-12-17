@@ -71,6 +71,8 @@ button svg.glyph { width: 16px; height: 16px; fill: none; stroke: currentColor; 
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
 .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; border-color: var(--border); cursor: grab; touch-action: none; }
 .tile svg { width: 40px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.tile svg .solid { fill: currentColor; }
+.tile.wide { grid-column: span 2; flex-direction: row; justify-content: center; gap: 8px; }
 .card { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; }
 .card.chosen { border-color: var(--accent); }
 .card .main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; padding: 5px; cursor: grab; touch-action: none; white-space: normal; }
@@ -101,6 +103,8 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .ringArrow { fill: var(--ring); }
 .line.held { stroke: var(--muted); stroke-dasharray: 4 5; }
 .fill.held { fill: none; }
+.dot { stroke: var(--ink); }
+.dot.held { fill: none; stroke: var(--muted); stroke-dasharray: 2 3; }
 .ink { fill: var(--ink); }
 .name { font-weight: 500; fill: var(--ink); }
 .fork { fill: var(--accent); stroke: var(--canvas); stroke-width: 1px; }

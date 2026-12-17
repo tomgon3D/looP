@@ -45,6 +45,11 @@
   // the middle of its slot, and how far its center sits above the rim.
   const NECK = 1.1;
   const LIFT = 1.3;
+  // A checkpoint is a dot of this many radii of the loop whose line it is on,
+  // but never much thinner than the line. It takes up this part of the room of
+  // a sub-loop on the rim.
+  const DOT = 0.05;
+  const DOT_ROOM = 0.5;
   // A loop with everything nested in it stays within this many radii.
   const REACH = 3;
   // Below this many pixels a loop is not worth drawing. This is also what ends
@@ -91,24 +96,42 @@
   function arrange(doc, kids, kind, ring) {
     const M = Loops.model, points = M.pointsOf(kids), count = points.length, goals = new Map();
     const full = kids.some(k => k.inside && M.bodyOf(doc, k).kids.some(sub => !sub.inside));
+    // Checkpoints take less room than loops. On an open line, a checkpoint at
+    // the start or the end sits right there and takes no room in between.
+    const dot = point => M.isCheckpoint(point.loops[0]);
+    const pinned = i => kind === 'line' && dot(points[i]) && (i === 0 || i === count - 1);
+    const weights = points.map((point, i) => (pinned(i) ? 0 : dot(point) ? DOT_ROOM : 1));
+    const total = weights.reduce((sum, w) => sum + w, 0), room = Math.max(total, 1);
+    let before = 0;
+    const where = weights.map((w, i) => {
+      const x = pinned(i) ? (i === 0 ? 0 : 1) : (before + w / 2) / (total || 1);
+      before += w;
+      return x;
+    });
     const look = RING_LOOK, scale = ring ? look.size : 1;
-    const outer = scale * slotSize(count, kind), inner = scale * insideSize(count, kind, full, ring ? look.liftInside : LIFT);
-    const spacing = (kind === 'line' ? LINE / LINE_SCALE : kind === 'ring' ? 2 * PI : 240 * PI / 180) / count;
+    const outer = scale * slotSize(room, kind), inner = scale * insideSize(room, kind, full, ring ? look.liftInside : LIFT);
+    const spacing = (kind === 'line' ? LINE / LINE_SCALE : kind === 'ring' ? 2 * PI : 240 * PI / 180) / room;
     points.forEach((point, i) => point.loops.forEach(k => {
+      if (M.isCheckpoint(k)) { goals.set(k.id, { f: slotAt(where[i], kind), s: DOT, h: 0, n: DOT }); return; }
       const s = k.inside ? inner : outer, own = isRing(doc, k);
       const lift = ring ? (k.inside && kind !== 'line' ? look.liftInside : look.lift) : own ? look.ownLift : LIFT;
       const n = ring ? Math.min(look.neck * s, look.share * spacing) : own ? Math.min(look.ownNeck * s, 0.47 * spacing) : NECK * s;
-      goals.set(k.id, { f: slotAt(i, count, kind), s, h: lift * s * (k.inside ? -1 : 1), n });
+      goals.set(k.id, { f: slotAt(where[i], kind), s, h: lift * s * (k.inside ? -1 : 1), n });
     }));
     // How far an inside loop and its sub-loops reach from its center toward the
     // parent's, in its own radii.
     return { points, goals, extent: full ? 2.2 : 1 };
   }
 
-  // The position of a slot as a fraction of the rim's length.
-  function slotAt(i, count, kind) {
-    return kind === 'curl' ? (60 + (i + 0.5) * 240 / count - 50) / 260 : (i + 0.5) / count;
+  // The position of a slot as a fraction of the rim's length, from its place x
+  // between 0 and 1 among the slots.
+  function slotAt(x, kind) {
+    return kind === 'curl' ? (60 + x * 240 - 50) / 260 : x;
   }
+
+  // The radius of a checkpoint on the line of a loop of radius r. While it grows
+  // in, s is smaller than DOT.
+  const dotRadius = (r, s) => (s / DOT) * Math.max(DOT * r, 1.6 * lineWidth(r));
 
   // Turns a ring so that its first sub-loop is at the top.
   const ringStart = count => -PI / 2 - (count ? PI / count : 0);
@@ -415,6 +438,7 @@
   // straight line. The line of a sub-loop runs along the rim of its parent for
   // a while before it leaves, and there the rim tells that it is the parent's.
   function distanceToRim(rec, p) {
+    if (rec.point) return Infinity;
     if (!rec.flat) return Math.abs(Math.hypot(p[0] - rec.C[0], p[1] - rec.C[1]) - rec.r);
     const x0 = rec.rim.at(0).p[0], x1 = rec.rim.at(rec.rim.L).p[0];
     return p[0] >= Math.min(x0, x1) && p[0] <= Math.max(x0, x1) ? Math.abs(p[1] - rec.C[1]) : Infinity;
@@ -491,6 +515,10 @@
       const placed = placeKids(motion, rec.key, kids, goals);
       const spots = points.map(point => {
         const places = point.loops.map((k, j) => placed[point.index + j]);
+        if (M.isCheckpoint(point.loops[0])) {
+          const dot = dotRadius(r, places[0].s);
+          return { q: places[0].f * rim.L, reach: 1.6 * dot, drawn: dot >= TINY ? [{ loop: point.loops[0], r: dot, point: true }] : [] };
+        }
         point.loops.forEach((k, j) => {
           if (k.inside && !rec.flat) rec.clear = Math.min(rec.clear, r * (1 + places[j].h - extent * places[j].s));
         });
@@ -513,6 +541,9 @@
     const label = (rec, points, gaps, count) => {
       const { rim, body } = rec, L = rim.L, whole = rec.kind === 'ring' && count > 0;
       const stretch = (a, b, key, i) => {
+        // A checkpoint at the start or the end of an open line leaves no line
+        // before or after it.
+        if (b <= a) return;
         const owner = key === 'after' ? points[i].loops[0] : rec.loop;
         const path = key === 'after' ? rec.path.concat(owner.id) : rec.path;
         rec.stretches.push({
@@ -552,6 +583,8 @@
       let from = 0, edge = -ahead;
       spots.forEach(({ q, drawn }) => {
         if (!drawn.length) return;
+        // The line runs through a checkpoint.
+        if (drawn[0].point) { point(rec, drawn[0].loop, q, drawn[0].r); return; }
         // Of two loops, the smaller one takes off last and lands first.
         const neck = Math.min(...drawn.map(d => d.neck));
         if (!ring) {
@@ -590,6 +623,14 @@
         if (rec.parent) rec.ringArrows.push({ at: rim.at(-FOOT * r), len: r });
       }
       return outline;
+    };
+
+    // A checkpoint on the rim of a loop. It has no line of its own; `out` is the
+    // direction away from the loop, where its label goes.
+    const point = (parent, loop, q, r) => {
+      const at = parent.rim.at(q);
+      record({ loop, path: parent.path.concat(loop.id), group: parent.group, kind: 'point', point: true, C: at.p, r, rim: null, out: at.o, ring: false }, parent);
+      if (parent.flat && q <= 0) parent.started = true;
     };
 
     // Returns the line at the foot of the sub-loop, which bounds the parent.
@@ -664,6 +705,10 @@
     let rim = rootRim([root.x, root.y], 1, root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length));
     for (let i = 1; i < chain.length; i++) {
       const kid = chain[i], goal = arrange(doc, M.bodyOf(doc, chain[i - 1]).kids, kind, isRing(doc, chain[i - 1])).goals.get(kid.id);
+      if (M.isCheckpoint(kid)) {
+        const p = rim.at(goal.f * rim.L).p;
+        return { x: p[0], y: p[1], r: dotRadius(rim.r, DOT), flat: false };
+      }
       rim = curl(rim, goal.f * rim.L, goal.s * rim.r, goal.h * rim.r, goal.n * rim.r, kid.inside, isRing(doc, kid), false).rim;
       kind = 'curl';
     }

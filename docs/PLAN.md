@@ -91,6 +91,17 @@
 - Proposed: a group keeps its order on a rim, changes sides together and keeps its distances on the canvas.
 - Proposed: if one loop of a group cannot go somewhere, none of them does.
 
+### Checkpoints
+
+- Owner: a checkpoint is an item of its own, a filled circle that can act as start point, mid point, end point or anything else. It is not a loop that describes an action.
+- Owner: a checkpoint can also be a point that branches off. How that looks is open: looks are being compared before it is built.
+- Proposed: it sits on a line between loops or other checkpoints, and the line runs through it. It has no sub-loops, inside, side, branch, order or arrows of its own, and it is never free-standing or a prefab.
+- Proposed: on an open line, the first checkpoint is the start and the last one the end. On a circle it sits anywhere on the rim. On an any-order ring it is a moment the player can pass in any order.
+- Proposed: it has a name beside the dot and a color. The dot is small but wider than the line, and it takes half the room of a loop.
+- Proposed: it comes from the library or from "Add checkpoint" in the selection bar, and is edited like a loop. Dropping it on empty canvas is refused.
+- Proposed: it is stored as a loop with `checkpoint: true`, so that selection, moving, copying, prefabs and undo work unchanged. Files with checkpoints are version 3 and clips 4 and 5; content without checkpoints keeps the older versions.
+- Proposed: all three uses keep the filled dot for now. A hollow dot or a flag for start and end are ideas for later.
+
 ### Prefabs
 
 - Owner: a loop can be saved as a prefab in a library, and dragged from there onto a parent.

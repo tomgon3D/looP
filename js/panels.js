@@ -242,7 +242,8 @@
       const text = app.labelOf(s);
       row.append(make('span', { className: 'label', textContent: text || 'Line' }),
         button('edit', text ? 'Edit label' : 'Add label', () => editor.open(s)),
-        button('add', 'Insert loop here', () => app.addSub()));
+        button('add', 'Insert loop here', () => app.addSub()),
+        button('checkpoint', 'Insert checkpoint here', () => app.addCheckpoint()));
       if (text) row.append(button('delete', 'Remove label', () => app.remove(), 'trash'));
     } else {
       const { loop, body, root } = here;
@@ -256,7 +257,15 @@
         label.title = (lineText ? 'Edit the label of the marked line' : 'Label the marked line') + ' (Enter)';
         row.append(label);
       }
-      row.append(swatches(body.color), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()));
+      const checkpoint = button('checkpoint', 'Add checkpoint', () => app.addCheckpoint());
+      checkpoint.title = 'Add a moment on the line, such as a start, a save point or an end';
+      if (M.isCheckpoint(loop)) {
+        // A checkpoint has no inside, side, branch, order or form.
+        row.append(swatches(body.color), separator(), checkpoint, button('delete', 'Remove checkpoint (Delete)', () => app.remove(), 'trash'));
+        bar.replaceChildren(...(top.children.length ? [top, row] : [row]));
+        return;
+      }
+      row.append(swatches(body.color), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
       if (!root) row.append(...placeButtons(here));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
@@ -377,8 +386,10 @@
   });
   document.querySelectorAll('[data-do]').forEach(element => element.addEventListener('click', () => run(element.dataset.do)));
   document.querySelectorAll('[data-new]').forEach(element => {
-    const open = element.dataset.new === 'line', add = () => app.addFree(open);
-    element.addEventListener('pointerdown', event => canvas.pressNew(event, () => M.createLoop(), open, add));
+    const kind = element.dataset.new, open = kind === 'line';
+    const add = kind === 'checkpoint' ? () => app.addCheckpoint() : () => app.addFree(open);
+    const make = kind === 'checkpoint' ? () => M.createCheckpoint() : () => M.createLoop();
+    element.addEventListener('pointerdown', event => canvas.pressNew(event, make, open, add));
     element.addEventListener('click', event => { if (event.detail === 0) add(); });
   });
   $('toggleLibrary').addEventListener('click', () => {

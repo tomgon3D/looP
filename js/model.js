@@ -13,10 +13,19 @@
   const COLORS = ['', 'red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'violet', 'magenta'];
   const FILE_FORMAT = 'loop-tool';
   const CLIP_FORMAT = 'loop-tool-clip';
-  const VERSION = 2;
-  // A clip with several loops has a higher version, so that older copies of the
-  // app refuse it instead of pasting only a part. Single loops keep the old one.
-  const CLIP_GROUP = 3;
+  // Version 3 added checkpoints, which older copies of the app would read as
+  // loops. Files without checkpoints keep version 2, so that older copies can
+  // still open them.
+  const VERSION = 3;
+  const PLAIN = 2;
+  // Clips have versions of their own. A clip with several loops has a higher
+  // version, so that older copies of the app refuse it instead of pasting only
+  // a part. Versions 1 and 2 are single loops and 3 is a group, all without
+  // checkpoints; 4 and 5 are the same with checkpoints.
+  const CLIP_ONE = 4;
+  const CLIP_GROUP = 5;
+  const OLD_ONE = 2;
+  const OLD_GROUP = 3;
 
   // IDs are random rather than counted, so that loops pasted from another
   // window or restored by undo can never collide with newly made ones.
@@ -33,6 +42,16 @@
   function createLoop(props) {
     return Object.assign({ id: newId('l'), label: '', color: '', lead: '', anyOrder: false, kids: [], after: '', inside: false, fork: false }, props);
   }
+
+  // A checkpoint is a moment on a line, such as a start, a save point or an end,
+  // and not an action. It is stored like a loop, so that it is selected,
+  // moved, copied and labeled like one, but it never has sub-loops, an inside
+  // side, a branch or an order, and it is never free-standing.
+  function createCheckpoint(props) {
+    return createLoop(Object.assign({}, props, { checkpoint: true, kids: [], lead: '', anyOrder: false, inside: false, fork: false }));
+  }
+  const isCheckpoint = loop => !!loop && loop.checkpoint === true;
+  const CHECKPOINT_FREE = 'A checkpoint only goes on a line';
 
   function createPlacement(prefabId, after) {
     return { id: newId('l'), prefab: prefabId, after: after || '', inside: false, fork: false };
@@ -225,6 +244,9 @@
    *   { x, y, open }                      free-standing
    */
   function insert(doc, loop, target) {
+    if (!target.parent && isCheckpoint(loop)) throw new Error(CHECKPOINT_FREE + '.');
+    if (target.pair && (isCheckpoint(loop) || isCheckpoint(findLoop(doc, target.pair).loop))) throw new Error('A checkpoint cannot be part of a branch.');
+    if (isCheckpoint(loop)) loop = Object.assign({}, loop, { inside: false });
     if (!target.parent) {
       const root = { x: target.x, y: target.y, open: !!target.open, loop: Object.assign({}, loop, { inside: false, fork: false }) };
       return Object.assign({}, doc, { roots: doc.roots.concat(root) });
@@ -240,7 +262,8 @@
       let index = target.index === undefined ? kids.length : target.index;
       // Nothing can go between the halves of a branch.
       if (kids[index] && kids[index].fork) index++;
-      kids.splice(index, 0, Object.assign({}, loop, { inside: target.inside === undefined ? !!loop.inside : target.inside, fork: false }));
+      const inside = !isCheckpoint(loop) && (target.inside === undefined ? !!loop.inside : target.inside);
+      kids.splice(index, 0, Object.assign({}, loop, { inside, fork: false }));
     }
     return replaceBody(doc, target.parent, Object.assign({}, body, { kids }));
   }
@@ -312,7 +335,7 @@
   function insertGroup(doc, loops, { parent, index, flip }) {
     const body = findBody(doc, parent), kids = body.kids.slice();
     if (kids[index] && kids[index].fork) index++;
-    kids.splice(index, 0, ...loops.map(loop => (flip ? Object.assign({}, loop, { inside: !loop.inside }) : loop)));
+    kids.splice(index, 0, ...loops.map(loop => (flip && !isCheckpoint(loop) ? Object.assign({}, loop, { inside: !loop.inside }) : loop)));
     return replaceBody(doc, parent, Object.assign({}, body, { kids }));
   }
 
@@ -347,7 +370,7 @@
   function flipSide(doc, loopId) {
     return changeKids(doc, loopId, kids => {
       const partner = partnerOf(kids, loopId);
-      return kids.map(k => (k.id === loopId || k === partner ? Object.assign({}, k, { inside: !k.inside }) : k));
+      return kids.map(k => ((k.id === loopId || k === partner) && !isCheckpoint(k) ? Object.assign({}, k, { inside: !k.inside }) : k));
     });
   }
 
@@ -356,7 +379,8 @@
     const entry = findLoop(doc, loopId);
     if (entry.parent === null) return undefined;
     const points = pointsOf(findBody(doc, entry.parent).kids), i = points.findIndex(p => p.loops[0].id === loopId);
-    return i >= 0 && points[i].loops.length === 1 && points[i + 1] && points[i + 1].loops.length === 1 ? points[i + 1].loops[0] : undefined;
+    const single = point => point && point.loops.length === 1 && !isCheckpoint(point.loops[0]);
+    return i >= 0 && single(points[i]) && single(points[i + 1]) ? points[i + 1].loops[0] : undefined;
   }
 
   // Joins a loop and the next one into a branch. What remains is the line after
@@ -405,6 +429,7 @@
 
   // False when the insertion would make a prefab contain itself.
   function canInsert(doc, loop, bodyId) {
+    if (isCheckpoint(findBody(doc, bodyId))) return false;
     const owner = findPrefab(doc, bodyId) ? bodyId : findLoop(doc, bodyId).owner;
     return !owner || !prefabsIn(doc, [loop]).has(owner);
   }
@@ -431,7 +456,7 @@
   // nothing moves and the selection stays valid.
   function createPrefab(doc, loopId) {
     const loop = findLoop(doc, loopId).loop;
-    if (loop.prefab) return doc;
+    if (loop.prefab || isCheckpoint(loop)) return doc;
     const prefab = { id: newId('p'), open: opensFree(doc, loop), label: loop.label, color: loop.color, lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids };
     const next = replaceLoop(doc, loopId, { id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork });
     return Object.assign({}, next, { prefabs: next.prefabs.concat(prefab) });
@@ -501,23 +526,31 @@
 
   // ------------------------------------------------------------- clipboard
 
+  // Whether any of the loops or prefabs holds a checkpoint, at any depth.
+  function hasCheckpoint(loops, prefabs) {
+    const open = loops.concat(...prefabs.map(p => p.kids));
+    while (open.length) {
+      const loop = open.pop();
+      if (isCheckpoint(loop)) return true;
+      if (!loop.prefab) open.push(...loop.kids);
+    }
+    return false;
+  }
+
   // The clip carries the definitions of all prefabs it uses, so that it can be
   // pasted into another window, or after the prefab was deleted.
   function copyLoop(doc, loopId) {
-    const [loop] = lift(doc, [loopId]);
-    return {
-      format: CLIP_FORMAT, version: VERSION, open: opensFree(doc, loop), loop,
-      prefabs: [...prefabsIn(doc, [loop])].map(id => findPrefab(doc, id))
-    };
+    const [loop] = lift(doc, [loopId]), prefabs = [...prefabsIn(doc, [loop])].map(id => findPrefab(doc, id));
+    return { format: CLIP_FORMAT, version: hasCheckpoint([loop], prefabs) ? CLIP_ONE : OLD_ONE, open: opensFree(doc, loop), loop, prefabs };
   }
 
   // Free-standing loops also keep their position, and with it the distances
   // between them.
   function copyGroup(doc, ids) {
     if (ids.length === 1) return copyLoop(doc, ids[0]);
-    const loops = lift(doc, ids);
+    const loops = lift(doc, ids), prefabs = [...prefabsIn(doc, loops)].map(id => findPrefab(doc, id));
     return {
-      format: CLIP_FORMAT, version: CLIP_GROUP, prefabs: [...prefabsIn(doc, loops)].map(id => findPrefab(doc, id)),
+      format: CLIP_FORMAT, version: hasCheckpoint(loops, prefabs) ? CLIP_GROUP : OLD_GROUP, prefabs,
       loops: loops.map(loop => {
         const root = findRoot(doc, loop.id);
         return Object.assign({ loop, open: opensFree(doc, loop) }, root ? { x: root.x, y: root.y } : null);
@@ -545,12 +578,12 @@
     if (!text || text.indexOf(CLIP_FORMAT) < 0) return null;
     try {
       const data = JSON.parse(text);
-      if (data.format !== CLIP_FORMAT || !(data.version >= 1 && data.version <= CLIP_GROUP)) return null;
-      if (data.version === CLIP_GROUP) return parseGroup(data);
-      const doc = readContent({ roots: [{ loop: data.loop, open: data.open }], prefabs: data.prefabs });
+      if (data.format !== CLIP_FORMAT || !(Number.isInteger(data.version) && data.version >= 1 && data.version <= CLIP_GROUP)) return null;
+      if (data.version === OLD_GROUP || data.version === CLIP_GROUP) return parseGroup(data);
+      const doc = readContent({ roots: [{ loop: data.loop, open: data.open }], prefabs: data.prefabs }, true);
       // Reading it like a free-standing loop drops its side, which a copy keeps.
-      const copied = Object.assign({}, doc.roots[0].loop, { inside: data.loop.inside === true });
-      return { format: CLIP_FORMAT, version: VERSION, open: doc.roots[0].open, loop: copied, prefabs: doc.prefabs };
+      const copied = Object.assign({}, doc.roots[0].loop, { inside: data.loop.inside === true && !isCheckpoint(doc.roots[0].loop) });
+      return { format: CLIP_FORMAT, version: hasCheckpoint([copied], doc.prefabs) ? CLIP_ONE : OLD_ONE, open: doc.roots[0].open, loop: copied, prefabs: doc.prefabs };
     } catch (error) {
       return null;
     }
@@ -558,23 +591,24 @@
 
   function parseGroup(data) {
     if (!data.loops.length) return null;
-    const doc = readContent({ roots: data.loops, prefabs: data.prefabs });
+    const doc = readContent({ roots: data.loops, prefabs: data.prefabs }, true);
     const loops = doc.roots.map(({ loop, open }, i) => {
-      const { x, y, loop: raw } = data.loops[i];
-      return Object.assign({ loop: Object.assign({}, loop, { inside: raw.inside === true, fork: raw.fork === true }), open },
+      const { x, y, loop: raw } = data.loops[i], point = isCheckpoint(loop);
+      return Object.assign({ loop: Object.assign({}, loop, { inside: raw.inside === true && !point, fork: raw.fork === true && !point }), open },
         Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null);
     });
     loops.forEach(({ loop }, i) => {
       const before = i ? loops[i - 1].loop : null;
-      if (loop.fork && !(before && !before.fork && before.inside !== loop.inside)) loop.fork = false;
+      if (loop.fork && !(before && !before.fork && !isCheckpoint(before) && before.inside !== loop.inside)) loop.fork = false;
     });
-    return { format: CLIP_FORMAT, version: CLIP_GROUP, loops, prefabs: doc.prefabs };
+    return { format: CLIP_FORMAT, version: hasCheckpoint(loops.map(item => item.loop), doc.prefabs) ? CLIP_GROUP : OLD_GROUP, loops, prefabs: doc.prefabs };
   }
 
   // ----------------------------------------------------------------- files
 
   function serialize(doc, view) {
-    const data = { format: FILE_FORMAT, version: VERSION, roots: doc.roots, prefabs: doc.prefabs };
+    const version = hasCheckpoint(doc.roots.map(root => root.loop), doc.prefabs) ? VERSION : PLAIN;
+    const data = { format: FILE_FORMAT, version, roots: doc.roots, prefabs: doc.prefabs };
     if (view) data.view = { x: view.x, y: view.y, z: view.z };
     return JSON.stringify(data, null, 1);
   }
@@ -587,7 +621,9 @@
    * can be edited by hand. Small gaps get defaults; contradictions that would
    * break the model are errors.
    */
-  function readContent(data) {
+  // `clip` allows checkpoints among the free-standing loops, because a clip
+  // lists what it copied that way.
+  function readContent(data, clip) {
     if (!Array.isArray(data.roots) || !Array.isArray(data.prefabs)) throw new Error('The file has no loops in it.');
     const used = new Set();
     const claim = (id, prefix) => {
@@ -608,6 +644,12 @@
         if (!prefabIds.has(raw.prefab)) throw new Error('A loop in the file uses a prefab that is missing.');
         return Object.assign({ id, prefab: raw.prefab }, readPlace(raw));
       }
+      if (raw.checkpoint === true) {
+        // The fields come in the order that createCheckpoint() gives them, so that
+        // saving again writes the same file.
+        return Object.assign({ id, label: text(raw.label), color: COLORS.includes(raw.color) ? raw.color : '', lead: '', anyOrder: false, kids: [] },
+          readPlace(raw), { inside: false, fork: false, checkpoint: true });
+      }
       return Object.assign({ id }, readBody(raw), readPlace(raw));
     };
     // Version 1 had no sides, branches or order. The defaults for the missing
@@ -617,7 +659,7 @@
       const kids = list.map(readLoop);
       kids.forEach((kid, i) => {
         const before = kids[i - 1];
-        if (kid.fork && !(before && !before.fork && before.inside !== kid.inside)) kid.fork = false;
+        if (kid.fork && !(before && !before.fork && !isCheckpoint(before) && !isCheckpoint(kid) && before.inside !== kid.inside)) kid.fork = false;
       });
       return kids;
     };
@@ -631,7 +673,10 @@
     const prefabs = data.prefabs.map(p => Object.assign({ id: p.id, open: isOpen(p) }, readBody(p)));
     const roots = data.roots.map(r => {
       if (!r) throw new Error('The file has a damaged loop.');
-      return { x: number(r.x), y: number(r.y), open: !!r.open, loop: Object.assign(readLoop(r.loop), { inside: false, fork: false }) };
+      const loop = Object.assign(readLoop(r.loop), { inside: false, fork: false });
+      // A checkpoint on its own in a file means nothing, so it becomes a loop.
+      if (isCheckpoint(loop) && !clip) delete loop.checkpoint;
+      return { x: number(r.x), y: number(r.y), open: !!r.open, loop };
     });
     const byId = new Map(prefabs.map(p => [p.id, p]));
     prefabs.forEach(p => {
@@ -726,8 +771,8 @@
   }
 
   Loops.model = {
-    COLORS, VERSION, History,
-    createDoc, createLoop, createPlacement, exampleDoc, levelDoc,
+    COLORS, VERSION, History, CHECKPOINT_FREE,
+    createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,
     pointsOf, partnerOf, without, holderOf, hasLine, flipSide, nextToPair, pairWithNext, splitPair,

@@ -77,7 +77,7 @@
       target: drag ? (drag.over || (drag.parentPath && !drag.zone && drag.parentPath.join('/'))) : null,
       editing: Loops.editor.key,
       ghost: drag && (nested || drag.blocked) ? {
-        at: drag.at, r: drag.r, label: drag.group ? drag.ids.size + ' loops' : drag.body.label, color: drag.group ? '' : drag.body.color, blocked: drag.blocked ? app.SELF : ''
+        at: drag.at, r: drag.r, label: drag.group ? drag.ids.size + ' loops' : drag.body.label, color: drag.group ? '' : drag.body.color, blocked: drag.blocked ? drag.reason || app.SELF : ''
       } : null
     });
     Loops.editor.position(scene);
@@ -125,7 +125,15 @@
     return { x: (left + right) / 2, y: (top + bottom) / 2 + BAR / 2 / z, z };
   }
 
+  // A checkpoint is shown with the loop whose line it is on, since a dot alone
+  // says nothing.
+  function framed(path) {
+    const chain = M.resolvePath(app.doc, path);
+    return chain && path.length > 1 && M.isCheckpoint(chain[chain.length - 1]) ? path.slice(0, -1) : path;
+  }
+
   function viewOf(path) {
+    path = framed(path);
     const size = canvas.size(), spot = layout.locate(app.doc, path);
     if (spot.flat) return { x: spot.x, y: spot.y - 60, z: Math.min(size.w / (layout.LINE + 80), size.h / 360) };
     return { x: spot.x, y: spot.y, z: Math.min(size.w, size.h) / (spot.r * 4.6) };
@@ -155,6 +163,7 @@
   // Moves the view only if a loop is out of sight or too small to make out, and
   // then no further than needed, so that its surroundings stay visible.
   canvas.reveal = path => {
+    path = framed(path);
     const size = canvas.size(), spot = layout.locate(app.doc, path), view = flight ? flight.to : canvas.view;
     if (!spot) return;
     const [x, y] = layout.toScreen(view, size, spot.x, spot.y), r = spot.r * view.z;
@@ -285,7 +294,8 @@
 
   // Both add to what is selected, like a click with the same key.
   function caught() {
-    const shape = outline(), found = canvas.scene.loops.filter(rec => rec.r >= CATCH && layout.encloses(shape, rec));
+    // A checkpoint is a solid dot, which is easy to see even when it is small.
+    const shape = outline(), found = canvas.scene.loops.filter(rec => (rec.point ? 2 * rec.r : rec.r) >= CATCH && layout.encloses(shape, rec));
     return area.base.concat(found.map(rec => rec.path));
   }
 
@@ -323,8 +333,8 @@
       base: app.doc, loop, body: M.bodyOf(app.doc, loop), fresh: !path, from: path,
       open: !!open || M.opensFree(app.doc, loop), grab: [0, 0],
       parentPath: path && path.length > 1 ? path.slice(0, -1) : null, spot: null,
-      over: null, since: 0, zone: null, blocked: false,
-      r: rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event),
+      over: null, since: 0, zone: null, blocked: false, reason: '',
+      r: M.isCheckpoint(loop) ? 9 : rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event),
       ids: chosen ? ids : new Set([loop.id]), chosen: chosen || (path ? [path] : null), group: null
     };
     if (root) {
@@ -380,7 +390,8 @@
     const scene = canvas.scene;
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
-        if (rec.path.some(id => drag.ids.has(id)) || rec.r < 14) return;
+        // Nothing can be nested in a checkpoint.
+        if (rec.point || rec.path.some(id => drag.ids.has(id)) || rec.r < 14) return;
         const z = rec.r / layout.LINE_SCALE, y = rec.C[1] - p[1];
         const inside = rec.flat
           ? Math.abs(p[0] - rec.C[0]) < rec.rim.L / 2 + 10 && Math.abs(y) < 110 * z
@@ -425,8 +436,9 @@
     const old = isNew ? null : drag.spot;
     // On the line itself, the side does not change with every pixel.
     const before = old && (old.pair ? !points.find(q => q.loops[0].id === old.pair).loops[0].inside : old.inside);
-    const inside = old && Math.abs(depth * rec.r) < 4 ? before : depth > 0;
-    const free = point => point.loops.length === 1 && point.loops[0].inside !== inside;
+    // A checkpoint stays on the line and is never half of a branch.
+    const dot = M.isCheckpoint(drag.loop), inside = dot ? false : old && Math.abs(depth * rec.r) < 4 ? before : depth > 0;
+    const free = point => !dot && point.loops.length === 1 && !M.isCheckpoint(point.loops[0]) && point.loops[0].inside !== inside;
     const way = (i, count) => layout.wayTo(rec, layout.pointAt(rec, i, count), v);
 
     if (old && old.pair) {
@@ -471,6 +483,7 @@
     const p = drag.at = [drag.client[0] - svg.getBoundingClientRect().left, drag.client[1] - svg.getBoundingClientRect().top];
     drag.zone = zoneAt(drag.client);
     drag.blocked = false;
+    drag.reason = '';
     if (drag.zone) {
       drag.over = null;
     } else {
@@ -491,14 +504,18 @@
           if (drag.group) drag.group.home = null;
         }
       }
+      // A checkpoint only means something on a line.
+      if (!drag.parentPath && carriesCheckpoint()) { drag.blocked = true; drag.reason = M.CHECKPOINT_FREE; }
     }
     preview();
   }
 
+  const carriesCheckpoint = () => (drag.group ? drag.group.ids.some(id => M.isCheckpoint(M.findLoop(drag.base, id).loop)) : M.isCheckpoint(drag.loop));
+
   function preview() {
     const { base, loop } = drag;
     let target;
-    if (drag.zone) { app.preview = null; return; }
+    if (drag.zone || drag.reason) { app.preview = null; return; }
     if (drag.group) { previewGroup(); return; }
     if (drag.parentPath) {
       const chain = M.resolvePath(base, drag.parentPath);
@@ -544,13 +561,16 @@
     steer(performance.now());
     // A quick drop does not wait for the dwell time, if the pointer has
     // clearly left the place where the loop came from.
-    const under = !drag.zone && !drag.blocked && loopUnder(drag.at);
+    // A checkpoint that is not on a line yet is blocked only until it enters one.
+    const under = !drag.zone && (!drag.blocked || drag.reason) && loopUnder(drag.at);
     const parent = drag.parentPath && canvas.scene.byKey.get(drag.parentPath.join('/'));
     if (under && under !== parent && mayEnter(under) && (!parent || isOutside(parent, drag.at))) {
+      drag.blocked = false;
+      drag.reason = '';
       enter(under, drag.at);
       preview();
     }
-    const { zone, blocked, loop, from, ids, chosen, group } = drag, done = app.preview, above = drag.parentPath || [], path = above.concat(loop.id);
+    const { zone, blocked, reason, loop, from, ids, chosen, group } = drag, done = app.preview, above = drag.parentPath || [], path = above.concat(loop.id);
     // Loops that were selected stay selected, also those inside of what moved.
     const selected = (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
     endDrag();
@@ -558,7 +578,7 @@
       app.selectLoop(from);
       app.savePrefab();
     } else if (blocked) {
-      app.toast(app.SELF + '.');
+      app.toast((reason || app.SELF) + '.');
       app.changed();
     } else if (zone || !done) {
       app.changed();
