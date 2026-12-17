@@ -369,13 +369,7 @@
   // The name of a loop sits in its middle. An open line has no inside, so its
   // name is below its start, and stays in view while any part of the line does.
   function nameSpot(rec) {
-    if (rec.point) {
-      const [ox, oy] = rec.out, d = rec.r + 6, side = Math.abs(ox) <= 0.35;
-      return {
-        x: rec.C[0] + ox * d, y: rec.C[1] + oy * d + (side ? Math.sign(oy) * POINT_TEXT / 2 : 0),
-        anchor: side ? 'middle' : ox > 0 ? 'start' : 'end'
-      };
-    }
+    if (rec.point) return pointSpot(rec);
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
     const start = rec.rim.at(0).p[0], px = tagSize(rec);
     const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));
@@ -387,6 +381,40 @@
       .sort((a, b) => a.C[1] - b.C[1])
       .forEach(l => { if (covers(l, x - 6, y - px, w + 12, 2 * px)) y = l.C[1] + l.r + px + 2; });
     return { x, y, anchor: 'start' };
+  }
+
+  // The label of a checkpoint sits below the dot, on the side away from the
+  // loop it belongs to: outside a circle, and below an open line. Loops cannot
+  // move for it, so where a loop would cover it, it slides along the line, and
+  // only if that does not help it moves further out past the loop. Line labels
+  // are placed after it and give way to it.
+  function pointSpot(rec) {
+    const o = rec.parent.flat ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
+    const anchor = side ? 'middle' : o[0] > 0 ? 'start' : 'end', w = textWidth(rec.body.label || '') * POINT_TEXT;
+    const spot = (d, slide) => {
+      const x = rec.C[0] + o[0] * d + t[0] * slide, y = rec.C[1] + o[1] * d + t[1] * slide + (side ? Math.sign(o[1]) * POINT_TEXT / 2 : 0);
+      return { x, y, left: anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x };
+    };
+    const loops = rec.group.loops.filter(l => !l.point && !l.flat && l !== rec.parent);
+    const blocker = at => loops.find(l => covers(l, at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4));
+    let d = rec.r + 6;
+    const first = spot(d, 0);
+    if (!blocker(first)) return { x: first.x, y: first.y, anchor };
+    // Sliding along the line goes as far as half the label, or a little more
+    // when the label stands beside the dot.
+    const reach = side ? w / 2 + 4 : POINT_TEXT + 4;
+    for (const slide of [reach / 2, -reach / 2, reach, -reach]) {
+      const at = spot(d, slide);
+      if (!blocker(at)) return { x: at.x, y: at.y, anchor };
+    }
+    let at = first;
+    for (let i = 0; i < 4; i++) {
+      const l = blocker(at);
+      if (!l) break;
+      d = Math.max(d + 4, (l.C[0] - rec.C[0]) * o[0] + (l.C[1] - rec.C[1]) * o[1] + l.r + POINT_TEXT / 2 + 4);
+      at = spot(d, 0);
+    }
+    return { x: at.x, y: at.y, anchor };
   }
 
   // Line labels sit on the inner side of a circle, and below an open line.

@@ -97,7 +97,9 @@
 - Owner: a checkpoint can also be a point that branches off. How that looks is open: looks are being compared before it is built.
 - Proposed: it sits on a line between loops or other checkpoints, and the line runs through it. It has no sub-loops, inside, side, branch, order or arrows of its own, and it is never free-standing or a prefab.
 - Proposed: on an open line, the first checkpoint is the start and the last one the end. On a circle it sits anywhere on the rim. On an any-order ring it is a moment the player can pass in any order.
-- Proposed: it has a name beside the dot and a color. The dot is small but wider than the line, and it takes half the room of a loop.
+- Owner: a checkpoint can hold a label below the dot. The label is optional.
+- Proposed: "below" is the side away from its loop, so outside a circle. Line labels give way to it; where a sub-loop is in the way, it slides along the line or moves further out.
+- Proposed: it has a color. The dot is small but wider than the line, and it takes half the room of a loop.
 - Proposed: it comes from the library or from "Add checkpoint" in the selection bar, and is edited like a loop. Dropping it on empty canvas is refused.
 - Proposed: it is stored as a loop with `checkpoint: true`, so that selection, moving, copying, prefabs and undo work unchanged. Files with checkpoints are version 3 and clips 4 and 5; content without checkpoints keeps the older versions.
 - Proposed: all three uses keep the filled dot for now. A hollow dot or a flag for start and end are ideas for later.

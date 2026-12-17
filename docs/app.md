@@ -28,7 +28,8 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Checkpoints
 
 - A checkpoint is a filled dot on a line for a moment that is no action, such as a start, a save point or an end. It sits on an open line or a rim, and the line runs through it.
-- It has a name, shown beside the dot away from its loop once that loop shows labels, and a color for the dot.
+- It has an optional name and a color for the dot. Without a name it is just the dot.
+- The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop would cover it, it slides along the line by up to half its width, or else moves out past that loop (`pointSpot` in `js/render.js`).
 - The dot is 0.05 of its loop's radius, at least 1.6 line widths. It takes half the room of a sub-loop on the rim.
 - On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end. The `lead` label is kept but hidden while a checkpoint is at the start.
 - It has no sub-loops, inside, side, branch or order, and is no prefab. On an any-order ring it is a moment passed in any order.
@@ -85,7 +86,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Escape or a click on empty canvas clears the selection. Escape while drawing only drops the outline.
 - Moving, copying, cutting, duplicating and removing act on the outermost selected loops, since their sub-loops come along. Color applies to every selected loop. Each action is one undo step. Everything that only makes sense for one loop is not offered.
 - A loop inside a prefab that is selected through two placements counts once.
-- Dragging one of the selected loops moves all of them. On a rim they take up places next to each other, in the order of the drawing. They change sides together, so an inside loop among outside ones goes outside when the others go inside. They do not form branches with loops that are there, but a branch whose halves are both selected stays one. Moves within the first place do nothing, so that a small slip does not pull loops together.
+- Dragging one of the selected loops moves all of them. On a rim they line up in drawing order. They change sides together, so an inside loop among outside ones goes outside when the others go inside. They do not form branches with loops that are there, but a branch whose halves are both selected stays one. A slip within the first place does nothing.
 - On the canvas, free-standing loops keep their distances. Sub-loops among them find room next to the others.
 - If one of the loops cannot go somewhere, the whole drop or paste is refused.
 - Paste puts a group where it would put one loop. While several loops are selected, it goes behind them if they have the same parent, and onto the canvas otherwise.
@@ -161,7 +162,7 @@ Version 3 added checkpoints. A file without checkpoints is still written as vers
 
 A copied loop on the clipboard has the format `loop-tool-clip`. With one loop it has version 2, with several version 3, which older copies of the app refuse. With checkpoints, the versions are 4 and 5.
 
-`view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Prefabs saved before they had `open` are open if one of their placements is an open line on the canvas, and closed otherwise. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. A checkpoint in a file loses any kids, lead, order, side and branch, and a free-standing one becomes a loop. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
+`view` is optional. Version 1 files open with all loops outside, in order and unpaired. Prefabs without `open` are open if one of their placements is an open line on the canvas. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. A checkpoint in a file loses any kids, lead, order, side and branch, and a free-standing one becomes a loop. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
 
 ## Code
 
@@ -179,7 +180,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
 - The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
-- `arrange` in `js/layout.js` gives checkpoints `DOT_ROOM` of a slot and pins them to the ends of an open line. They become scene records of kind `point`, with a center and radius but no line, drawn by `drawPoint` in `js/render.js`. Dragging still finds places as if all slots were even, so near checkpoints the preview may differ slightly from the pointer.
+- `arrange` in `js/layout.js` gives checkpoints `DOT_ROOM` of a slot and pins them to the ends of an open line. They become scene records of kind `point` without a line, drawn by `drawPoint` in `js/render.js`. Dragging still finds places as if all slots were even, so near checkpoints the preview may differ slightly from the pointer.
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing. SVG lines cannot have slanted ends, so each end is a small filled shape, kept in `tips`. This avoids masks, which would be slow with many loops.
 - Coordinates are converted to screen pixels in double precision before they reach SVG, which only keeps about seven digits. Curves are split only where they are on screen. This allows more than twenty levels of nesting; the zoom limit is `MAX_ZOOM` in `js/canvas.js`.
 - The functions for several loops in `js/model.js` work on lists of IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` describes a drag of several loops.
