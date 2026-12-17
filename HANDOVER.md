@@ -6,7 +6,7 @@ A tool for visualizing gameplay loops as literal loops. A drawing is one continu
 
 ## Where things are
 
-- Main branch: `master`, local only, no remote.
+- Main branch: `master`. Remote: `origin`, https://github.com/tomgon3d/l-p.git
 - `CLAUDE.md`: how to run and test.
 - `docs/PLAN.md`: decisions, backlog and parked plans.
 - `docs/BRIEF_TEMPLATE.md`: the form for build briefs.
