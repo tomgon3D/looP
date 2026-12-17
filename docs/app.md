@@ -31,6 +31,8 @@ Describes how the app behaves, how its data is built and where the code is. The 
 
 ### Any order
 
+The look described here is a placeholder, see `docs/PLAN.md`.
+
 - The "Any order" switch belongs to a loop and is shared by all placements of a prefab. It shows as soon as the loop has sub-loops.
 - The line bends into a short stem, from which lines fan out to the sub-loops, which hang at their ends like drops. Nothing crosses. The rim is a thin, muted circle with gaps where lines pass over it. The arrows are on the fan lines, which get thinner as their number grows and break around the loop's name.
 - A free-standing circle has its stem at the bottom, where it would attach when nested. Its sub-loops therefore leave the bottom free.

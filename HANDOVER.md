@@ -27,7 +27,7 @@ A tool for visualizing gameplay loops as literal loops. A drawing is one continu
 - Undo steps are lost when the page is reloaded.
 - No pinch zoom on touch screens, and the view does not scroll while dragging at the edge. Zooming with the wheel during a drag works.
 - A line that was nested and is taken out later is a circle until the user opens it again.
-- The fan of any-order loops follows the owner's sketch and corrections, but the owner has not seen this version yet.
+- The look of any-order loops is open. The fan with a stem is a placeholder that the owner rejected, see `docs/PLAN.md`.
 - A label is limited to 40 characters.
 - Copies of the app from before file version 2 refuse files saved now.
 - In a small loop with several inside loops, the name shows only after zooming in.

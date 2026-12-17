@@ -167,6 +167,7 @@
 
   // ------------------------------------------------------------------- fan
 
+  // PLACEHOLDER: the final look of any-order loops is open, see docs/PLAN.md.
   // Everything about the look of any-order loops is in this section and in
   // drawFan() of render.js. Lengths are in units of the radius of the loop that
   // they belong to.

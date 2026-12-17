@@ -25,8 +25,8 @@
 - Proposed: a branch is two loops at the same point, and the player takes one per lap. A blue dot marks it. More than two options are made by nesting.
 - Proposed: the label after a branch belongs to the point and stays with the half that remains when the branch breaks up.
 - Proposed: any order is a switch per loop. Arrows and line labels on its rim are hidden, and the labels are kept. On an open line, the first and last stretch stay as they are.
-- Owner: in an any-order loop, lines fan out inside the loop, from the point where it meets its parent to each sub-loop. The rim between the sub-loops is only a weak line. A dashed rim was rejected as unclear.
-- Proposed: the fan starts from a short stem, sub-loops hang at the end of the lines like drops, and arrows sit on the fan lines. A free-standing circle has its stem at the bottom. A branch is one fan line that forks. An open line has no fan, only a weak middle part. The owner has not commented on this version yet.
+- Open: what an any-order loop looks like. The current fan with a stem is a placeholder that the owner rejected: its sub-loops look like balloons rather than loops, and its lines point only one way.
+- Owner: it must be clear that the lines of an any-order loop also lead back and can even repeat. The line where nothing travels is weak. A dashed rim was rejected as unclear.
 - Proposed: the side is chosen by dragging, and a drop directly opposite a loop pairs the two. Buttons and keys do the same without dragging.
 - Proposed: inside loops are limited in size so that the parent's name keeps its place.
 
