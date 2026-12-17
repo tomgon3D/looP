@@ -246,10 +246,17 @@
       if (text) row.append(button('delete', 'Remove label', () => app.remove(), 'trash'));
     } else {
       const { loop, body, root } = here;
-      const name = button('edit', body.label || 'Unnamed', () => editor.open(s));
+      const name = button('edit', body.label || 'Unnamed', () => editor.open({ type: 'loop', path: s.path }));
       name.classList.add('label');
-      name.title = 'Rename (Enter)';
-      row.append(name, swatches(body.color), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()));
+      const line = app.markedLine(), lineText = line && app.labelOf(line);
+      name.title = line ? 'Rename' : 'Rename (Enter)';
+      row.append(name);
+      if (line) {
+        const label = button('label', lineText ? 'Edit line label' : 'Label line', () => editor.open(line));
+        label.title = (lineText ? 'Edit the label of the marked line' : 'Label the marked line') + ' (Enter)';
+        row.append(label);
+      }
+      row.append(swatches(body.color), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()));
       if (!root) row.append(...placeButtons(here));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
@@ -322,7 +329,8 @@
     const s = app.selection, labeled = s && !!s.path;
     const actions = {
       ' ': () => canvas.holdSpace(true),
-      enter: () => labeled && editor.open(s), f2: () => labeled && editor.open(s),
+      // A line that was clicked to select its loop is what Enter labels.
+      enter: () => labeled && editor.open(app.markedLine() || s), f2: () => labeled && editor.open(app.markedLine() || s),
       delete: () => app.remove(), backspace: () => app.remove(),
       a: () => app.addSub(), b: () => app.addBranch(), i: () => app.flipSide(), o: () => app.toggleOrder(), f: () => canvas.fitSelection(), 0: () => canvas.fitAll(),
       '+': () => canvas.zoom(1.5), '-': () => canvas.zoom(1 / 1.5), '?': () => run('help'),

@@ -61,7 +61,12 @@
 ### Lines between loops
 
 - Owner: connectors are implicit connective tissue, not loops. They can carry a label, and most do not need one.
-- Owner: there must be a direct way to label them. In the sketch, clicking the line does this.
+- Owner: there must be a direct way to label them.
+- Owner: a click on a line must not start labeling. Clicking lines to select them was finicky, because a click often opened the label instead.
+- Proposed: a click on a line selects the loop it belongs to, like a click on the loop, and marks the stretch that was clicked. Lines of open loops are selected this way, which makes the open line itself easy to select.
+- Proposed: a line is labeled with a deliberate step: a double click on it, Enter or F2 while it is marked, a click on its label or "+ label", or the button in the selection bar. A click on a label still edits it. Double-click keeps naming a loop on its inside and adding a circle on empty canvas, so the line, the inside and the background each have their own meaning and nothing clashes.
+- Proposed: a click counts within 8 pixels of any drawn line at every zoom, and hovering shows the loop a click would select. Shift+click and Ctrl+click on a line add its loop. Dragging from a line drags its loop as before.
+- Proposed: a pasted loop goes to the marked line, as it went to a selected line before.
 - Proposed: a label belongs to the loop before the line and moves with it. The stretch before the first sub-loop belongs to the parent.
 - Proposed: on a free-standing circle, the first and last stretch are one line. If both have a label, each gets half of the line, so none disappears.
 

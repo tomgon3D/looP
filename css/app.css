@@ -113,6 +113,8 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .glow.target { stroke-width: 9px; opacity: .6; }
 .glow .tips { fill: var(--accent); stroke: none; }
 .glow.hover { stroke-width: 7px; stroke-opacity: .25; }
+.glow.near { opacity: .2; }
+.glow.marked { stroke-width: 11px; stroke-opacity: .5; }
 .glow.linked { stroke-width: 6px; stroke-opacity: .55; stroke-dasharray: 1 8; }
 .area { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 1.2px; stroke-linejoin: round; }
 .ghost { stroke: var(--ink); stroke-width: 2px; fill-opacity: .55; }

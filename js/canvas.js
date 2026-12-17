@@ -64,12 +64,15 @@
       dt, held: nested ? drag.ids : null, steady: drag && !nested ? drag.ids : null
     });
     const chosen = drag ? [] : area ? caught() : app.selectedPaths();
-    const path = s && s.path ? s.path.join('/') : null;
+    const line = s && s.type === 'line' ? s : s && s.type === 'loop' && s.line;
+    const showHover = !drag && !press && !area && hover;
     renderer.draw(scene, size, {
       selected: new Set(chosen.map(p => p.join('/'))),
       area: area && area.points.length > 1 ? outline() : null,
-      line: s && s.type === 'line' && !drag ? path + ':' + s.key : null,
-      hover: !drag && !press && hover && hover.stretch ? hover.stretch.id : null,
+      line: line && !drag ? line.path.join('/') + ':' + line.key : null,
+      hover: showHover && hover.stretch ? hover.stretch.id : null,
+      // What a click would select, unless the click edits a label.
+      hoverLoop: showHover && !hover.label ? hover.rec.key : null,
       linked: drag || area ? null : s && s.type === 'prefab' ? s.id : s && s.type === 'loop' && here.loop.prefab,
       target: drag ? (drag.over || (drag.parentPath && !drag.zone && drag.parentPath.join('/'))) : null,
       editing: Loops.editor.key,
@@ -167,24 +170,33 @@
 
   const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 
-  // Is the point on the stretch of line, give or take a few pixels?
-  function onStretch(rec, s, p) {
-    if (rec.flat) {
-      const x = p[0] - rec.rim.at(0).p[0];
-      return Math.abs(p[1] - rec.C[1]) < 9 && x >= s.a && x <= s.b;
-    }
-    if (Math.abs(distance(p, rec.C) - rec.r) >= 8) return false;
-    const T = 2 * Math.PI, along = rec.rim.turn * (Math.atan2(p[1] - rec.C[1], p[0] - rec.C[0]) - rec.rim.a0);
-    let q = (((along % T) + T) % T) * rec.r;
+  // How many pixels from a line a click still counts as on it, at every zoom.
+  // The lines themselves are at most a little over two pixels wide.
+  const REACH = 8;
+  // A label or a name wins over a line, unless the line is this close.
+  const SHARP = 3;
+  // How much closer than the rim of a loop the line of one of its sub-loops has
+  // to be to win.
+  const RIM = 1.5;
+
+  // The stretch of line at a point near the rim of a loop. Stretches stop short
+  // of the feet of sub-loops, where the line still runs along the rim for a
+  // while, so a point there counts for the closest stretch next to it.
+  function stretchAt(rec, p) {
+    if (!hasRoom(rec) || layout.distanceToRim(rec, p) > REACH) return null;
+    const T = 2 * Math.PI * rec.r;
+    const q = rec.flat ? p[0] - rec.rim.at(0).p[0]
+      : (((rec.rim.turn * (Math.atan2(p[1] - rec.C[1], p[0] - rec.C[0]) - rec.rim.a0)) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) * rec.r;
     // The line where a circle closes runs past the end of its rim.
-    if (q < s.a) q += T * rec.r;
-    return q >= s.a && q <= s.b;
+    const away = s => Math.min(...(rec.flat ? [q] : [q, q + T, q - T]).map(at => (at < s.a ? s.a - at : at > s.b ? at - s.b : 0)));
+    let best = null, gap = 0.3 * rec.r;
+    rec.stretches.forEach(s => {
+      const d = away(s);
+      if (d <= gap) { gap = d; best = s; }
+    });
+    return best;
   }
 
-  /*
-   * What is under a point: { rec } for a loop, { rec, stretch } for a line, or
-   * null. Free-standing loops drawn later lie on top.
-   */
   // Whether a point is on the area of a loop outside its circle, which reaches up
   // to the crossings at its sub-loops. The second look, a little closer to the
   // center, includes the line around the area.
@@ -198,30 +210,48 @@
     return within(p) || within([0, 1].map(i => p[i] + (rec.C[i] - p[i]) * Math.min(1, 4 / d)));
   }
 
+  /*
+   * What is under a point:
+   *   { rec }                  a loop: its inside, its area or its line
+   *   { rec, stretch }         the line of a loop, on a stretch that can carry a
+   *                            label; a click selects the loop all the same
+   *   { rec, stretch, label }  the label of a stretch, or its "+ label"
+   *   null
+   * Free-standing loops drawn later lie on top.
+   */
   function hitTest(p) {
     const scene = canvas.scene;
     if (!scene) return null;
     const box = renderer.boxes.find(b => p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h);
     for (let i = scene.roots.length - 1; i >= 0; i--) {
       const { id, loops } = scene.roots[i];
-      let inside = null, line = null;
+      let inside = null, line = null, gap = Infinity;
       loops.forEach(rec => {
-        if (!rec.flat && distance(p, rec.C) < rec.r + 3 && (!inside || rec.r < inside.r)) inside = rec;
+        // Tiny loops are hard to hit, so their inside reaches a little further.
+        if (!rec.flat && distance(p, rec.C) < Math.max(rec.r + 3, REACH) && (!inside || rec.r < inside.r)) inside = rec;
       });
       loops.forEach(rec => {
         // Inside a small loop, the parent's line close by must not win.
-        if (!hasRoom(rec) || (inside && inside !== rec && inside.r < rec.r)) return;
-        line = line || rec.stretches.find(s => onStretch(rec, s, p));
+        if (inside && inside !== rec && inside.r < rec.r) return;
+        // Where the line of a sub-loop still runs along the rim of its parent,
+        // the rim wins: a little extra distance keeps it from winning there.
+        const d = Math.min(layout.distanceToLine(rec, p), layout.distanceToRim(rec, p) - RIM);
+        // Of two lines equally close, the one drawn later lies on top, unless it
+        // is a sub-loop of the other.
+        const better = line && rec.path.length > line.path.length ? d < gap : d <= gap;
+        if (d <= REACH && better) { gap = d; line = rec; }
       });
-      if (line) return { rec: line.rec, stretch: line };
       const owner = box && (box.rec || box.stretch.rec);
-      if (owner && owner.path[0] === id && (!inside || inside === owner)) return { rec: owner, stretch: box.stretch };
+      if (owner && owner.path[0] === id && (!inside || inside === owner || box.stretch) && !(line && gap <= SHARP)) {
+        return box.stretch ? { rec: owner, stretch: box.stretch, label: true } : { rec: owner };
+      }
+      if (line) {
+        const stretch = stretchAt(line, p);
+        return stretch ? { rec: line, stretch } : { rec: line };
+      }
       if (inside) return { rec: inside };
       const foot = loops.find(rec => onFoot(rec, p));
       if (foot) return { rec: foot };
-      // An open line too small for labels can still be grabbed.
-      const root = loops[0];
-      if (root && root.flat && Math.abs(p[1] - root.C[1]) < 9 && Math.abs(p[0] - root.C[0]) < root.rim.L / 2) return { rec: root };
     }
     return null;
   }
@@ -231,7 +261,18 @@
     const box = svg.getBoundingClientRect();
     return [event.clientX - box.left, event.clientY - box.top];
   };
-  const selectionOf = s => ({ type: 'line', path: s.path, key: s.key });
+  const lineOf = s => ({ type: 'line', path: s.path, key: s.key });
+
+  // A click on a line selects its loop and marks the stretch, so that Enter or
+  // a double click labels it. A click on a label edits it, as before.
+  function clickOn(hit) {
+    if (hit && hit.label) {
+      app.select(lineOf(hit.stretch));
+      Loops.editor.open(app.selection);
+    } else if (hit && hit.stretch) {
+      app.select({ type: 'loop', path: hit.rec.path, line: { path: hit.stretch.path, key: hit.stretch.key } });
+    } else app.selectLoop(hit && hit.rec.path);
+  }
 
   // ---------------------------------------------------- marquee and lasso
 
@@ -580,11 +621,14 @@
 
   global.addEventListener('pointermove', event => {
     if (!press) {
-      const next = event.target === svg ? hitTest(pointOf(event)) : null, id = hit => hit && (hit.stretch ? hit.stretch.id : hit.rec.key);
+      // The pointer is often over a drawn line or area, which is inside the canvas.
+      const next = svg.contains(event.target) ? hitTest(pointOf(event)) : null;
+      const id = hit => hit && hit.rec.key + (hit.stretch ? '|' + hit.stretch.id : '') + (hit.label ? '|label' : '');
       if (id(next) !== id(hover)) {
         hover = next;
-        svg.classList.toggle('text', !!(next && next.stretch));
-        svg.classList.toggle('over', !!(next && !next.stretch));
+        // Only a label promises typing; lines and loops are selected.
+        svg.classList.toggle('text', !!(next && next.label));
+        svg.classList.toggle('over', !!(next && !next.label));
         canvas.kick();
       }
       return;
@@ -636,11 +680,7 @@
     } else if (done.click) {
       done.click();
     } else if (!done.moved && !done.make && event.button === 0) {
-      const hit = done.hit;
-      if (hit && hit.stretch) {
-        app.select(selectionOf(hit.stretch));
-        Loops.editor.open(app.selection);
-      } else app.selectLoop(hit && hit.rec.path);
+      clickOn(done.hit);
     }
     canvas.kick();
   });
@@ -658,10 +698,15 @@
     // Two quick clicks with a key held down select, like one.
     if (event.shiftKey || event[lassoKey]) return;
     const p = pointOf(event), hit = hitTest(p);
-    if (hit && !hit.stretch) {
+    if (hit && hit.stretch) {
+      // The first click selected the loop and marked the line; the second one
+      // labels the line.
+      app.select(lineOf(hit.stretch));
+      Loops.editor.open(app.selection);
+    } else if (hit) {
       app.selectLoop(hit.rec.path);
       Loops.editor.open(app.selection);
-    } else if (!hit) {
+    } else {
       const w = layout.toWorld(canvas.view, canvas.size(), p);
       app.addFree(false, { x: w[0], y: w[1] });
     }

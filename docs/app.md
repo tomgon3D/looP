@@ -18,6 +18,13 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. On a ring, it covers the whole disc and the areas between the ring and the crossings outside it. Open lines have no color.
 - Clicking or dragging anywhere on that area takes the loop.
 
+### Clicking lines
+
+- A click within 8 pixels of a line counts as a click on it, at every zoom. Where the line of a sub-loop still runs along the rim of its parent, it is the parent's line. A click inside a small loop never takes its parent's line, and the inside of a loop smaller than 8 pixels reaches 8 pixels from its center.
+- A click on a line selects the loop that the line belongs to: the open line, the circle or the sub-loop. It never starts typing.
+- If the click is on a stretch that can carry a label, or close to one where a stretch meets the foot of a sub-loop, that stretch is marked. It has a stronger glow than its loop, and the selection bar offers "Label line" or "Edit line label". The ring of an any-order loop and the gray part of an open any-order line have no stretches to mark.
+- Hovering shows what a click would select: a faint glow on the loop, and on the stretch with "+ label" if there is one. Over a label or "+ label", the pointer is a text cursor, because a click there edits the label.
+
 ### Name and logo
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
@@ -51,7 +58,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Labels
 
-- Labels are edited in the drawing. Clicking a line selects it and opens its field. Double-clicking a loop or pressing Enter names it. Enter or clicking elsewhere keeps the text, Escape drops it.
+- Labels are edited in the drawing. A line is labeled by double-clicking it, by pressing Enter or F2 after a click has marked it, by clicking its label or "+ label", or with the button in the selection bar. Double-clicking the inside of a loop, or pressing Enter while no line is marked, names it. Enter or clicking elsewhere keeps the text, Escape drops it.
 - Hovering an unlabeled line, or selecting its loop, shows "+ label" on it.
 - A line label belongs to the loop before the line. The first line of an open loop or sub-loop belongs to the parent (`lead`).
 - On a free-standing circle, the last and first line are one. It shows the label of the last sub-loop. If the circle also has a `lead`, for example because it was open before, the line splits into two halves with one label each, so no label disappears.
@@ -60,7 +67,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Selecting several loops
 
-- Shift+click adds a loop to the selection or takes it out. Ctrl+click does the same.
+- Shift+click adds a loop to the selection or takes it out. Ctrl+click does the same. Both work on the line of a loop too.
 - Shift+drag draws a marquee and Ctrl+drag a lasso (Cmd on a Mac). Both work anywhere, also on top of a loop, and add to the selection. Dragging without a key pans or moves loops as usual.
 - They catch loops whose circle is completely inside, and open lines whose whole length is inside. Sub-loops are caught as loops of their own. Loops smaller than 4 pixels in radius are left out, because nobody could see that they are selected.
 - Escape or a click on empty canvas clears the selection. Escape while drawing only drops the outline.
@@ -86,11 +93,11 @@ The selection bar and the keys offer the same for a selected sub-loop: "Add bran
 
 ### Clipboard
 
-- Paste goes to the selected line, to the end of the selected loop, or to a free spot on the canvas if nothing is selected.
+- Paste goes to the selected or marked line, to the end of the selected loop, or to a free spot on the canvas if nothing is selected.
 - While the copied loop or the latest copy is still selected, paste puts the next copy beside it instead of inside it. Duplicate (Ctrl+D) does the same. Beside half of a branch means behind the whole branch, as a step of its own.
 - A copy keeps its side. Half of a branch is copied as a single loop, without the label of the line after the branch.
 - Copies go through the system clipboard as JSON and bring the prefabs they use, so they can be pasted into another window. The toolbar's Paste button only knows loops copied in the same window.
-- Text fields keep their own copy, paste and undo. Two exceptions make clicking a line useful: pasting a copied loop while a label field is open inserts the loop, and Ctrl+Z in a field that was not changed undoes the last change in the drawing.
+- Text fields keep their own copy, paste and undo. Two exceptions: pasting a copied loop while a label field is open inserts the loop, and Ctrl+Z in a field that was not changed undoes the last change in the drawing.
 
 ### Library
 
@@ -162,6 +169,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 - The functions for several loops in `js/model.js` work on lists of IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` describes a drag of several loops.
 - Loops smaller than a pixel or off screen are not built, so heavily nested prefabs stay cheap.
 - While dragging or typing, `app.preview` holds a document that is shown but not committed.
+- `hitTest` in `js/canvas.js` decides what a click or hover takes. It measures the distance to the drawn lines with `distanceToLine` and `distanceToRim` in `js/layout.js`. A marked line is the `line` of a loop selection, and `app.markedLine` returns it, or the selected line.
 
 ## Tests
 

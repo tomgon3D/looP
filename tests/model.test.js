@@ -683,6 +683,30 @@
     ok(draw(doc).loops.length < 20000, 'too many loops: ' + draw(doc).loops.length);
   });
 
+  test('a line label is carried by the rim of the loop that holds it', () => {
+    equal(M.holderOf(['A', 'B'], 'after'), ['A']);
+    equal(M.holderOf(['A', 'B'], 'lead'), ['A', 'B']);
+    // Every stretch that the drawing offers for a click lies on the rim of the
+    // loop that holds its label, which a click on it selects.
+    const kids = () => [loop('B', [loop('x'), loop('y')], { lead: 'in' }), loop('C', [], { after: 'c' }), loop('D', [], { inside: true })];
+    [true, false].forEach(open => {
+      const scene = draw(M.insert(M.createDoc(), loop('A', kids(), { lead: 'start' }), { x: 0, y: 0, open }), { x: 0, y: 0, z: 2 });
+      const all = scene.loops.flatMap(rec => rec.stretches.map(s => [rec, s]));
+      ok(all.length > 4, 'too few stretches: ' + all.length);
+      all.forEach(([rec, s]) => equal(M.holderOf(s.path, s.key), rec.path, s.id));
+    });
+  });
+
+  test('clicks are measured against the drawn line and the rim', () => {
+    const scene = draw(M.insert(M.createDoc(), loop('A', [loop('B'), loop('C', [], { inside: true })]), { x: 0, y: 0, open: true }), { x: 0, y: 0, z: 2 });
+    scene.loops.forEach(rec => rec.strokes.forEach(pts => pts.forEach(p => ok(L.distanceToLine(rec, p) < 1e-6, 'a point of the line of ' + rec.key + ' is off it'))));
+    const line = scene.byKey.get('A'), sub = scene.byKey.get('A/B'), start = line.rim.at(0).p, end = line.rim.at(line.rim.L).p;
+    equal(L.distanceToRim(line, [start[0] + 10, start[1] + 5]), 5);
+    equal(L.distanceToRim(line, [end[0] + 10, end[1]]), Infinity, 'past the end of an open line');
+    ok(Math.abs(L.distanceToRim(sub, sub.C) - sub.r) < 1e-6, 'the center of a circle is its radius away from the rim');
+    ok(L.distanceToLine(sub, sub.C) > sub.r / 2, 'the center of a circle is far from its line');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

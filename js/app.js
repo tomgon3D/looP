@@ -15,7 +15,9 @@
     /*
      * One of:
      *   null
-     *   { type: 'loop', path }
+     *   { type: 'loop', path, line }  line, if given: { path, key } of a
+     *                                 stretch on this loop's rim that was
+     *                                 clicked, which Enter labels
      *   { type: 'loops', paths }      several loops
      *   { type: 'line', path, key }   key 'after': the line after the loop at
      *                                 path; 'lead': the first line inside it
@@ -55,8 +57,12 @@
     if (selection.type === 'loops') return selectionOf(selection.paths.filter(path => M.resolvePath(app.doc, path)));
     if (M.resolvePath(app.doc, selection.path)) {
       // A line can disappear while its loops stay, for example in a new branch.
-      return selection.type === 'line' && !M.hasLine(app.doc, selection.path, selection.key)
-        ? { type: 'loop', path: selection.path } : selection;
+      if (selection.type === 'line' && !M.hasLine(app.doc, selection.path, selection.key)) return { type: 'loop', path: selection.path };
+      const line = selection.line;
+      if (line && !(M.hasLine(app.doc, line.path, line.key) && M.holderOf(line.path, line.key).join('/') === selection.path.join('/'))) {
+        return { type: 'loop', path: selection.path };
+      }
+      return selection;
     }
     for (let length = selection.path.length - 1; length > 0; length--) {
       const path = selection.path.slice(0, length);
@@ -70,6 +76,14 @@
     app.changed();
   };
   app.selectLoop = path => app.select(path && path.length ? { type: 'loop', path } : null);
+
+  // The line that Enter labels: the selected line, or the line that was clicked
+  // to select its loop. Given like a selection, or null.
+  app.markedLine = () => {
+    const s = app.selection;
+    if (s && s.type === 'line') return s;
+    return s && s.type === 'loop' && s.line ? { type: 'line', path: s.line.path, key: s.line.key } : null;
+  };
 
   // The paths of all selected loops. A selected line is no loop.
   app.selectedPaths = () => {
@@ -164,12 +178,15 @@
     }
     const here = app.current();
     if (!here) return { near: Loops.canvas.center() };
-    const line = app.selection.type === 'line';
-    if ((beside && !line) || (line && app.selection.key === 'after')) {
-      if (here.root) return { near: here.root };
+    // A clicked line counts like a selected one, so that a loop pasted after
+    // clicking a line goes there.
+    const marked = app.markedLine(), line = !!marked;
+    if ((beside && !line) || (line && marked.key === 'after')) {
+      const path = line ? marked.path : here.path;
+      if (path.length === 1) return { near: M.findRoot(doc, path[0]) };
       // The model moves this behind the whole branch, if there is one.
-      const entry = M.findLoop(doc, here.loop.id);
-      return { target: { parent: entry.parent, index: entry.pos + 1 }, parentPath: here.path.slice(0, -1) };
+      const entry = M.findLoop(doc, lastOf(path));
+      return { target: { parent: entry.parent, index: entry.pos + 1 }, parentPath: path.slice(0, -1) };
     }
     return { target: { parent: here.body.id, index: line ? 0 : here.body.kids.length }, parentPath: here.path };
   }

@@ -396,6 +396,30 @@
 
   // ----------------------------------------------------------------- scene
 
+  // How far a point on screen is from the line that a loop draws itself,
+  // including the ring of an any-order loop. Lines are thin, so clicks are
+  // measured against this distance instead of against the drawn stroke.
+  function distanceToLine(rec, p) {
+    let best = Infinity;
+    rec.strokes.concat(rec.ringLine).forEach(pts => {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], d = [b[0] - a[0], b[1] - a[1]], size = dot(d, d);
+        const t = size ? clamp(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / size, 0, 1) : 0;
+        best = Math.min(best, Math.hypot(p[0] - a[0] - t * d[0], p[1] - a[1] - t * d[1]));
+      }
+    });
+    return best;
+  }
+
+  // How far a point on screen is from the rim of a loop: its circle, or its
+  // straight line. The line of a sub-loop runs along the rim of its parent for
+  // a while before it leaves, and there the rim tells that it is the parent's.
+  function distanceToRim(rec, p) {
+    if (!rec.flat) return Math.abs(Math.hypot(p[0] - rec.C[0], p[1] - rec.C[1]) - rec.r);
+    const x0 = rec.rim.at(0).p[0], x1 = rec.rim.at(rec.rim.L).p[0];
+    return p[0] >= Math.min(x0, x1) && p[0] <= Math.max(x0, x1) ? Math.abs(p[1] - rec.C[1]) : Infinity;
+  }
+
   // Whether an outline, given as a list of points, has a loop completely inside
   // it: its circle, or the whole length of an open line.
   function encloses(outline, rec) {
@@ -689,6 +713,6 @@
 
   Loops.layout = {
     RING, LINE, LINE_SCALE, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
-    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses
+    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim
   };
 })(window);

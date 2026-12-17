@@ -158,8 +158,12 @@
   // Is there a line here that can be selected and labeled? The line after a
   // branch belongs to its first half. The rim of an any-order loop has no
   // lines, except for the first and last one of an open loop.
+  // The path of the loop whose line carries a line label: the loop itself for
+  // its first line, its parent for the line after it.
+  const holderOf = (path, key) => (key === 'lead' ? path : path.slice(0, -1));
+
   function hasLine(doc, path, key) {
-    const inner = key === 'lead', holder = inner ? path : path.slice(0, -1);
+    const inner = key === 'lead', holder = holderOf(path, key);
     const chain = resolvePath(doc, holder);
     if (!chain) return false;
     const body = bodyOf(doc, chain[chain.length - 1]), open = holder.length === 1 && findRoot(doc, holder[0]).open;
@@ -726,7 +730,7 @@
     createDoc, createLoop, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,
-    pointsOf, partnerOf, without, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
+    pointsOf, partnerOf, without, holderOf, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,
     topLoops, insertGroup, removeGroup, moveGroup, canMoveGroup, lift, copyGroup,
     copyLoop, unpackClip, parseClip, serialize, parse

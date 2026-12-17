@@ -126,7 +126,8 @@
     /*
      * `ui` describes what is drawn on top of the plain scene: selected (a set of
      * keys of loops), target (one key), area (the outline that selects loops),
-     * line and hover (IDs of stretches), linked (a prefab ID), editing (what is
+     * line and hover (IDs of stretches), hoverLoop (the key of the loop that a
+     * click would select), linked (a prefab ID), editing (what is
      * being labeled right now), ghost (the loop at the pointer).
      */
     draw(scene, size, ui) {
@@ -167,6 +168,7 @@
         const own = rec.strokes.map(pathOf).join(''), ring = rec.ringLine.map(pathOf).join(''), d = own + ring;
         if (rec.key === ui.target) this.drawGlow(group, rec, 'target', 9, ring);
         else if (ui.selected && ui.selected.has(rec.key)) this.drawGlow(group, rec, 'selected', 7, ring);
+        else if (rec.key === ui.hoverLoop) this.drawGlow(group, rec, 'near', 7, ring);
         else if (ui.linked && rec.loop.prefab === ui.linked) this.put(group, 'glow', 'l' + rec.key, 'path', { d, class: 'glow linked' });
         this.put(group, 'line', rec.key, 'path', {
           d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(lineWidth(rec.r))
@@ -281,7 +283,9 @@
       const ui = this.ui, active = ui.line === s.id, hover = ui.hover === s.id;
       if (active || hover) {
         const d = clipStroke(arcPoints(rec.rim, s.a, s.b, this.size), this.size).map(pathOf).join('');
-        this.put(group, 'glow', 'h' + s.id, 'path', { d, class: active ? 'glow selected' : 'glow hover' });
+        // A line marked on a selected loop stands out from the loop's own glow.
+        const marked = active && ui.selected && ui.selected.has(rec.key);
+        this.put(group, 'glow', 'h' + s.id, 'path', { d, class: marked ? 'glow marked' : active ? 'glow selected' : 'glow hover' });
       }
       if (ui.editing === s.id) return;
       // An empty line says that it can be labeled when the pointer is on it,
