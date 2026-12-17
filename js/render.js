@@ -166,13 +166,7 @@
         this.put(group, 'line', rec.key, 'path', {
           d: rec.strokes.map(pathOf).join(''), class: rec.held ? 'line held' : 'line', 'stroke-width': width
         });
-        // The rim of an any-order loop.
-        if (rec.dashes.length) {
-          const dash = clamp(rec.r * 0.09, 1.5, 8);
-          this.put(group, 'line', 'd' + rec.key, 'path', {
-            d: rec.dashes.map(pathOf).join(''), class: rec.held ? 'line held' : 'line', 'stroke-width': width, 'stroke-dasharray': num(dash) + ' ' + num(dash * 0.9)
-          });
-        }
+        if (rec.dashes.length) this.drawAnyOrder(group, rec, width);
         rec.forks.forEach((fork, i) => {
           if (fork.r < 3) return;
           this.put(group, 'mark', 'f' + i + rec.key, 'circle', { class: 'fork', cx: num(fork.p[0]), cy: num(fork.p[1]), r: num(clamp(fork.r * 0.16, 1.5, 5)) });
@@ -186,6 +180,15 @@
       root.loops.forEach(rec => { if (!rec.held) this.drawName(group, rec); });
       root.loops.forEach(rec => {
         if (!rec.held && hasRoom(rec)) rec.stretches.forEach(s => this.drawStretch(group, rec, s));
+      });
+    }
+
+    // PLACEHOLDER: draws what anyOrderLook() in layout.js made.
+    drawAnyOrder(group, rec, width) {
+      const dash = clamp(rec.r * 0.09, 1.5, 8);
+      this.put(group, 'line', 'd' + rec.key, 'path', {
+        d: rec.dashes.map(pathOf).join(''), class: rec.held ? 'line held' : 'line', 'stroke-width': width,
+        'stroke-dasharray': num(dash) + ' ' + num(dash * 0.9)
       });
     }
 

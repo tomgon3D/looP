@@ -315,6 +315,13 @@
     };
     const stroke = (rec, pts) => { rec.strokes.push(...clipStroke(pts, size)); };
 
+    // PLACEHOLDER: the shapes that make a loop look like it has no order, for
+    // the part of its rim between two positions. The final look is undecided.
+    // Only this function and drawAnyOrder() in render.js know about it.
+    const anyOrderLook = (rec, first, last) => {
+      rec.dashes = clipStroke(arcPoints(rec.rim, first, last, size), size);
+    };
+
     // Returns the outline of the loop's area, which follows the line around the
     // foot of each sub-loop.
     const walk = rec => {
@@ -370,7 +377,7 @@
         // the start and the end of an open line stay fixed.
         const ends = rec.flat && count > 0;
         const first = ends ? gaps[0][0] : 0, last = ends ? gaps[count - 1][1] : L;
-        rec.dashes.push(...clipStroke(arcPoints(rim, first, last, size), size));
+        anyOrderLook(rec, first, last);
         if (ends) {
           stroke(rec, arcPoints(rim, 0, first, size));
           stroke(rec, arcPoints(rim, last, L, size));

@@ -25,6 +25,8 @@ Describes how the app behaves, how its data is built and where the code is. The 
 
 ### Any order
 
+The dashed rim is a placeholder, see `docs/PLAN.md`. It is made by `anyOrderLook` in `js/layout.js` and `drawAnyOrder` in `js/render.js`.
+
 - The "Any order" switch belongs to a loop and is shared by all placements of a prefab. Its rim is dashed, runs straight past the sub-loops and has no arrows, and a small "any order" follows the name if there is room.
 - Labels of the lines on that rim are hidden, kept, and return when the loop is switched back.
 - On an open line, only the part between the first and last point is dashed. The first and last line stay solid with arrow and label, because start and end are fixed.

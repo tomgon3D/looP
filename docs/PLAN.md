@@ -24,7 +24,8 @@
 - Proposed: on an open line, inside means below. An inside loop turns the same way as its parent.
 - Proposed: a branch is two loops at the same point, and the player takes one per lap. A blue dot marks it. More than two options are made by nesting.
 - Proposed: the label after a branch belongs to the point and stays with the half that remains when the branch breaks up.
-- Proposed: any order is a switch per loop. Its rim is dashed, without arrows and line labels; hidden labels are kept. On an open line, the first and last stretch stay solid and labeled.
+- Proposed: any order is a switch per loop. Arrows and line labels on its rim are hidden, and the labels are kept. On an open line, the first and last stretch stay as they are.
+- Open: what an any-order loop looks like. The owner is not convinced by the dashed rim, which stays only as a placeholder, and sketched lines that fan out inside the loop, from the point where it meets its parent to each sub-loop.
 - Proposed: the side is chosen by dragging, and a drop directly opposite a loop pairs the two. Buttons and keys do the same without dragging.
 - Proposed: inside loops are limited in size so that the parent's name keeps its place.
 
