@@ -246,19 +246,6 @@
   // The width of a line on screen, which depends on the size of its loop.
   const lineWidth = r => clamp(0.35 * Math.sqrt(r), 0.5, 2.2);
 
-  /*
-   * Where lines cross, the earlier pass is the lower one and gets a gap, like in
-   * a drawing of a knot. Returns half the length of the gap along the lower
-   * line, or 0 for loops so small that it would look like a broken line.
-   */
-  function gapAtCrossing(r, lower, upper) {
-    if (r < 12) return 0;
-    const a = add(lower[1], lower[0], -1), b = add(upper[1], upper[0], -1), width = lineWidth(r);
-    const sine = Math.abs(a[0] * b[1] - a[1] * b[0]) / (Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]));
-    // The ends of the line are round, which takes half its width off the gap.
-    return (width / 2 + Math.min(3, r * 0.08)) / Math.max(sine, 0.4) + width / 2;
-  }
-
   // Takes a length off the start of a line.
   function shorten(pts, length) {
     for (let i = 1; length > 0 && i < pts.length; i++) {
@@ -267,6 +254,31 @@
       length -= d;
     }
     return length > 0 ? pts.slice(-1) : pts;
+  }
+
+  /*
+   * Where lines cross, the earlier pass is the lower one. It ends along the
+   * outline of the upper one, with a gap of even width, so that it visibly goes
+   * on underneath. `lower` holds the two sides of the lower line, both starting
+   * at the crossing, and `upper` the direction of the upper line. `half` is half
+   * the width of both lines. The slanted ends cannot be drawn as part of a line,
+   * so they are returned as areas, the `tips`, that cover its plain ends.
+   */
+  function passUnder({ lower, upper, gap }, half) {
+    const out = { lines: [], tips: [] };
+    lower.forEach(pts => {
+      const way = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+      const sine = t => Math.max(Math.abs(t[0] * upper[1] - t[1] * upper[0]), 0.4);
+      const s = sine(way(pts[0], pts[1])), end = shorten(pts, (half + gap) / s), line = shorten(end, half / s);
+      out.lines.push(line);
+      if (line.length < 2) return;
+      const t = way(end[0], end[1]), u = way(line[0], line[1]), n = [-t[1], t[0]], m = [-u[1], u[0]];
+      // How far the end leans, so that it runs parallel to the upper line.
+      const lean = half * dot(upper, t) / dot(upper, n), base = add(line[0], u, 0.5);
+      if (Math.abs(lean) > half * 2.5) return;
+      out.tips.push([add(base, m, half), add(add(end[0], n, half), t, lean), add(add(end[0], n, -half), t, -lean), add(base, m, -half)]);
+    });
+    return out;
   }
 
   // Points far outside the screen would overflow the browser's coordinates, so
@@ -402,6 +414,9 @@
       data.held = !!(parent && parent.held) || data.loop.id === opts.held;
       data.body = M.bodyOf(doc, data.loop);
       data.strokes = [];
+      // Where the line passes under itself, and the ends of the line there.
+      data.under = null;
+      data.tips = [];
       // The ring of an any-order loop and the arrows on it.
       data.ringLine = [];
       data.ringArrows = [];
@@ -537,12 +552,18 @@
       const into = bezierPoints(c.entry, size), out = bezierPoints(c.exit, size);
       const t = crossing(c), [entryFoot, entryTop] = splitBezier(c.entry, t), [exitTop, exitFoot] = splitBezier(c.exit, 1 - t);
       const up = bezierPoints(entryFoot, size), over = bezierPoints(entryTop, size), down = bezierPoints(exitFoot, size);
-      // The way in passes below the way out.
-      const gap = gapAtCrossing(r, entryTop, exitFoot);
-      if (gap) {
-        stroke(rec, shorten(up.slice().reverse(), gap).reverse());
-        stroke(rec, shorten(over, gap));
-      } else stroke(rec, into);
+      // The way in passes below the way out. In tiny loops, a gap would look like
+      // a broken line.
+      if (r < 12) stroke(rec, into);
+      else {
+        const width = lineWidth(r), ahead = [exitFoot[1][0] - exitFoot[0][0], exitFoot[1][1] - exitFoot[0][1]], steps = Math.hypot(...ahead);
+        rec.under = { lower: [up.slice().reverse(), over], upper: [ahead[0] / steps, ahead[1] / steps], gap: 0.8 * width };
+        const { lines, tips } = passUnder(rec.under, width / 2);
+        stroke(rec, lines[0].reverse());
+        stroke(rec, lines[1]);
+        rec.under.strokes = rec.strokes.length;
+        rec.tips = tips.filter(tip => !wild(tip));
+      }
       // The line is drawn in the order of travel, the area once its outline is
       // known.
       const outline = walk(rec);
@@ -646,6 +667,6 @@
 
   Loops.layout = {
     RING, LINE, LINE_SCALE, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
-    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth
+    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder
   };
 })(window);

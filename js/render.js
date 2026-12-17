@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
   const Loops = global.Loops = global.Loops || {};
-  const { clamp, arcPoints, clipStroke, lineWidth } = Loops.layout;
+  const { clamp, arcPoints, clipStroke, lineWidth, passUnder } = Loops.layout;
   const NS = 'http://www.w3.org/2000/svg';
 
   // Line labels need a loop of at least this radius in pixels to be legible
@@ -76,6 +76,8 @@
   const num = v => String(Math.round(v * 100) / 100);
   const pathOf = pts => 'M' + pts.map(p => num(p[0]) + ' ' + num(p[1])).join('L');
 
+  const tipsOf = tips => tips.map(tip => pathOf(tip) + 'Z').join('');
+
   class Renderer {
     constructor(svg) {
       this.svg = svg;
@@ -95,11 +97,12 @@
       return group;
     }
 
-    put(group, layer, id, tag, attrs, text) {
+    // Creates or updates an element. It goes into its layer, or into `parent`.
+    put(group, layer, id, tag, attrs, text, parent) {
       const key = layer + id;
       let item = group.items.get(key);
       if (!item) {
-        item = { el: group.layers[layer].appendChild(document.createElementNS(NS, tag)), attrs: {}, text: undefined };
+        item = { el: (parent || group.layers[layer]).appendChild(document.createElementNS(NS, tag)), attrs: {}, text: undefined };
         group.items.set(key, item);
       }
       group.used.add(key);
@@ -110,6 +113,7 @@
         }
       }
       if (text !== undefined && item.text !== text) { item.text = text; item.el.textContent = text; }
+      return item.el;
     }
 
     sweep(group) {
@@ -160,12 +164,13 @@
           });
         }
         const own = rec.strokes.map(pathOf).join(''), ring = rec.ringLine.map(pathOf).join(''), d = own + ring;
-        if (rec.key === ui.target) this.put(group, 'glow', 't' + rec.key, 'path', { d, class: 'glow target' });
-        else if (rec.key === ui.selected) this.put(group, 'glow', 's' + rec.key, 'path', { d, class: 'glow selected' });
+        if (rec.key === ui.target) this.drawGlow(group, rec, 'target', 9, ring);
+        else if (rec.key === ui.selected) this.drawGlow(group, rec, 'selected', 7, ring);
         else if (ui.linked && rec.loop.prefab === ui.linked) this.put(group, 'glow', 'l' + rec.key, 'path', { d, class: 'glow linked' });
         this.put(group, 'line', rec.key, 'path', {
           d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(lineWidth(rec.r))
         });
+        if (rec.tips.length && !rec.held) this.put(group, 'line', 'u' + rec.key, 'path', { d: tipsOf(rec.tips), class: 'ink' });
         if (ring) this.drawRing(group, rec, ring);
         rec.forks.forEach((fork, i) => {
           if (fork.r < 3) return;
@@ -181,6 +186,17 @@
       root.loops.forEach(rec => {
         if (!rec.held && hasRoom(rec)) rec.stretches.forEach(s => this.drawStretch(group, rec, s));
       });
+    }
+
+    // A wide, translucent line below the line of a loop. At a crossing it passes
+    // under itself like the line does. The group is translucent as a whole, so
+    // that overlapping parts do not show.
+    drawGlow(group, rec, name, width, ring) {
+      const g = this.put(group, 'glow', name + rec.key, 'g', { class: 'glow ' + name }), under = rec.under;
+      const cut = under ? passUnder(under, width / 2) : { lines: [], tips: [] };
+      const d = cut.lines.concat(under ? rec.strokes.slice(under.strokes) : rec.strokes).map(pathOf).join('') + ring;
+      this.put(group, 'glow', name + ' line' + rec.key, 'path', { d, 'stroke-width': width }, undefined, g);
+      if (cut.tips.length) this.put(group, 'glow', name + ' tips' + rec.key, 'path', { d: tipsOf(cut.tips), class: 'tips' }, undefined, g);
     }
 
     // The ring of an any-order loop lies below all lines and is weaker, because it

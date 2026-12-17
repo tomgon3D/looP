@@ -451,11 +451,31 @@
   test('the line into a sub-loop has a gap where the way out crosses it', () => {
     const at = z => draw(mixed(), { x: 0, y: 0, z }).byKey.get('A/out');
     const gap = rec => far(rec.strokes[0][rec.strokes[0].length - 1], rec.strokes[1][0]);
-    ok(gap(at(2)) > 5 && gap(at(2)) < 20, 'gap of ' + gap(at(2)));
+    ok(gap(at(2)) > 4 && gap(at(2)) < 20, 'gap of ' + gap(at(2)));
     ok(gap(at(20)) < 20, 'the gap does not grow with the zoom');
     ok(gap(at(0.2)) < 1e-6, 'a tiny loop has no gap');
     const crossed = draw(mixed(), { x: 0, y: 0, z: 2 }).loops.filter(rec => rec.strokes.length > 1 && gap(rec) > 1);
     ok(crossed.length >= 8, 'at every level, outside and inside: ' + crossed.length);
+  });
+
+  test('the lower line ends parallel to the upper one, at an even distance', () => {
+    const scene = draw(M.setBody(mixed(), 'S', { anyOrder: true }), { x: 0, y: 0, z: 1.5 });
+    let ends = 0;
+    scene.loops.filter(rec => rec.tips.length).forEach(rec => {
+      const width = L.lineWidth(rec.r), out = rec.strokes[rec.strokes.length - 1];
+      // The distance from a point to the upper line.
+      const reach = p => Math.min(...out.slice(1).map((b, i) => {
+        const a = out[i], d = [b[0] - a[0], b[1] - a[1]], t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]);
+        const k = Math.max(0, Math.min(1, t));
+        return far(p, [a[0] + d[0] * k, a[1] + d[1] * k]);
+      }));
+      rec.tips.forEach(tip => [tip[1], tip[2]].forEach(p => {
+        const gap = reach(p) - width / 2;
+        ok(Math.abs(gap - 0.8 * width) < 0.35, rec.key + ': a gap of ' + gap.toFixed(2) + ' at a line width of ' + width.toFixed(2));
+        ends++;
+      }));
+    });
+    ok(ends >= 12, ends + ' corners');
   });
 
   test('lines continue without corners', () => {

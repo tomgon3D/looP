@@ -93,7 +93,7 @@
     const name = app.fileName || 'Untitled workspace';
     $('fileName').textContent = name + (app.dirty ? ' •' : '');
     $('fileName').title = app.dirty ? name + ' has changes that are not saved to a file' : name;
-    document.title = (app.dirty ? '• ' : '') + name + ' – Loop tool';
+    document.title = (app.dirty ? '• ' : '') + name + ' – lööp';
     const enable = (key, on) => { document.querySelector('#topbar [data-do="' + key + '"]').disabled = !on; };
     enable('undo', app.history.past.length);
     enable('redo', app.history.future.length);

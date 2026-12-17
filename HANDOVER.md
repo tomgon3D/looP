@@ -2,12 +2,13 @@
 
 ## What this is
 
-A tool for visualizing gameplay loops as literal loops. A drawing is one continuous line, either open or closed into a circle, that curls into sub-loops outside or inside its rim, which can have sub-loops of their own.
+lööp is a tool for visualizing gameplay loops as literal loops. A drawing is one continuous line, either open or closed into a circle, that curls into sub-loops outside or inside its rim, which can have sub-loops of their own.
 
 ## Where things are
 
 - Main branch: `master`. Remote: `origin`, https://github.com/tomgon3d/l-p.git
 - `index.html`: the app. Opens by double-click.
+- `assets/logo.svg`: the logo, used by the app.
 - `CLAUDE.md`: how to run and test.
 - `docs/app.md`: behavior, data model, file format, code structure.
 - `docs/PLAN.md`: decisions, backlog and parked plans.

@@ -1,6 +1,6 @@
 # App
 
-Describes how the app behaves, how its data is built and where the code is. The reasons behind the model are in `docs/PLAN.md`.
+Describes how lööp behaves, how its data is built and where the code is. The reasons behind the model are in `docs/PLAN.md`.
 
 ## Behavior
 
@@ -14,9 +14,15 @@ Describes how the app behaves, how its data is built and where the code is. The 
 ### Lines and color
 
 - Curves join without visible corners: position, direction and curvature match at each joint.
-- Where a line crosses itself at the foot of a sub-loop, the way in passes below the way out and has a gap there. The gap has a fixed size on screen and is left out for loops smaller than 12 pixels in radius. Selection highlights have the same gap.
+- Where a line crosses itself at the foot of a sub-loop, the way in passes below the way out. It ends along the outline of the line above it, with a narrow gap of even width, 0.8 times the line width. Loops smaller than 12 pixels in radius have no gap. Selection and drop highlights pass under themselves in the same way.
 - The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. On a ring, it covers the whole disc and the areas between the ring and the crossings outside it. Open lines have no color.
 - Clicking or dragging anywhere on that area takes the loop.
+
+### Name and logo
+
+- The name is lööp, in lower case. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
+- The logo is on the start screen and in the top bar. `assets/logo.svg` is the only copy. The page shows it as an image, and a filter in `css/app.css` gives it the color of the text in light and dark mode. In the top bar, a tight shadow strengthens its line.
+- The icon of the browser tab is a simplified ö with two loops for dots. It is written directly into `index.html`.
 
 ### Inside loops
 
@@ -132,6 +138,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
 - The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
+- `passUnder` in `js/layout.js` cuts the lower line at a crossing. SVG lines cannot have slanted ends, so each end is a small filled shape, kept in `tips`. This avoids masks, which would be slow with many loops.
 - Coordinates are converted to screen pixels in double precision before they reach SVG, which only keeps about seven digits. Curves are split only where they are on screen. This allows more than twenty levels of nesting; the zoom limit is `MAX_ZOOM` in `js/canvas.js`.
 - Loops smaller than a pixel or off screen are not built, so heavily nested prefabs stay cheap.
 - While dragging or typing, `app.preview` holds a document that is shown but not committed.

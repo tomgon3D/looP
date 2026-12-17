@@ -4,6 +4,15 @@
 
 ## Decisions
 
+### Name and logo
+
+- Owner: the tool is called lööp. In the logo, every letter is a loop, and so are the dots of the ö.
+- Owner: the logo in `assets/logo.svg`, with a regular l and a p as tall as the l.
+- Owner: in the logo, a line that passes below another must look like it crosses, not like it is cut off hard.
+- Proposed: the icon of the browser tab is a single simplified ö, because the whole word is too detailed for it.
+- Proposed: the logo does not draw itself on the start screen. Its crossings would need their own timing.
+- Proposed: new files are still called `workspace.loops.json`, which names the content and not the tool.
+
 ### Shapes and layout
 
 - Owner: a drawing starts from a flat line (open) or a circle (closed).
@@ -38,6 +47,7 @@
 - Owner: curves continue smoothly into each other, without sharp corners (G1 or G2).
 - Owner: where a line crosses another, the lower one has a visible cut, to show the flow.
 - Proposed: the earlier pass is the lower one, so the line into a sub-loop is cut and the line out of it runs over it.
+- Proposed: the lower line ends along the outline of the upper one with an even gap, like in the logo.
 - Owner: the color of a loop also fills the wedges next to a crossing, up to the line.
 
 ### Lines between loops
