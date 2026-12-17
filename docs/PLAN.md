@@ -6,8 +6,9 @@
 
 ### Name and logo
 
-- Owner: the tool is called lööp. In the logo, every letter is a loop, and so are the dots of the ö.
+- Owner: the tool is called lööP, with a capital P at the end. In the logo, every letter is a loop, and so are the dots of the ö.
 - Owner: the logo in `assets/logo.svg`, with a regular l and a p as tall as the l.
+- Owner: there is also a version with a mirrored p, `assets/logo-mirrored.svg`. Where it is used is open.
 - Owner: in the logo, a line that passes below another must look like it crosses, not like it is cut off hard.
 - Proposed: the icon of the browser tab is a single simplified ö, because the whole word is too detailed for it.
 - Proposed: the logo does not draw itself on the start screen. Its crossings would need their own timing.

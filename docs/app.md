@@ -1,6 +1,6 @@
 # App
 
-Describes how lööp behaves, how its data is built and where the code is. The reasons behind the model are in `docs/PLAN.md`.
+Describes how lööP behaves, how its data is built and where the code is. The reasons behind the model are in `docs/PLAN.md`.
 
 ## Behavior
 
@@ -20,8 +20,8 @@ Describes how lööp behaves, how its data is built and where the code is. The r
 
 ### Name and logo
 
-- The name is lööp, in lower case. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
-- The logo is on the start screen and in the top bar. `assets/logo.svg` is the only copy. The page shows it as an image, and a filter in `css/app.css` gives it the color of the text in light and dark mode. In the top bar, a tight shadow strengthens its line.
+- The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
+- The logo is on the start screen and in the top bar. The page shows `assets/logo.svg` as an image, and a filter in `css/app.css` gives it the color of the text in light and dark mode. In the top bar, a tight shadow strengthens its line.
 - The icon of the browser tab is a simplified ö with two loops for dots. It is written directly into `index.html`.
 
 ### Inside loops
