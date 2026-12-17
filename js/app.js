@@ -200,6 +200,7 @@
   function place(doc, items, beside) {
     const { target, near, parentPath } = targetFor(doc, beside), paths = items.map(({ loop }) => (parentPath || []).concat(loop.id));
     if (!target && items.some(({ loop }) => M.isCheckpoint(loop))) { app.toast(M.CHECKPOINT_FREE + '. Select a loop or a line first.'); return null; }
+    if (target && M.isCheckpoint(M.findBody(doc, target.parent)) && items.some(({ loop }) => M.isCheckpoint(loop))) { app.toast(M.EXIT_POINT + '. Select the exit itself to add one on it.'); return null; }
     if (target) {
       if (!items.every(({ loop }) => M.canInsert(doc, loop, target.parent))) { app.toast(app.SELF + '.'); return null; }
       app.commit(M.insertGroup(doc, items.map(item => item.loop), target), selectionOf(paths));
@@ -245,7 +246,21 @@
     const here = app.current();
     if (!here || severalSelected()) { app.toast('Select a loop or a line first, or drag the checkpoint onto a line.'); return; }
     const before = app.selection;
-    if (place(app.doc, [{ loop: M.createCheckpoint() }], !here.root)) Loops.editor.open(app.selection, before.type === 'loop' ? before : null);
+    // On a selected exit it goes at its end, as on a line on the canvas.
+    const into = here.root || M.isExit(app.doc, here.loop.id);
+    if (place(app.doc, [{ loop: M.createCheckpoint() }], !into)) Loops.editor.open(app.selection, before.type === 'loop' ? before : null);
+  };
+
+  // Adds an exit line to the selected checkpoint: a way that leaves here and
+  // ends elsewhere, such as losing. It is selected with its first line marked,
+  // ready to be labeled.
+  app.addExit = () => {
+    const here = selectedLoop();
+    if (!here || !M.isCheckpoint(here.loop)) { app.toast('Select a checkpoint first, or drag a line onto one.'); return; }
+    const exit = M.createLoop(), path = here.path.concat(exit.id);
+    app.commit(M.insert(app.doc, exit, { parent: here.loop.id }), { type: 'loop', path, line: { path, key: 'lead' } });
+    Loops.canvas.reveal(path);
+    Loops.editor.open({ type: 'line', path, key: 'lead' }, app.selection);
   };
 
   // The branch that the selected sub-loop is part of, as its partner, or null.
@@ -260,6 +275,7 @@
     const here = selectedSub();
     if (!here) return;
     if (M.isCheckpoint(here.loop)) { app.toast('A checkpoint cannot be part of a branch.'); return; }
+    if (M.isExit(app.doc, here.loop.id)) { app.toast('An exit cannot be part of a branch. Add another exit to the checkpoint instead.'); return; }
     if (app.partner()) { app.toast('This point already has a loop on each side. Branch again inside one of them.'); return; }
     const loop = M.createLoop(), before = app.selection, path = here.path.slice(0, -1).concat(loop.id);
     app.commit(M.insert(app.doc, loop, { parent: M.findLoop(app.doc, here.loop.id).parent, pair: here.loop.id }), { type: 'loop', path });
@@ -341,7 +357,10 @@
       app.commit(M.removeGroup(app.doc, paths.map(lastOf)), together && above.length ? { type: 'loop', path: above } : null);
       return;
     }
-    app.commit(M.remove(app.doc, app.current().loop.id), s.path.length > 1 ? { type: 'loop', path: s.path.slice(0, -1) } : null);
+    const gone = app.current().loop, exits = M.isCheckpoint(gone) ? gone.kids.length : 0;
+    app.commit(M.remove(app.doc, gone.id), s.path.length > 1 ? { type: 'loop', path: s.path.slice(0, -1) } : null);
+    // Exits go with their checkpoint, like sub-loops with their loop.
+    if (exits) app.toast('The checkpoint was removed with ' + (exits === 1 ? 'its exit' : 'its ' + exits + ' exits') + '. Undo brings them back (Ctrl+Z).');
   };
 
   // The document with a new label for a loop or line, given like a selection.

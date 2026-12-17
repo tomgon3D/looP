@@ -13,7 +13,9 @@
   // and clickable. Open lines have nothing inside them, so they need less.
   const ROOM = 60;
   const ROOM_LINE = 35;
-  const hasRoom = rec => rec.r >= (rec.flat ? ROOM_LINE : ROOM);
+  // An exit, which is smaller than the line it leaves, shows text when that
+  // line does.
+  const hasRoom = rec => (rec.exit ? hasRoom(rec.parent.parent) : rec.r >= (rec.flat ? ROOM_LINE : ROOM));
 
   // Where a line label may go, in order of preference: how far along its line,
   // how many extra pixels away from it, and whether on its other side.
@@ -255,11 +257,24 @@
           const p = rec.rim.at(0).p, r = clamp(rec.r * 0.04, 1, 3.5);
           this.put(group, 'mark', 'dot' + rec.key, 'circle', { class: 'ink', cx: num(p[0]), cy: num(p[1]), r: num(r) });
         }
+        // An exit leaves its checkpoint and ends in a dot of its own, unless a
+        // checkpoint ends it.
+        if (rec.exit && !rec.ended) {
+          const p = rec.rim.at(rec.rim.L).p, r = clamp(this.exitDot(rec), 1, 3.5);
+          this.put(group, 'mark', 'end' + rec.key, 'circle', { class: 'ink', cx: num(p[0]), cy: num(p[1]), r: num(r) });
+        }
       });
       root.loops.forEach(rec => { if (!rec.held) this.drawName(group, rec); });
       root.loops.forEach(rec => {
         if (!rec.held && hasRoom(rec)) rec.stretches.forEach(s => this.drawStretch(group, rec, s));
       });
+    }
+
+    // The end dot of an exit is as large as the start dot of the line it leaves.
+    exitDot(rec) {
+      let line = rec.parent.parent;
+      while (line.exit) line = line.parent.parent;
+      return line.flat ? line.r * 0.04 : rec.r * 0.06;
     }
 
     // The fill of a loop, with its gradient and pattern on top. They share a
@@ -359,6 +374,15 @@
         return;
       }
       const { x, y, clear, fit, w, h } = this.placeName(rec);
+      if (rec.exit) {
+        // An exit needs no name. If it has one, it stands after its end.
+        if ((!label && !editing) || !hasRoom(rec)) return;
+        const anchor = nameSpot(rec).anchor, tw = textWidth(label || 'Name') * POINT_TEXT, left = anchor === 'end' ? x - tw : x;
+        this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: tw + 6, h: POINT_TEXT * 2, rec });
+        this.taken.push({ x: left, y: y - POINT_TEXT / 2, w: tw, h: POINT_TEXT });
+        if (!editing) this.text(group, 'n' + rec.key, label, x, y, POINT_TEXT, 'name', anchor);
+        return;
+      }
       if (rec.flat) {
         if (rec.rim.L < 90) return;
         const px = tagSize(rec);
@@ -470,6 +494,11 @@
   function nameSpot(rec) {
     if (rec.point) return rec.nameAt || pointSpot(rec);
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
+    if (rec.exit) {
+      // After the end dot, or after the checkpoint that ends the exit.
+      const { p, t } = rec.rim.at(rec.rim.L), d = rec.ended ? 4 + POINT_TEXT : 10;
+      return { x: p[0] + t[0] * d, y: p[1] + t[1] * d, anchor: t[0] < -0.3 ? 'end' : 'start' };
+    }
     const start = rec.rim.at(0).p[0], px = tagSize(rec);
     const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));
     // Far enough down to leave room for the label of the first stretch, and
@@ -483,21 +512,29 @@
   }
 
   // The label of a checkpoint sits below the dot, on the side away from the
-  // loop it belongs to: outside a circle, and below an open line. Loops cannot
+  // loop it belongs to: outside a circle, below an open line, and away from
+  // the line that an exit leaves. Loops cannot
   // move for it, so where a loop would cover it, it slides along the line, and
   // only if that does not help it moves further out past the loop. Line labels
   // are placed after it and give way to it.
   // `busy` tells whether a box of text would cover text that is placed already.
   function pointSpot(rec, busy) {
-    const o = rec.parent.flat ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
+    // An exit's outside is away from the line it leaves, and so are the names
+    // on it.
+    const o = rec.parent.flat && !rec.parent.exit ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
     const anchor = side ? 'middle' : o[0] > 0 ? 'start' : 'end', w = textWidth(rec.body.label || '') * POINT_TEXT;
     const spot = (d, slide) => {
       const x = rec.C[0] + o[0] * d + t[0] * slide, y = rec.C[1] + o[1] * d + t[1] * slide + (side ? Math.sign(o[1]) * POINT_TEXT / 2 : 0);
       return { x, y, left: anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x };
     };
     const loops = rec.group.loops.filter(l => !l.point && !l.flat && l !== rec.parent);
+    // The switches of its own exits leave right next to the dot.
+    const switches = rec.subs.filter(l => l.exit && l.strokes.length).map(l => l.strokes[0]);
+    const inBox = (q, x, y, w, h) => q[0] > x && q[0] < x + w && q[1] > y && q[1] < y + h;
+    const crosses = (x, y, w, h) => switches.some(pts => pts.some((q, i) => i > 0 && [0.2, 0.4, 0.6, 0.8, 1].some(k =>
+      inBox([pts[i - 1][0] + (q[0] - pts[i - 1][0]) * k, pts[i - 1][1] + (q[1] - pts[i - 1][1]) * k], x, y, w, h))));
     const blocker = at => loops.find(l => covers(l, at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4))
-      || (busy && busy({ x: at.left, y: at.y - POINT_TEXT / 2, w, h: POINT_TEXT }) && rec);
+      || ((crosses(at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4) || (busy && busy({ x: at.left, y: at.y - POINT_TEXT / 2, w, h: POINT_TEXT }))) && rec);
     let d = rec.r + 6;
     const first = spot(d, 0);
     if (!blocker(first)) return { x: first.x, y: first.y, anchor };
@@ -526,7 +563,9 @@
     const d = ((rec.flat ? 22 : 16) + (further || 0)) * (across ? -1 : 1);
     return {
       x: p[0] - o[0] * d, y: p[1] - o[1] * d,
-      anchor: rec.flat || Math.abs(o[0]) <= 0.35 ? 'middle' : (o[0] > 0) !== !!across ? 'end' : 'start'
+      // Lines that run across, such as exits off the side of a circle, have
+      // their labels beside them.
+      anchor: Math.abs(o[0]) <= 0.35 ? 'middle' : (o[0] > 0) !== !!across ? 'end' : 'start'
     };
   }
 

@@ -194,7 +194,7 @@
   function stretchAt(rec, p) {
     if (!hasRoom(rec) || layout.distanceToRim(rec, p) > REACH) return null;
     const T = 2 * Math.PI * rec.r;
-    const q = rec.flat ? p[0] - rec.rim.at(0).p[0]
+    const q = rec.flat ? layout.lineCoords(rec, p).x + rec.rim.L / 2
       : (((rec.rim.turn * (Math.atan2(p[1] - rec.C[1], p[0] - rec.C[0]) - rec.rim.a0)) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) * rec.r;
     // The line where a circle closes runs past the end of its rim.
     const away = s => Math.min(...(rec.flat ? [q] : [q, q + T, q - T]).map(at => (at < s.a ? s.a - at : at > s.b ? at - s.b : 0)));
@@ -375,11 +375,16 @@
   }
 
   // Has the pointer moved so far away that the dragged loop leaves this one?
+  // A checkpoint holds a line as its exit while the pointer stays close.
   function isOutside(rec, p) {
+    if (rec.point) return distance(p, rec.C) > Math.max(6 * rec.r, 60);
     if (!rec.flat) return distance(p, rec.C) > 2.3 * rec.r;
-    const z = rec.r / layout.LINE_SCALE, x = Math.abs(p[0] - rec.C[0]), y = rec.C[1] - p[1];
-    return x > rec.rim.L / 2 + 70 * z || Math.abs(y) > 250 * z;
+    const z = rec.r / layout.LINE_SCALE, { x, y } = layout.lineCoords(rec, p);
+    return Math.abs(x) > rec.rim.L / 2 + 70 * z || Math.abs(y) > 250 * z;
   }
+
+  // Only a single open line can become the exit of a checkpoint.
+  const exitable = () => !drag.group && drag.open && !M.isCheckpoint(drag.loop);
 
   // The loop under the pointer that could take the dragged one. A band along the
   // outer side of a free-standing circle counts too, so that a loop can be put
@@ -390,11 +395,17 @@
     const scene = canvas.scene;
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
-        // Nothing can be nested in a checkpoint.
-        if (rec.point || rec.path.some(id => drag.ids.has(id)) || rec.r < 14) return;
-        const z = rec.r / layout.LINE_SCALE, y = rec.C[1] - p[1];
+        if (rec.path.some(id => drag.ids.has(id))) return;
+        // A line dropped on a checkpoint becomes its exit. Nothing else goes
+        // into a checkpoint.
+        if (rec.point) {
+          if (exitable() && distance(p, rec.C) < Math.max(3 * rec.r, 14) && (!best || !best.point)) best = rec;
+          return;
+        }
+        if (rec.r < 14 || (best && best.point)) return;
+        const z = rec.r / layout.LINE_SCALE, c = rec.flat && layout.lineCoords(rec, p);
         const inside = rec.flat
-          ? Math.abs(p[0] - rec.C[0]) < rec.rim.L / 2 + 10 && Math.abs(y) < 110 * z
+          ? Math.abs(c.x) < rec.rim.L / 2 + 10 && Math.abs(c.y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
         if (!rec.parent && !rec.flat && !beside && distance(p, rec.C) < 1.3 * rec.r) beside = rec;
@@ -404,6 +415,7 @@
   }
 
   function mayEnter(rec) {
+    if (rec.point && !exitable()) return false;
     if (drag.group) return M.canMoveGroup(drag.base, drag.group.ids, rec.body.id);
     return drag.fresh ? M.canInsert(drag.base, drag.loop, rec.body.id) : M.canMove(drag.base, drag.loop.id, rec.body.id);
   }
@@ -430,6 +442,11 @@
   // Finds the place for the dragged loop on a rim that it has just entered or
   // is already on.
   function settle(rec, p, isNew) {
+    // A new exit goes after the others, on the usual side.
+    if (rec.point) {
+      if (isNew) drag.spot = { index: M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id).length, inside: false };
+      return;
+    }
     if (drag.group) { settleGroup(rec, p, isNew); return; }
     const points = M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)), n = points.length;
     const { v, depth } = layout.pointerOn(rec, p);

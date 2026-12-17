@@ -94,8 +94,13 @@
 ### Checkpoints
 
 - Owner: a checkpoint is an item of its own, a filled circle that can act as start point, mid point, end point or anything else. It is not a loop that describes an action.
-- Owner: a checkpoint can also be a point that branches off. How that looks is open: looks are being compared before it is built.
-- Proposed: it sits on a line between loops or other checkpoints, and the line runs through it. It has no sub-loops, inside, side, branch, order or arrows of its own, and it is never free-standing or a prefab.
+- Owner: a checkpoint can also be a point that branches off, as exit lines ("look B" of three sketched looks): a second line leaves the checkpoint like a railway switch, ends in its own end dot and never comes back. Its stretch can carry a label, such as "Lose".
+- Proposed: an exit is a full open line, stored as a kid of its checkpoint: loops, checkpoints and further exits go on it, its stretches are labeled, and a checkpoint last on it is its end. This reuses selection, moving, copying, prefabs, undo and saving unchanged. Its name, if any, stands after its end.
+- Proposed: exits leave below an open line and outward from a circle, and can be flipped. On an exit, outside loops and checkpoint names are away from the line it left and line labels toward it, as in the sketch.
+- Proposed: several exits on one side fan out like the tracks of a railway fan: each further one runs further away, and the length of its switch grows only with the fourth root of the distance, so the switches never cross. Sub-loops never move for an exit and the line it leaves does not grow; the exit moves away, up to four times its usual distance, and beyond that passes under other lines with a gap.
+- Proposed: "Add exit" (E) on a selected checkpoint, or an open line dropped on a checkpoint. Removing a checkpoint removes its exits, like a loop's sub-loops, with a message and undo instead of a question, because nothing else in the app asks before removing.
+- Proposed: files with exits are version 5 and clips 8 and 9; content without exits keeps its older version.
+- Proposed: it sits on a line between loops or other checkpoints, and the line runs through it. It has no sub-loops other than its exits, and no inside, side, branch, order or arrows of its own, and it is never free-standing or a prefab.
 - Proposed: on an open line, the first checkpoint is the start and the last one the end. On a circle it sits anywhere on the rim. On an any-order ring it is a moment the player can pass in any order.
 - Owner: a checkpoint can hold a label below the dot. The label is optional.
 - Proposed: "below" is the side away from its loop, so outside a circle. Line labels give way to it; where a sub-loop is in the way, it slides along the line or moves further out.

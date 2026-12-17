@@ -22,18 +22,19 @@
   const FILE_FORMAT = 'loop-tool';
   const CLIP_FORMAT = 'loop-tool-clip';
   // Version 3 added checkpoints, which older copies of the app would read as
-  // loops, and version 4 the newer colors, patterns and gradients, which they
-  // would drop. A file gets the lowest version that can hold it, so that older
-  // copies can still open what they can show.
-  const VERSION = 4;
-  const POINTS = 3;
-  const PLAIN = 2;
+  // loops, version 4 the newer colors, patterns and gradients, which they would
+  // drop, and version 5 exit lines, which they would lose with their content.
+  // A file gets the lowest version that can hold it, so that older copies can
+  // still open what they can show.
+  const VERSION = 5;
+  const FILES = [2, 3, 4, 5];
   // Clips have versions of their own. A clip with several loops has a higher
   // version, so that older copies of the app refuse it instead of pasting only
   // a part. Versions 1 and 2 are single loops and 3 is a group, all plain; 4
-  // and 5 are the same with checkpoints, and 6 and 7 with the newer fills.
-  const CLIP_ONES = [2, 4, 6];
-  const CLIP_GROUPS = [3, 5, 7];
+  // and 5 are the same with checkpoints, 6 and 7 with the newer fills, and 8
+  // and 9 with exit lines.
+  const CLIP_ONES = [2, 4, 6, 8];
+  const CLIP_GROUPS = [3, 5, 7, 9];
 
   // IDs are random rather than counted, so that loops pasted from another
   // window or restored by undo can never collide with newly made ones.
@@ -53,13 +54,16 @@
 
   // A checkpoint is a moment on a line, such as a start, a save point or an end,
   // and not an action. It is stored like a loop, so that it is selected,
-  // moved, copied and labeled like one, but it never has sub-loops, an inside
-  // side, a branch or an order, and it is never free-standing.
+  // moved, copied and labeled like one, but it never has an inside side, a
+  // branch or an order, and it is never free-standing. Its kids are its exits:
+  // open lines that leave it and end elsewhere. An exit's `inside` puts it on
+  // the other side, and it is never half of a branch.
   function createCheckpoint(props) {
     return createLoop(Object.assign({}, props, { checkpoint: true, kids: [], lead: '', anyOrder: false, inside: false, fork: false }));
   }
   const isCheckpoint = loop => !!loop && loop.checkpoint === true;
   const CHECKPOINT_FREE = 'A checkpoint only goes on a line';
+  const EXIT_POINT = 'An exit is a line, not a checkpoint';
 
   function createPlacement(prefabId, after) {
     return { id: newId('l'), prefab: prefabId, after: after || '', inside: false, fork: false };
@@ -122,11 +126,26 @@
   }
 
   // The form a loop has when it is taken out onto the canvas. A placement has the
-  // form of its prefab, any other sub-loop is a circle. A free-standing loop
-  // keeps the form it has there.
+  // form of its prefab, an exit is a line, and any other sub-loop is a circle. A
+  // free-standing loop keeps the form it has there.
   function opensFree(doc, loop) {
     const root = findRoot(doc, loop.id);
-    return root ? root.open : !!loop.prefab && findPrefab(doc, loop.prefab).open;
+    if (root) return root.open;
+    return isExit(doc, loop.id) || (!!loop.prefab && findPrefab(doc, loop.prefab).open);
+  }
+
+  // Is the loop an exit line of a checkpoint?
+  function isExit(doc, loopId) {
+    const entry = findLoop(doc, loopId);
+    return !!entry && entry.parent !== null && isCheckpoint(findBody(doc, entry.parent));
+  }
+
+  // Is the loop at the end of a path drawn as an open line: a free-standing
+  // line, or an exit?
+  function isLine(doc, path) {
+    if (path.length === 1) return !!findRoot(doc, path[0]) && findRoot(doc, path[0]).open;
+    const chain = resolvePath(doc, path);
+    return !!chain && isCheckpoint(chain[chain.length - 2]);
   }
 
   /*
@@ -193,7 +212,7 @@
     const inner = key === 'lead', holder = holderOf(path, key);
     const chain = resolvePath(doc, holder);
     if (!chain) return false;
-    const body = bodyOf(doc, chain[chain.length - 1]), open = holder.length === 1 && findRoot(doc, holder[0]).open;
+    const body = bodyOf(doc, chain[chain.length - 1]), open = isLine(doc, holder);
     if (inner) return !body.anyOrder || open;
     const points = pointsOf(body.kids), i = points.findIndex(p => p.loops[0].id === path[path.length - 1]);
     return i >= 0 && (!body.anyOrder || (open && i === points.length - 1));
@@ -272,6 +291,9 @@
   function insert(doc, loop, target) {
     if (!target.parent && isCheckpoint(loop)) throw new Error(CHECKPOINT_FREE + '.');
     if (target.pair && (isCheckpoint(loop) || isCheckpoint(findLoop(doc, target.pair).loop))) throw new Error('A checkpoint cannot be part of a branch.');
+    const exit = isCheckpoint(findBody(doc, target.parent));
+    if (exit && isCheckpoint(loop)) throw new Error(EXIT_POINT + '.');
+    if (exit && target.pair) throw new Error('An exit cannot be part of a branch.');
     if (isCheckpoint(loop)) loop = Object.assign({}, loop, { inside: false });
     if (!target.parent) {
       const root = { x: target.x, y: target.y, open: !!target.open, loop: Object.assign({}, loop, { inside: false, fork: false }) };
@@ -359,9 +381,13 @@
   // Inserts loops one after the other into a body. `flip` moves all of them to
   // the other side of the rim.
   function insertGroup(doc, loops, { parent, index, flip }) {
-    const body = findBody(doc, parent), kids = body.kids.slice();
+    const body = findBody(doc, parent), kids = body.kids.slice(), exits = isCheckpoint(body);
     if (kids[index] && kids[index].fork) index++;
-    kids.splice(index, 0, ...loops.map(loop => (flip && !isCheckpoint(loop) ? Object.assign({}, loop, { inside: !loop.inside }) : loop)));
+    kids.splice(index, 0, ...loops.map(loop => {
+      const side = flip && !isCheckpoint(loop) ? { inside: !loop.inside } : null;
+      // The halves of a branch become exits of their own.
+      return side || (exits && loop.fork) ? Object.assign({}, loop, side, exits ? { fork: false } : null) : loop;
+    }));
     return replaceBody(doc, parent, Object.assign({}, body, { kids }));
   }
 
@@ -403,7 +429,7 @@
   // The sub-loop at the next point, if the two could form a branch.
   function nextToPair(doc, loopId) {
     const entry = findLoop(doc, loopId);
-    if (entry.parent === null) return undefined;
+    if (entry.parent === null || isExit(doc, loopId)) return undefined;
     const points = pointsOf(findBody(doc, entry.parent).kids), i = points.findIndex(p => p.loops[0].id === loopId);
     const single = point => point && point.loops.length === 1 && !isCheckpoint(point.loops[0]);
     return i >= 0 && single(points[i]) && single(points[i + 1]) ? points[i + 1].loops[0] : undefined;
@@ -454,8 +480,9 @@
   }
 
   // False when the insertion would make a prefab contain itself.
+  // A checkpoint takes lines as its exits, but no checkpoints.
   function canInsert(doc, loop, bodyId) {
-    if (isCheckpoint(findBody(doc, bodyId))) return false;
+    if (isCheckpoint(findBody(doc, bodyId)) && isCheckpoint(loop)) return false;
     const owner = findPrefab(doc, bodyId) ? bodyId : findLoop(doc, bodyId).owner;
     return !owner || !prefabsIn(doc, [loop]).has(owner);
   }
@@ -562,8 +589,8 @@
 
   /*
    * What the loops and prefabs need, at any depth: 0 for nothing new, 1 for
-   * checkpoints, 2 for the newer colors, patterns or gradients. It picks the
-   * version of files and clips.
+   * checkpoints, 2 for the newer colors, patterns or gradients, 3 for exit
+   * lines. It picks the version of files and clips.
    */
   function needs(loops, prefabs) {
     const open = loops.concat(prefabs);
@@ -571,8 +598,8 @@
     while (open.length) {
       const loop = open.pop();
       if (loop.prefab) continue;
-      if (loop.pattern || loop.gradient || !OLD_COLORS.includes(loop.color)) return 2;
-      if (isCheckpoint(loop)) level = 1;
+      if (loop.pattern || loop.gradient || !OLD_COLORS.includes(loop.color)) level = Math.max(level, 2);
+      if (isCheckpoint(loop)) level = Math.max(level, loop.kids.length ? 3 : 1);
       open.push(...loop.kids);
     }
     return level;
@@ -619,7 +646,7 @@
     if (!text || text.indexOf(CLIP_FORMAT) < 0) return null;
     try {
       const data = JSON.parse(text);
-      if (data.format !== CLIP_FORMAT || !(Number.isInteger(data.version) && data.version >= 1 && data.version <= CLIP_GROUPS[2])) return null;
+      if (data.format !== CLIP_FORMAT || !(Number.isInteger(data.version) && data.version >= 1 && data.version <= CLIP_GROUPS[CLIP_GROUPS.length - 1])) return null;
       if (CLIP_GROUPS.includes(data.version)) return parseGroup(data);
       const doc = readContent({ roots: [{ loop: data.loop, open: data.open }], prefabs: data.prefabs }, true);
       // Reading it like a free-standing loop drops its side, which a copy keeps.
@@ -648,7 +675,7 @@
   // ----------------------------------------------------------------- files
 
   function serialize(doc, view) {
-    const version = [PLAIN, POINTS, VERSION][needs(doc.roots.map(root => root.loop), doc.prefabs)];
+    const version = FILES[needs(doc.roots.map(root => root.loop), doc.prefabs)];
     const data = { format: FILE_FORMAT, version, roots: doc.roots, prefabs: doc.prefabs };
     if (view) data.view = { x: view.x, y: view.y, z: view.z };
     return JSON.stringify(data, null, 1);
@@ -687,8 +714,11 @@
       }
       if (raw.checkpoint === true) {
         // The fields come in the order that createCheckpoint() gives them, so that
-        // saving again writes the same file.
-        return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: [] },
+        // saving again writes the same file. Exits are lines: a checkpoint among
+        // them is dropped, and none of them is half of a branch.
+        const exits = (Array.isArray(raw.kids) ? raw.kids : []).filter(kid => !(kid && kid.checkpoint === true))
+          .map(readLoop).map(kid => Object.assign(kid, { fork: false }));
+        return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: exits },
           readPlace(raw), { inside: false, fork: false, checkpoint: true });
       }
       return Object.assign({ id }, readBody(raw), readPlace(raw));
@@ -812,7 +842,7 @@
   }
 
   Loops.model = {
-    COLORS, OLD_COLORS, PATTERNS, GRADIENTS, isColor, VERSION, History, CHECKPOINT_FREE,
+    COLORS, OLD_COLORS, PATTERNS, GRADIENTS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
     createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,

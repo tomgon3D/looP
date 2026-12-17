@@ -194,7 +194,7 @@
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":5,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":6,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -721,8 +721,8 @@
     throws(() => M.insert(doc, point('x'), { x: 0, y: 0 }), 'only goes on a line');
     throws(() => M.insert(doc, point('x'), { parent: 'A', pair: 'B' }), 'branch');
     throws(() => M.insert(doc, loop('x'), { parent: 'A', pair: 's' }), 'branch');
-    ok(!M.canInsert(doc, loop('x'), 's'), 'nothing goes into a checkpoint');
-    ok(!M.canMove(doc, 'B', 's'));
+    ok(!M.canInsert(doc, point('x'), 's'), 'no checkpoint goes into a checkpoint');
+    ok(!M.canMove(doc, 'e', 's'));
     ok(!M.findLoop(M.flipSide(doc, 's'), 's').loop.inside, 'it has no other side');
     equal(M.nextToPair(doc, 's'), undefined);
     equal(M.nextToPair(M.insert(doc, loop('D'), { parent: 'A' }), 'e'), undefined);
@@ -764,14 +764,14 @@
     const file = kids => JSON.stringify({ format: 'loop-tool', version: 3, prefabs: [], roots: [{ loop: { id: 'A', label: 'A', kids } }] });
     let { doc } = M.parse(file([{ id: 'p', checkpoint: true, label: 'P', inside: true, anyOrder: true, lead: 'l', kids: [{ id: 'k' }] }, { id: 'b', fork: true, inside: true }]));
     const [p, b] = doc.roots[0].loop.kids;
-    equal([p.checkpoint, p.inside, p.anyOrder, p.lead, p.kids.length], [true, false, false, '', 0]);
+    equal([p.checkpoint, p.inside, p.anyOrder, p.lead, p.kids.map(k => k.id)], [true, false, false, '', ['k']]);
     ok(!b.fork, 'a loop after a checkpoint is no half of a branch');
     doc = M.parse(JSON.stringify({ format: 'loop-tool', version: 3, prefabs: [], roots: [{ loop: { id: 'p', checkpoint: true } }] })).doc;
     ok(!M.isCheckpoint(doc.roots[0].loop), 'a checkpoint on its own becomes a loop');
     // Version 2 files and clips have no checkpoints and still open.
     ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
     ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
-    equal(M.parseClip('{"format":"loop-tool-clip","version":8,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+    equal(M.parseClip('{"format":"loop-tool-clip","version":10,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
   });
 
   test('fills: more colors, patterns and gradients are saved, copied and shared by prefabs', () => {
@@ -832,6 +832,117 @@
     ok(at('B').r > loops, 'loops beside a checkpoint are larger than beside a loop');
     const located = L.locate(M.insert(M.createDoc(), loop('A', [point('s'), loop('B'), point('m'), loop('C'), point('e')]), { x: 0, y: 0, open: true }), ['A', 'm']);
     ok(Math.abs(located.y) < 1e-9, 'locate() puts a checkpoint on the line');
+  });
+
+  // An open line with checkpoints, the second of which has an exit with a loop
+  // on it and a checkpoint at its end. A new checkpoint has no exits, so they
+  // are added to it.
+  const exits = (dot, list) => Object.assign(dot, { kids: list });
+  const exitDoc = () => freeze(M.insert(M.createDoc(), loop('A', [
+    point('s'), loop('B'), exits(point('p'), [loop('X', [loop('Y'), point('end')], { lead: 'Lose' })]), loop('C'), point('e')
+  ]), { x: 0, y: 0, open: true }));
+
+  test('exits: a checkpoint holds lines that leave it, nested like any line', () => {
+    let doc = exitDoc();
+    equal(kinds(doc, 'p'), 'X');
+    equal(kinds(doc, 'X'), 'Y .end');
+    ok(M.isExit(doc, 'X') && !M.isExit(doc, 'B') && !M.isExit(doc, 'Y'));
+    ok(M.isLine(doc, ['A', 'p', 'X']) && M.isLine(doc, ['A']) && !M.isLine(doc, ['A', 'B']));
+    ok(M.opensFree(doc, M.findLoop(doc, 'X').loop), 'an exit is a line on the canvas too');
+    throws(() => M.insert(doc, point('x'), { parent: 'p' }), 'An exit is a line');
+    throws(() => M.insert(doc, loop('x'), { parent: 'p', pair: 'X' }), 'exit cannot be part of a branch');
+    equal(M.nextToPair(M.insert(doc, loop('W'), { parent: 'p' }), 'X'), undefined, 'exits never pair');
+    ok(M.findLoop(M.flipSide(doc, 'X'), 'X').loop.inside, 'an exit can leave on the other side');
+    ok(M.hasLine(doc, ['A', 'p', 'X'], 'lead') && M.hasLine(doc, ['A', 'p', 'X', 'Y'], 'after'));
+    ok(M.hasLine(M.setBody(doc, 'X', { anyOrder: true }), ['A', 'p', 'X'], 'lead'), 'an exit keeps its first line in any order, like a line');
+    // Exits nest: the checkpoint at the end of an exit can have exits of its own.
+    doc = M.insert(doc, loop('Z'), { parent: 'end' });
+    equal(kinds(doc, 'end'), 'Z');
+    ok(M.isLine(doc, ['A', 'p', 'X', 'end', 'Z']));
+    // An exit moves out onto the canvas as a line and back onto a checkpoint.
+    const out = M.move(doc, 'X', { x: 0, y: 300, open: true });
+    equal([kinds(out, 'p'), out.roots[1].open, roots(out)], ['', true, 'A(s B p C e) | X(Y end(Z))']);
+    equal(kinds(M.move(out, 'X', { parent: 's' }), 's'), 'X');
+    // Both halves of a branch moved onto a checkpoint become two exits.
+    const pair = M.insert(M.insert(doc, loop('P'), { parent: 'A', index: 1 }), loop('Q'), { parent: 'A', pair: 'P' });
+    const moved = M.moveGroup(pair, ['P', 'Q'], { parent: 'p', index: 1 });
+    equal([kinds(moved, 'p'), M.findLoop(moved, 'Q').loop.fork], ['X P Q', false]);
+    // Removing a checkpoint removes its exits.
+    equal([kinds(M.remove(doc, 'p'), 'A'), M.findLoop(M.remove(doc, 'p'), 'X')], ['.s B C .e', undefined]);
+  });
+
+  test('exits are copied, saved and loaded, also inside prefabs', () => {
+    const doc = exitDoc();
+    const one = M.copyLoop(doc, 'p'), group = M.copyGroup(doc, ['B', 'p']);
+    equal([one.version, group.version, M.copyLoop(doc, 'e').version], [8, 9, 4]);
+    const read = M.parseClip(JSON.stringify(one)), { loop: copy } = M.unpackClip(doc, read);
+    equal(show(doc, copy), 'p(X(Y end))');
+    ok(copy.kids[0].id !== 'X' && copy.kids[0].kids[1].checkpoint, 'a pasted exit gets new IDs and keeps its checkpoint');
+    equal(M.parseClip(JSON.stringify(group)).loops[1].loop.kids[0].lead, 'Lose');
+    const text = M.serialize(doc), back = M.parse(text).doc;
+    equal(JSON.parse(text).version, 5);
+    equal(M.serialize(back), text);
+    equal(JSON.parse(M.serialize(M.remove(doc, 'X'))).version, 3, 'without exits a file keeps the version of checkpoints');
+    // In a prefab, every placement shows the exits.
+    const shared = M.createPrefab(doc, 'A'), id = shared.prefabs[0].id;
+    const twice = M.insert(shared, M.createPlacement(id), { x: 0, y: 400 });
+    equal(twice.roots.map(r => show(twice, r.loop)), ['*A(s B p(X(Y end)) C e)', '*A(s B p(X(Y end)) C e)']);
+    equal(draw(twice).loops.filter(rec => rec.exit).length, 2);
+  });
+
+  test('exits are read with care, and older files have none', () => {
+    const file = (version, kids) => JSON.stringify({ format: 'loop-tool', version, prefabs: [], roots: [{ open: true, loop: { id: 'A', label: 'A', kids } }] });
+    const { doc } = M.parse(file(5, [{ id: 'p', checkpoint: true, kids: [{ id: 'k', fork: true, inside: true }, { id: 'q', checkpoint: true }, { id: 'j', kids: [{ id: 'm' }] }] }]));
+    const exits = M.findLoop(doc, 'p').loop.kids;
+    equal(exits.map(k => [k.id, k.fork, k.inside]), [['k', false, true], ['j', false, false]], 'a checkpoint among exits is dropped');
+    equal(M.findLoop(doc, 'm').parent, 'j');
+    const old = M.parse(file(3, [{ id: 'p', checkpoint: true }])).doc;
+    equal(M.findLoop(old, 'p').loop.kids, []);
+  });
+
+  test('an exit leaves its checkpoint with a switch and runs alongside the line', () => {
+    const scene = draw(exitDoc()), line = scene.byKey.get('A'), dot = scene.byKey.get('A/p'), exit = scene.byKey.get('A/p/X');
+    ok(exit.exit && exit.flat && exit.parent === dot, 'the exit is a line of the checkpoint');
+    const start = exit.strokes[0][0], end = exit.rim.at(exit.rim.L);
+    ok(Math.hypot(start[0] - dot.C[0], start[1] - dot.C[1]) < 1e-6, 'its switch starts at the checkpoint');
+    equal(exit.rim.at(0).t, [1, 0], 'it runs in the direction of the line');
+    ok(exit.C[1] > line.C[1] + 0.7 * line.r, 'below an open line');
+    ok(exit.started, 'no start dot of its own');
+    const finish = scene.byKey.get('A/p/X/end');
+    ok(Math.hypot(finish.C[0] - end.p[0], finish.C[1] - end.p[1]) < 1e-6 && exit.ended, 'a checkpoint at its end takes the place of the end dot');
+    ok(scene.byKey.get('A/p/X/Y') && exit.stretches[0].text === 'Lose', 'loops and labels on it');
+    // The rest of the line does not grow for the exit.
+    const plain = draw(M.remove(exitDoc(), 'X'));
+    equal(plain.byKey.get('A/C').C, scene.byKey.get('A/C').C);
+    // locate() finds the exit where it is drawn.
+    const spot = L.locate(exitDoc(), ['A', 'p', 'X']);
+    ok(Math.hypot(spot.x + 500 - exit.C[0], spot.y + 400 - exit.C[1]) < 1e-6 && spot.flat, 'locate()');
+    const y = L.locate(exitDoc(), ['A', 'p', 'X', 'Y']);
+    ok(Math.hypot(y.x + 500 - scene.byKey.get('A/p/X/Y').C[0], y.y + 400 - scene.byKey.get('A/p/X/Y').C[1]) < 1e-6, 'locate() inside an exit');
+  });
+
+  test('exits fan out without crossing, flip over, and make way for loops', () => {
+    let doc = M.insert(exitDoc(), loop('W'), { parent: 'p' });
+    let scene = draw(doc);
+    const one = scene.byKey.get('A/p/X'), two = scene.byKey.get('A/p/W');
+    ok(two.C[1] > one.C[1] + 0.3 * one.r, 'the second exit runs further away');
+    // They leave together, so only a crossing away from the checkpoint counts.
+    const dot = scene.byKey.get('A/p').C, away = u => Math.hypot(u[0] - dot[0], u[1] - dot[1]) > 12;
+    const crosses = (a, b) => a.strokes.some(p => b.strokes.some(q => p.some((x, i) => i && away(x) && q.some((y, j) => j && away(y) && (() => {
+      const s = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
+      return s(p[i - 1], x, q[j - 1]) * s(p[i - 1], x, y) < 0 && s(q[j - 1], y, p[i - 1]) * s(q[j - 1], y, x) < 0;
+    })()))));
+    ok(!crosses(one, two), 'the two exits do not cross');
+    scene = draw(M.flipSide(doc, 'W'));
+    ok(scene.byKey.get('A/p/W').C[1] < scene.byKey.get('A').C[1], 'a flipped exit leaves above');
+    // An inside loop after the checkpoint hangs below the line, and the exit runs below it.
+    const below = draw(M.insert(exitDoc(), loop('I', [], { inside: true }), { parent: 'A', index: 3 }));
+    const hang = below.byKey.get('A/I'), exit = below.byKey.get('A/p/X');
+    ok(exit.rim.at(0).p[1] - below.byKey.get('A/p/X').r * 0.6 > hang.C[1] + hang.r, 'the exit makes way, the loop stays');
+    // On a circle, exits leave outward.
+    const ring = draw(docOf(loop('R', [loop('a'), exits(point('c'), [loop('x')]), loop('b')])));
+    const rec = ring.byKey.get('R'), out = ring.byKey.get('R/c/x');
+    ok(Math.hypot(out.C[0] - rec.C[0], out.C[1] - rec.C[1]) > rec.r, 'off a circle, the exit runs outside');
   });
 
   const failed = results.filter(r => !r.ok);

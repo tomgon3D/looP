@@ -273,7 +273,12 @@
 
   // Where a sub-loop sits: its side and its branch.
   function placeButtons(here) {
-    const partner = app.partner(), flat = here.path.length === 2 && M.findRoot(app.doc, here.path[0]).open;
+    if (M.isExit(app.doc, here.loop.id)) {
+      const flip = button('flip', 'Other side', () => app.flipSide());
+      flip.title = 'Let the exit leave on the other side of the line (I)';
+      return [flip];
+    }
+    const partner = app.partner(), flat = M.isLine(app.doc, here.path.slice(0, -1));
     const side = here.loop.inside ? (flat ? 'Move above' : 'Move outside') : (flat ? 'Move below' : 'Move inside');
     const flip = button('flip', partner ? 'Swap sides' : side, () => app.flipSide());
     flip.title = (partner ? 'Trade places with the other half of the branch' : 'Move to the other side of the line') + ' (I)';
@@ -348,7 +353,10 @@
       checkpoint.title = 'Add a moment on the line, such as a start, a save point or an end';
       if (M.isCheckpoint(loop)) {
         // A checkpoint has no inside, side, branch, order or form.
-        row.append(swatches(sharedFill([body]), true), separator(), checkpoint, button('delete', 'Remove checkpoint (Delete)', () => app.remove(), 'trash'));
+        const exit = button('exit', 'Add exit', () => app.addExit());
+        exit.title = 'Add a line that leaves here and ends elsewhere, such as losing (E)';
+        const remove = body.kids.length ? 'Remove checkpoint and its exits (Delete)' : 'Remove checkpoint (Delete)';
+        row.append(swatches(sharedFill([body]), true), separator(), exit, checkpoint, button('delete', remove, () => app.remove(), 'trash'));
         bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, sharedFill([body]), true));
         return;
       }
@@ -431,7 +439,7 @@
       // A line that was clicked to select its loop is what Enter labels.
       enter: () => labeled && editor.open(app.markedLine() || s), f2: () => labeled && editor.open(app.markedLine() || s),
       delete: () => app.remove(), backspace: () => app.remove(),
-      a: () => app.addSub(), b: () => app.addBranch(), i: () => app.flipSide(), o: () => app.toggleOrder(), f: () => canvas.fitSelection(), 0: () => canvas.fitAll(),
+      a: () => app.addSub(), b: () => app.addBranch(), e: () => app.addExit(), i: () => app.flipSide(), o: () => app.toggleOrder(), f: () => canvas.fitSelection(), 0: () => canvas.fitAll(),
       '+': () => canvas.zoom(1.5), '-': () => canvas.zoom(1 / 1.5), '?': () => run('help'),
       arrowup: () => app.step('parent'), arrowdown: () => app.step('child'),
       arrowleft: () => app.step(-1), arrowright: () => app.step(1)

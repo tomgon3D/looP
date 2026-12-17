@@ -24,7 +24,7 @@ Download the repository and double-click `index.html`. There is nothing to insta
 - Start from a closed circle or from an open line with a start and an end.
 - Put loops outside or inside another one, or opposite each other as a branch where the player takes one of two.
 - Mark loops that can happen in any order, as often as the player likes.
-- Put checkpoints on the lines for moments that are no actions, such as a start, a save point or an end.
+- Put checkpoints on the lines for moments that are no actions, such as a start, a save point or an end, and let exit lines leave them for ways out, such as losing.
 - Name loops, give them one of 20 colors or your own, a subtle pattern or a gradient, and label the lines between them.
 - Rearrange by drag and drop, copy and paste, and undo.
 - Select several loops with Shift+click, a marquee or a lasso, and move, copy, color or delete them together.
