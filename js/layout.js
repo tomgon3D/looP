@@ -45,11 +45,15 @@
   // the middle of its slot, and how far its center sits above the rim.
   const NECK = 1.1;
   const LIFT = 1.3;
-  // A checkpoint is a dot of this many radii of the loop whose line it is on,
-  // but never much thinner than the line. It takes up this part of the room of
-  // a sub-loop on the rim.
+  // A checkpoint is a dot of DOT_SIZE radii of the loop whose line it is on,
+  // and at least DOT_MIN line widths, so that it reads as an item and not as a
+  // joint of the line, while it stays well below a small sub-loop. It takes up
+  // DOT_ROOM of the room of a sub-loop on the rim. DOT is the scale at which a
+  // checkpoint is fully grown in.
   const DOT = 0.05;
-  const DOT_ROOM = 0.5;
+  const DOT_SIZE = 0.1;
+  const DOT_MIN = 3.2;
+  const DOT_ROOM = 0.75;
   // A loop with everything nested in it stays within this many radii.
   const REACH = 3;
   // Below this many pixels a loop is not worth drawing. This is also what ends
@@ -131,7 +135,7 @@
 
   // The radius of a checkpoint on the line of a loop of radius r. While it grows
   // in, s is smaller than DOT.
-  const dotRadius = (r, s) => (s / DOT) * Math.max(DOT * r, 1.6 * lineWidth(r));
+  const dotRadius = (r, s) => (s / DOT) * Math.max(DOT_SIZE * r, DOT_MIN * lineWidth(r));
 
   // Turns a ring so that its first sub-loop is at the top.
   const ringStart = count => -PI / 2 - (count ? PI / count : 0);

@@ -37,14 +37,14 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A checkpoint is a filled dot on a line for a moment that is no action, such as a start, a save point or an end. It sits on an open line or a rim, and the line runs through it.
 - It has an optional name and a color for the dot. Without a name it is just the dot.
-- The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop would cover it, it slides along the line by up to half its width, or else moves out past that loop (`pointSpot` in `js/render.js`).
-- The dot is 0.05 of its loop's radius, at least 1.6 line widths. It takes half the room of a sub-loop on the rim.
+- The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop or another checkpoint's name would cover it, it slides along the line by up to half its width, or else moves further out (`pointSpot` in `js/render.js`).
+- The dot is 0.1 of its loop's radius, at least 3.2 line widths, and takes 0.75 of a sub-loop's room on the rim. The plain start and end dots of lines stay small.
 - On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end. The `lead` label is kept but hidden while a checkpoint is at the start.
 - It has no sub-loops, inside, side, branch or order, and is no prefab. On an any-order ring it is a moment passed in any order.
 - It comes from the library tile, dragged onto a line or clicked, or from "Add checkpoint" in the selection bar. A click adds it at the selected or marked line, behind the selected sub-loop or checkpoint, or at the end of a selected free-standing loop.
 - It is edited like a loop, alone or with others, also inside prefabs. A marquee or lasso catches it from a radius of 2 pixels.
-- It never stands on the canvas alone: such a drop or paste is refused with a message, also for a group that holds one.
-- The line after it belongs to it, like the line after a loop.
+- It never stands on the canvas alone; such a drop or paste is refused.
+- The line after it belongs to it, as after a loop.
 
 ### Name and logo
 

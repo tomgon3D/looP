@@ -348,7 +348,10 @@
         // Beside the dot, away from its loop, once the loop is large enough to
         // show labels.
         if (!label || !hasRoom(rec.parent)) return;
-        const { x, y, anchor } = nameSpot(rec), w = textWidth(label) * POINT_TEXT;
+        // Another checkpoint's name close by counts as in the way.
+        const busy = box => this.taken.some(t => box.x < t.x + t.w + 4 && t.x < box.x + box.w + 4 && box.y < t.y + t.h && t.y < box.y + box.h);
+        const { x, y, anchor } = pointSpot(rec, busy), w = textWidth(label) * POINT_TEXT;
+        rec.nameAt = { x, y, anchor };
         const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
         this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: w + 6, h: POINT_TEXT * 2, rec });
         this.taken.push({ x: left, y: y - POINT_TEXT / 2, w, h: POINT_TEXT });
@@ -465,7 +468,7 @@
   // The name of a loop sits in its middle. An open line has no inside, so its
   // name is below its start, and stays in view while any part of the line does.
   function nameSpot(rec) {
-    if (rec.point) return pointSpot(rec);
+    if (rec.point) return rec.nameAt || pointSpot(rec);
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
     const start = rec.rim.at(0).p[0], px = tagSize(rec);
     const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));
@@ -484,7 +487,8 @@
   // move for it, so where a loop would cover it, it slides along the line, and
   // only if that does not help it moves further out past the loop. Line labels
   // are placed after it and give way to it.
-  function pointSpot(rec) {
+  // `busy` tells whether a box of text would cover text that is placed already.
+  function pointSpot(rec, busy) {
     const o = rec.parent.flat ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
     const anchor = side ? 'middle' : o[0] > 0 ? 'start' : 'end', w = textWidth(rec.body.label || '') * POINT_TEXT;
     const spot = (d, slide) => {
@@ -492,7 +496,8 @@
       return { x, y, left: anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x };
     };
     const loops = rec.group.loops.filter(l => !l.point && !l.flat && l !== rec.parent);
-    const blocker = at => loops.find(l => covers(l, at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4));
+    const blocker = at => loops.find(l => covers(l, at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4))
+      || (busy && busy({ x: at.left, y: at.y - POINT_TEXT / 2, w, h: POINT_TEXT }) && rec);
     let d = rec.r + 6;
     const first = spot(d, 0);
     if (!blocker(first)) return { x: first.x, y: first.y, anchor };
@@ -507,7 +512,8 @@
     for (let i = 0; i < 4; i++) {
       const l = blocker(at);
       if (!l) break;
-      d = Math.max(d + 4, (l.C[0] - rec.C[0]) * o[0] + (l.C[1] - rec.C[1]) * o[1] + l.r + POINT_TEXT / 2 + 4);
+      // Text in the way is passed by a line of text; a loop by its far side.
+      d = l === rec ? d + POINT_TEXT + 2 : Math.max(d + 4, (l.C[0] - rec.C[0]) * o[0] + (l.C[1] - rec.C[1]) * o[1] + l.r + POINT_TEXT / 2 + 4);
       at = spot(d, 0);
     }
     return { x: at.x, y: at.y, anchor };

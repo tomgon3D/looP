@@ -334,7 +334,7 @@
       open: !!open || M.opensFree(app.doc, loop), grab: [0, 0],
       parentPath: path && path.length > 1 ? path.slice(0, -1) : null, spot: null,
       over: null, since: 0, zone: null, blocked: false, reason: '',
-      r: M.isCheckpoint(loop) ? 9 : rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event),
+      r: M.isCheckpoint(loop) ? 12 : rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event),
       ids: chosen ? ids : new Set([loop.id]), chosen: chosen || (path ? [path] : null), group: null
     };
     if (root) {
