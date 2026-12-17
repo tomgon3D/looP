@@ -374,10 +374,10 @@
     ok(Math.abs(cross) < 1e-6, 'the centers and the branch point are in one line');
   });
 
-  test('an any-order rim has no arrows and hides its labels, which come back', () => {
+  test('an any-order loop fans out and hides its labels, which come back', () => {
     const doc = branch(), loose = M.setBody(doc, 'A', { anyOrder: true }), rec = draw(loose).byKey.get('A');
-    equal([rec.stretches.length, rec.arrows.length, rec.strokes.length], [0, 0, 0]);
-    ok(rec.dashes.length > 0);
+    equal([rec.stretches.length, rec.fan.length, rec.arrows.length], [0, 3, 3], 'the arrows are on the fan lines');
+    ok(rec.weak.length > 0);
     ok(!M.hasLine(loose, ['A', 'B'], 'after') && M.hasLine(doc, ['A', 'B'], 'after'));
     equal(draw(M.setBody(loose, 'A', { anyOrder: false })).byKey.get('A').stretches.map(s => s.text), ['b', 'c', 'd']);
     // The first and the last line of an open loop are not a matter of order.
@@ -386,19 +386,107 @@
     ok(M.hasLine(open, ['A'], 'lead') && M.hasLine(open, ['A', 'D'], 'after') && !M.hasLine(open, ['A', 'B'], 'after'));
   });
 
+  const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const within = (pts, p) => {
+    let is = false;
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1])) is = !is;
+    });
+    return is;
+  };
+  // A parent with a loop outside, one inside, a branch and a nested fan, as a
+  // circle and one level down.
+  const mixed = () => {
+    const kids = t => [loop(t + 'out'), loop(t + 'in', [], inner), loop(t + 'a'), loop(t + 'b', [], { inside: true, fork: true }),
+      loop(t + 'fan', [loop(t + 'f1'), loop(t + 'f2')], { anyOrder: true })];
+    return docOf(loop('A', kids('').concat(loop('S', kids('S')))));
+  };
+
+  test('the color of a loop reaches its line and stops there', () => {
+    const scene = draw(mixed(), { x: 0, y: 0, z: 2 });
+    ['A', 'A/S'].forEach(key => {
+      const rec = scene.byKey.get(key);
+      rec.subs.filter(sub => !sub.loose).forEach(sub => {
+        // In a branch, the outside loop bounds the area.
+        if (sub.loop.fork) return;
+        const way = [rec.C[0] - sub.C[0], rec.C[1] - sub.C[1]], size = Math.hypot(...way), toward = [way[0] / size, way[1] / size];
+        // The first piece is the line from the parent's rim to the crossing.
+        const foot = sub.strokes[0], p = foot[Math.floor(foot.length / 2)], step = k => [p[0] + toward[0] * k, p[1] + toward[1] * k];
+        ok(within(rec.fill, step(1)) && !within(rec.fill, step(-1)), key + ' ' + sub.body.label + ': the area does not end at the line');
+      });
+    });
+  });
+
+  test('the line into a sub-loop has a gap where the way out crosses it', () => {
+    const at = z => draw(mixed(), { x: 0, y: 0, z }).byKey.get('A/out');
+    const gap = rec => far(rec.strokes[0][rec.strokes[0].length - 1], rec.strokes[1][0]);
+    ok(gap(at(2)) > 5 && gap(at(2)) < 20, 'gap of ' + gap(at(2)));
+    ok(gap(at(20)) < 20, 'the gap does not grow with the zoom');
+    ok(gap(at(0.2)) < 1e-6, 'a tiny loop has no gap');
+    const crossed = draw(mixed(), { x: 0, y: 0, z: 2 }).loops.filter(rec => rec.strokes.length > 1 && gap(rec) > 1);
+    ok(crossed.length >= 8, 'at every level, outside and inside: ' + crossed.length);
+  });
+
+  test('lines continue without corners', () => {
+    const scene = draw(mixed(), { x: 0, y: 0, z: 2 });
+    const turn = (a, b, c, d) => {
+      const x = [b[0] - a[0], b[1] - a[1]], y = [d[0] - c[0], d[1] - c[1]];
+      return Math.abs(Math.atan2(x[0] * y[1] - x[1] * y[0], x[0] * y[0] + x[1] * y[1]));
+    };
+    let joints = 0;
+    // Tiny loops are drawn with few points and would look like polygons here.
+    const pieces = [].concat(...scene.loops.filter(rec => rec.r > 20).map(rec => rec.strokes.concat(...rec.fan.map(line => line.pieces)))).filter(pts => pts.length > 1);
+    pieces.forEach(pts => {
+      for (let i = 2; i < pts.length; i++) ok(turn(pts[i - 2], pts[i - 1], pts[i - 1], pts[i]) < 0.5, 'a corner inside a line');
+      pieces.forEach(next => {
+        // The end of one piece is the start of the next one. At a hub, a fork
+        // and the tip of a drop, several pieces leave in the same direction.
+        if (next === pts || far(pts[pts.length - 1], next[0]) > 1e-6) return;
+        const angle = turn(pts[pts.length - 2], pts[pts.length - 1], next[0], next[1]);
+        // The line may also come back on itself, at a hub or at a tip.
+        ok(angle < 0.2 || angle > Math.PI - 0.2, 'a corner of ' + angle.toFixed(2) + ' between two lines');
+        joints++;
+      });
+    });
+    ok(joints >= 20, joints + ' joints');
+  });
+
+  test('fan lines keep clear of inside loops, which keep clear of each other', () => {
+    for (let count = 1; count <= 18; count++) {
+      [false, true].forEach(full => {
+        const kids = [], sub = id => loop(id, full ? [loop(id + 'x'), loop(id + 'y')] : [], inner);
+        for (let i = 0; i < count; i++) {
+          if (i % 3 === 0) kids.push(loop('o' + i), Object.assign(sub('b' + i), { fork: true }));
+          else kids.push(i % 3 === 1 ? sub('i' + i) : loop('o' + i));
+        }
+        const scene = draw(docOf(loop('A', kids, { anyOrder: true })), { x: 0, y: 0, z: 2 }), A = scene.byKey.get('A');
+        const inside = scene.loops.filter(rec => rec.path.length > 1 && (rec.path.length === 2 ? rec : rec.parent).loop.inside);
+        const what = count + (full ? ' with sub-loops' : '') + ': ';
+        inside.forEach((a, i) => {
+          ok(far(a.C, A.C) + a.r < A.r, what + 'a loop crosses the rim');
+          inside.slice(i + 1).forEach(b => ok(a.parent === b || b.parent === a || far(a.C, b.C) > a.r + b.r, what + 'loops overlap'));
+          A.fan.forEach(line => line.pieces.forEach(pts => pts.forEach((p, j) => {
+            const q = pts[j + 1] || p;
+            for (let t = 0; t < 1; t += 0.2) ok(far(a.C, [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]) > a.r, what + 'a fan line runs through ' + a.body.label);
+          })));
+        });
+      });
+    }
+  });
+
   test('locate() agrees with the drawing for inside loops and branches', () => {
-    const doc = M.levelDoc(), scene = draw(doc);
-    scene.loops.forEach(rec => {
+    [M.levelDoc(), mixed(), M.setBody(mixed(), 'A', { anyOrder: true })].forEach(doc => draw(doc).loops.forEach(rec => {
       const spot = L.locate(doc, rec.path);
       ok(Math.hypot(spot.x + 500 - rec.C[0], spot.y + 400 - rec.C[1]) < 1e-6 && Math.abs(spot.r - rec.r) < 1e-6, rec.body.label);
-    });
+    }));
   });
 
   test('the direction of travel flips on each level outside, and stays inside', () => {
     const scene = draw(docOf(loop('A', [loop('B', [loop('C')])])));
     equal(['A', 'A/B', 'A/B/C'].map(key => scene.byKey.get(key).rim.turn), [1, -1, 1]);
-    const within = draw(docOf(loop('A', [loop('B', [loop('C')], inner)])));
-    equal(['A', 'A/B', 'A/B/C'].map(key => within.byKey.get(key).rim.turn), [1, 1, -1]);
+    const nested = draw(docOf(loop('A', [loop('B', [loop('C')], inner)])));
+    equal(['A', 'A/B', 'A/B/C'].map(key => nested.byKey.get(key).rim.turn), [1, 1, -1]);
   });
 
   test('a circle has one line per sub-loop, an open loop one more', () => {

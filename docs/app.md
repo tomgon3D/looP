@@ -11,6 +11,12 @@ Describes how the app behaves, how its data is built and where the code is. The 
 - Sub-loops attach to points that spread evenly on the rim, and shrink as more points are added. Changes are animated, unless the system asks for reduced motion.
 - Loop names, arrows and line labels appear when there is room. A line label that would cover other text slides along its line or moves inward, and is hidden only if no place is free.
 
+### Lines and color
+
+- Curves join without visible corners: position, direction and curvature match at each joint.
+- Where a line crosses itself at the foot of a sub-loop, the way in passes below the way out and has a gap there. The gap has a fixed size on screen and is left out for loops smaller than 12 pixels in radius. Selection highlights have the same gap.
+- The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. Open lines have no color.
+
 ### Inside loops
 
 - A sub-loop sits outside or inside its parent's rim. On an open line, inside means below. An inside loop turns the same way as its parent, an outside one the opposite way.
@@ -25,11 +31,13 @@ Describes how the app behaves, how its data is built and where the code is. The 
 
 ### Any order
 
-The dashed rim is a placeholder, see `docs/PLAN.md`. It is made by `anyOrderLook` in `js/layout.js` and `drawAnyOrder` in `js/render.js`.
-
-- The "Any order" switch belongs to a loop and is shared by all placements of a prefab. Its rim is dashed, runs straight past the sub-loops and has no arrows, and a small "any order" follows the name if there is room.
-- Labels of the lines on that rim are hidden, kept, and return when the loop is switched back.
-- On an open line, only the part between the first and last point is dashed. The first and last line stay solid with arrow and label, because start and end are fixed.
+- The "Any order" switch belongs to a loop and is shared by all placements of a prefab. It shows as soon as the loop has sub-loops.
+- The line bends into a short stem, from which lines fan out to the sub-loops, which hang at their ends like drops. Nothing crosses. The rim is a thin, muted circle with gaps where lines pass over it. The arrows are on the fan lines, which get thinner as their number grows and break around the loop's name.
+- A free-standing circle has its stem at the bottom, where it would attach when nested. Its sub-loops therefore leave the bottom free.
+- Inside loops stand in front of the rim, and their fan lines end at them. A branch has one fan line that forks at the blue dot: one way goes to the inside loop, which stands beside the line, the other on to the outside loop.
+- Switching animates the sub-loops to their new places; the lines change at once.
+- Labels of the lines between the sub-loops are hidden, kept, and return when the loop is switched back.
+- An open line has no inside to fan out in. Its part between the first and last point is thin and muted, with the sub-loops hanging on it as drops, and "any order" follows its name. The first and last line stay as they are, with arrow and label, because start and end are fixed.
 
 ### Labels
 
@@ -120,6 +128,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/canvas.js` | View, frame loop, hit testing, dragging |
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
+- The look of any-order loops is in the section "fan" of `js/layout.js`, with its proportions in `FAN`, and in `drawFan` of `js/render.js`. `walkRim` and `walkFan` in `buildScene` draw the two kinds of loops.
 - Coordinates are converted to screen pixels in double precision before they reach SVG, which only keeps about seven digits. Curves are split only where they are on screen. This allows more than twenty levels of nesting; the zoom limit is `MAX_ZOOM` in `js/canvas.js`.
 - Loops smaller than a pixel or off screen are not built, so heavily nested prefabs stay cheap.
 - While dragging or typing, `app.preview` holds a document that is shown but not committed.

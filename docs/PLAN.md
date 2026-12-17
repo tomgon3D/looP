@@ -25,9 +25,17 @@
 - Proposed: a branch is two loops at the same point, and the player takes one per lap. A blue dot marks it. More than two options are made by nesting.
 - Proposed: the label after a branch belongs to the point and stays with the half that remains when the branch breaks up.
 - Proposed: any order is a switch per loop. Arrows and line labels on its rim are hidden, and the labels are kept. On an open line, the first and last stretch stay as they are.
-- Open: what an any-order loop looks like. The owner is not convinced by the dashed rim, which stays only as a placeholder, and sketched lines that fan out inside the loop, from the point where it meets its parent to each sub-loop.
+- Owner: in an any-order loop, lines fan out inside the loop, from the point where it meets its parent to each sub-loop. The rim between the sub-loops is only a weak line. A dashed rim was rejected as unclear.
+- Proposed: the fan starts from a short stem, sub-loops hang at the end of the lines like drops, and arrows sit on the fan lines. A free-standing circle has its stem at the bottom. A branch is one fan line that forks. An open line has no fan, only a weak middle part. The owner has not commented on this version yet.
 - Proposed: the side is chosen by dragging, and a drop directly opposite a loop pairs the two. Buttons and keys do the same without dragging.
 - Proposed: inside loops are limited in size so that the parent's name keeps its place.
+
+### Drawing of lines
+
+- Owner: curves continue smoothly into each other, without sharp corners (G1 or G2).
+- Owner: where a line crosses another, the lower one has a visible cut, to show the flow.
+- Proposed: the earlier pass is the lower one, so the line into a sub-loop is cut and the line out of it runs over it.
+- Owner: the color of a loop also fills the wedges next to a crossing, up to the line.
 
 ### Lines between loops
 

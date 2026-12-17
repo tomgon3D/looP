@@ -263,7 +263,7 @@
           ? Math.abs(p[0] - rec.C[0]) < rec.rim.L / 2 + 10 && Math.abs(y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
-        if (rec.kind === 'ring' && !beside && distance(p, rec.C) < 1.3 * rec.r) beside = rec;
+        if (!rec.parent && !rec.flat && !beside && distance(p, rec.C) < 1.3 * rec.r) beside = rec;
       });
     }
     return best || beside;
