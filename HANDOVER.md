@@ -9,7 +9,10 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 - Main branch: `master`. Remote: `origin`, https://github.com/tomgon3d/l-p.git
 - `index.html`: the app. Opens by double-click.
 - `assets/logo.svg`: the logo, used by the app.
+- `assets/logo-on-light.svg` and `assets/logo-on-dark.svg`: copies of the logo with fixed colors, for the README. They change together with `assets/logo.svg`.
 - `assets/logo-mirrored.svg`: a second version, in which the l is the mirror image of the p. The app does not use it.
+- `README.md`: the front page of the repository, with screenshots from `docs/images/`.
+- `LICENSE`: MIT with the Commons Clause. `assets/NOTICE.md` excludes the name and the logo.
 - `CLAUDE.md`: how to run and test.
 - `docs/app.md`: behavior, data model, file format, code structure.
 - `docs/PLAN.md`: decisions, backlog and parked plans.

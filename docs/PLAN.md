@@ -14,6 +14,13 @@
 - Proposed: the logo does not draw itself on the start screen. Its crossings would need their own timing.
 - Proposed: new files are still called `workspace.loops.json`, which names the content and not the tool.
 
+### License
+
+- Owner: anyone may use lööP, also commercially, and modify it. Nobody may sell the tool itself. This is the MIT License with the Commons Clause, so lööP is "source available" and not "open source".
+- Owner: the licensor is named as Thomas Wellmann (tomgon3D).
+- Proposed: the license does not cover the name and the logo. Unmodified copies may keep them, and modified versions need their own.
+- Proposed: the help of the app names the copyright and points to `LICENSE`.
+
 ### Shapes and layout
 
 - Owner: a drawing starts from a flat line (open) or a circle (closed).
