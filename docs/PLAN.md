@@ -15,11 +15,25 @@
 - Proposed: size says nothing about duration.
 - Proposed: labels and arrows appear when there is room for them on screen, so zooming in reveals them.
 
+### Inside loops, branches and order
+
+- Owner: loops can also be on the inside of a parent instead of the outside.
+- Owner: paths can branch. A branch has both, a loop outside and one inside.
+- Owner: lines that split and rejoin were rejected because they look ugly. Branches with both sides cover it.
+- Owner: apart from start and finish, everything in a level can happen in any order, and the drawing must not suggest a set order.
+- Proposed: on an open line, inside means below. An inside loop turns the same way as its parent.
+- Proposed: a branch is two loops at the same point, and the player takes one per lap. A blue dot marks it. More than two options are made by nesting.
+- Proposed: the label after a branch belongs to the point and stays with the half that remains when the branch breaks up.
+- Proposed: any order is a switch per loop. Its rim is dashed, without arrows and line labels; hidden labels are kept. On an open line, the first and last stretch stay solid and labeled.
+- Proposed: the side is chosen by dragging, and a drop directly opposite a loop pairs the two. Buttons and keys do the same without dragging.
+- Proposed: inside loops are limited in size so that the parent's name keeps its place.
+
 ### Lines between loops
 
 - Owner: connectors are implicit connective tissue, not loops. They can carry a label, and most do not need one.
 - Owner: there must be a direct way to label them. In the sketch, clicking the line does this.
 - Proposed: a label belongs to the loop before the line and moves with it. The stretch before the first sub-loop belongs to the parent.
+- Proposed: on a free-standing circle, the first and last stretch are one line. If both have a label, each gets half of the line, so none disappears.
 
 ### Workspace
 
@@ -30,12 +44,14 @@
 - Proposed: an open line dropped on a parent curls into a sub-loop. Its first and last stretches keep their labels. It can be given a color that shows only once it is curled.
 - Proposed: a closed circle opens where it attaches. The stretch that splits keeps its label on the first half.
 - Proposed: paste inserts at a selected line, appends to a selected loop, or makes a free-standing loop when nothing is selected. The whole subtree is always taken.
+- Proposed: while the copied loop or its latest copy is still selected, paste puts the copy next to it instead of inside it. A linked placement could not be pasted into itself.
 
 ### Prefabs
 
 - Owner: a loop can be saved as a prefab in a library, and dragged from there onto a parent.
 - Owner: placements stay linked, with the option to make one its own thing.
-- Proposed: label, color, sub-loops and inner line labels are shared. Position and the label on the line after a placement belong to the placement.
+- Proposed: dropping a loop on the library saves it as a prefab.
+- Proposed: label, color, order, sub-loops and inner line labels are shared. Position, side and the label on the line after a placement belong to the placement.
 - Proposed: placements carry a small marker. Selecting one highlights the others and shows how many places use it.
 - Proposed: "Make independent" unlinks that loop only; prefabs inside it stay linked.
 - Proposed: deleting a prefab keeps its placements, which become independent.
@@ -46,7 +62,9 @@
 
 - Proposed: plain HTML, CSS, JavaScript and SVG with no build step, because Node is not installed and the app should open by double-click.
 
-## Backlog: first version
+## Built
+
+The first version:
 
 1. Canvas with any number of open and closed loops, zoom and pan.
 2. Nesting, reordering, moving loops in and out, automatic animated layout.
@@ -54,6 +72,8 @@
 4. Copy, cut, paste, undo and redo.
 5. Library with linked prefabs.
 6. Saving and loading files.
+
+After it: inside loops, branches and any-order loops.
 
 ## Parked
 

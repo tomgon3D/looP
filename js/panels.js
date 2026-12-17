@@ -71,7 +71,8 @@
     help: () => $('help').showModal(),
     addCircle: () => app.addFree(false),
     addLine: () => app.addFree(true),
-    example: () => { app.commit(M.exampleDoc(), null); canvas.reset(); }
+    example: () => { app.commit(M.exampleDoc(), null); canvas.reset(); },
+    level: () => { app.commit(M.levelDoc(), null); canvas.reset(); }
   };
 
   // The buttons have no clipboard event to write to. If the browser refuses
@@ -175,6 +176,35 @@
     return row;
   }
 
+  function orderSwitch(body) {
+    const element = button('order', 'Any order', () => app.toggleOrder());
+    element.setAttribute('aria-pressed', String(body.anyOrder));
+    element.title = 'Let the sub-loops of this loop happen in any order (O)';
+    return element;
+  }
+
+  // Where a sub-loop sits: its side and its branch.
+  function placeButtons(here) {
+    const partner = app.partner(), flat = here.path.length === 2 && M.findRoot(app.doc, here.path[0]).open;
+    const side = here.loop.inside ? (flat ? 'Move above' : 'Move outside') : (flat ? 'Move below' : 'Move inside');
+    const flip = button('flip', partner ? 'Swap sides' : side, () => app.flipSide());
+    flip.title = (partner ? 'Trade places with the other half of the branch' : 'Move to the other side of the line') + ' (I)';
+    if (partner) {
+      const split = button('split', 'Split branch', () => app.splitBranch());
+      split.title = 'Turn the branch into two steps in a row';
+      return [flip, split];
+    }
+    const branch = button('branch', 'Add branch', () => app.addBranch());
+    branch.title = 'Add a loop on the other side that the player can take instead (B)';
+    const buttons = [branch, flip];
+    if (M.nextToPair(app.doc, here.loop.id)) {
+      const join = button('join', 'Branch with next', () => app.joinNext());
+      join.title = 'Let the player take either this loop or the next one';
+      buttons.splice(1, 0, join);
+    }
+    return buttons;
+  }
+
   function drawSelection() {
     const bar = $('selectionBar'), s = app.selection;
     bar.hidden = !s || editor.active || canvas.dragging;
@@ -187,7 +217,7 @@
       name.dataset.key = 'prefab-name';
       name.onchange = () => app.commit(M.setBody(app.doc, s.id, { label: name.value.trim() }));
       name.onkeydown = event => { if (event.key === 'Enter') name.blur(); };
-      row.append(name, swatches(prefab.color), separator(),
+      row.append(name, swatches(prefab.color), orderSwitch(prefab), separator(),
         info(places(M.prefabUsage(app.doc).get(s.id).onCanvas)),
         button('place', 'Place on canvas', () => { app.selection = null; app.placePrefab(s.id); }),
         button('delete', 'Delete prefab (its loops stay)', () => app.remove(), 'trash'));
@@ -206,7 +236,8 @@
       const name = button('edit', body.label || 'Unnamed', () => editor.open(s));
       name.classList.add('label');
       name.title = 'Rename (Enter)';
-      row.append(name, swatches(body.color), separator(), button('add', 'Add sub-loop', () => app.addSub()));
+      row.append(name, swatches(body.color), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()));
+      if (!root) row.append(...placeButtons(here));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
         if (root.open) shape.title = 'The color of an open line shows once it is a circle';
@@ -280,7 +311,7 @@
       ' ': () => canvas.holdSpace(true),
       enter: () => labeled && editor.open(s), f2: () => labeled && editor.open(s),
       delete: () => app.remove(), backspace: () => app.remove(),
-      a: () => app.addSub(), f: () => canvas.fitSelection(), 0: () => canvas.fitAll(),
+      a: () => app.addSub(), b: () => app.addBranch(), i: () => app.flipSide(), o: () => app.toggleOrder(), f: () => canvas.fitSelection(), 0: () => canvas.fitAll(),
       '+': () => canvas.zoom(1.5), '-': () => canvas.zoom(1 / 1.5), '?': () => run('help'),
       arrowup: () => app.step('parent'), arrowdown: () => app.step('child'),
       arrowleft: () => app.step(-1), arrowright: () => app.step(1)

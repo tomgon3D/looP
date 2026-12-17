@@ -2,7 +2,7 @@
 
 ## What this is
 
-A tool for visualizing gameplay loops as literal loops. A drawing is one continuous line, either open or closed into a circle, that curls outward into sub-loops, which can have sub-loops of their own.
+A tool for visualizing gameplay loops as literal loops. A drawing is one continuous line, either open or closed into a circle, that curls into sub-loops outside or inside its rim, which can have sub-loops of their own.
 
 ## Where things are
 
@@ -18,7 +18,7 @@ A tool for visualizing gameplay loops as literal loops. A drawing is one continu
 
 ## State
 
-- Built: the first version, all six items of the backlog in `docs/PLAN.md`.
+- Built: everything listed under "Built" in `docs/PLAN.md`, which is the first version plus inside loops, branches and any-order loops.
 - Not verified: the native file dialogs (tested with stand-ins), Ctrl+C, X and V with a physical keyboard (tested with simulated clipboard events), and any browser other than Chrome and Edge.
 
 ## Known gaps
@@ -28,10 +28,12 @@ A tool for visualizing gameplay loops as literal loops. A drawing is one continu
 - No pinch zoom on touch screens, and the view does not scroll while dragging at the edge. Zooming with the wheel during a drag works.
 - A line that was nested and is taken out later is a circle until the user opens it again.
 - A label is limited to 40 characters.
+- Copies of the app from before file version 2 refuse files saved now.
+- In a small loop with several inside loops, the name shows only after zooming in.
 
 ## Next step
 
-Let the owner use the first version, then decide which of the "Proposed" points and parked plans in `docs/PLAN.md` to take up.
+Let the owner use inside loops, branches and any order, then decide which of the "Proposed" points and parked plans in `docs/PLAN.md` to take up.
 
 ## Working agreement
 

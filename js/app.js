@@ -47,7 +47,8 @@
     if (!selection) return null;
     if (selection.type === 'prefab') return M.findPrefab(app.doc, selection.id) ? selection : null;
     if (M.resolvePath(app.doc, selection.path)) {
-      return selection.type === 'line' && selection.key === 'after' && selection.path.length < 2
+      // A line can disappear while its loops stay, for example in a new branch.
+      return selection.type === 'line' && !M.hasLine(app.doc, selection.path, selection.key)
         ? { type: 'loop', path: selection.path } : selection;
     }
     for (let length = selection.path.length - 1; length > 0; length--) {
@@ -122,6 +123,7 @@
     const line = app.selection.type === 'line';
     if ((beside && !line) || (line && app.selection.key === 'after')) {
       if (here.root) return { target: freeSpot(doc, loop, open, here.root), parentPath: [] };
+      // The model moves this behind the whole branch, if there is one.
       const entry = M.findLoop(doc, here.loop.id);
       return { target: { parent: entry.parent, index: entry.pos + 1 }, parentPath: here.path.slice(0, -1) };
     }
@@ -155,6 +157,45 @@
     if (!app.current()) return;
     const before = app.selection, after = before.type === 'loop' ? before : null;
     if (place(app.doc, M.createLoop())) Loops.editor.open(app.selection, after);
+  };
+
+  // The branch that the selected sub-loop is part of, as its partner, or null.
+  app.partner = () => {
+    const here = selectedLoop(), entry = here && M.findLoop(app.doc, here.loop.id);
+    return entry && entry.parent !== null ? M.partnerOf(M.findBody(app.doc, entry.parent).kids, here.loop.id) || null : null;
+  };
+  const selectedSub = () => { const here = selectedLoop(); return here && !here.root ? here : null; };
+
+  // Adds an empty loop on the other side of the same point.
+  app.addBranch = () => {
+    const here = selectedSub();
+    if (!here) return;
+    if (app.partner()) { app.toast('This point already has a loop on each side. Branch again inside one of them.'); return; }
+    const loop = M.createLoop(), before = app.selection, path = here.path.slice(0, -1).concat(loop.id);
+    app.commit(M.insert(app.doc, loop, { parent: M.findLoop(app.doc, here.loop.id).parent, pair: here.loop.id }), { type: 'loop', path });
+    Loops.canvas.reveal(path);
+    Loops.editor.open(app.selection, before);
+  };
+
+  app.joinNext = () => {
+    const here = selectedSub();
+    if (here && M.nextToPair(app.doc, here.loop.id)) app.commit(M.pairWithNext(app.doc, here.loop.id));
+    else if (here) app.toast('There is no single next loop to branch with.');
+  };
+
+  app.splitBranch = () => {
+    const here = selectedSub();
+    if (here) app.commit(M.splitPair(app.doc, here.loop.id));
+  };
+
+  app.flipSide = () => {
+    const here = selectedSub();
+    if (here) app.commit(M.flipSide(app.doc, here.loop.id));
+  };
+
+  app.toggleOrder = () => {
+    const s = app.selection, body = s && (s.type === 'prefab' ? M.findPrefab(app.doc, s.id) : selectedLoop() && selectedLoop().body);
+    if (body) app.commit(M.setBody(app.doc, body.id, { anyOrder: !body.anyOrder }));
   };
 
   app.placePrefab = id => {

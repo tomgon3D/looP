@@ -48,7 +48,7 @@
   <svg id="canvas" role="application" aria-label="Loop drawing" tabindex="0"></svg>
   <div id="empty" hidden>
     <p>Start with a circle or an open line, then nest loops in it.</p>
-    <div><button data-do="addCircle">New circle</button> <button data-do="addLine">New line</button> <button data-do="example">Load the example</button></div>
+    <div><button data-do="addCircle">New circle</button> <button data-do="addLine">New line</button> <button data-do="example">Load the example</button> <button data-do="level">Load the level example</button></div>
   </div>
   <input id="labelEditor" type="text" maxlength="40" autocomplete="off" spellcheck="false" hidden>
   <div id="selectionBar" role="toolbar" aria-label="Selection" hidden></div>
@@ -65,6 +65,9 @@
     <dt>Click a loop</dt><dd>Select it. Double-click or press Enter to name it.</dd>
     <dt>Click a line</dt><dd>Label the line between two loops.</dd>
     <dt>Drag a loop</dt><dd>Reorder it, nest it in another loop by holding it there, or pull it out onto the canvas. Drop it on the library to save it as a prefab.</dd>
+    <dt>Outside or inside</dt><dd>Drop a loop on the outer or inner side of a rim, above or below an open line.</dd>
+    <dt>Branch</dt><dd>Drop a loop directly opposite another one. The blue dot marks the choice: one of the two per lap.</dd>
+    <dt>Any order</dt><dd>A dashed rim means that its loops can happen in any order.</dd>
     <dt>Drag the background</dt><dd>Move the view. The middle mouse button or Space works anywhere.</dd>
     <dt>Mouse wheel</dt><dd>Zoom. Small loops show their labels when there is room.</dd>
     <dt>Double-click the background</dt><dd>Add a circle there.</dd>
@@ -72,6 +75,7 @@
   <h2>Keys</h2>
   <dl>
     <dt>A</dt><dd>Add a sub-loop to the selection</dd>
+    <dt>B, I, O</dt><dd>Add a branch, move to the other side, switch any order</dd>
     <dt>Enter, F2</dt><dd>Edit the label</dd>
     <dt>Arrow keys</dt><dd>Select the parent, first sub-loop or neighbors</dd>
     <dt>F, 0</dt><dd>Zoom to the selection, show everything</dd>

@@ -28,10 +28,11 @@
   const loop = (id, kids, props) => M.createLoop(Object.assign({ id, label: id, kids: kids || [] }, props));
   const docOf = (...loops) => freeze(loops.reduce((doc, l, i) => M.insert(doc, l, { x: i * 500, y: 0, open: false }), M.createDoc()));
   // Writes a loop with its content expanded, for example A(B C(D)). A star
-  // marks a linked placement.
+  // marks a linked placement, - an inside loop, | the second half of a branch
+  // and ~ an any-order loop.
   const show = (doc, l) => {
     const body = M.bodyOf(doc, l);
-    return (l.prefab ? '*' : '') + body.label + (body.kids.length ? '(' + body.kids.map(k => show(doc, k)).join(' ') + ')' : '');
+    return (l.fork ? '|' : '') + (l.inside ? '-' : '') + (l.prefab ? '*' : '') + (body.anyOrder ? '~' : '') + body.label + (body.kids.length ? '(' + body.kids.map(k => show(doc, k)).join(' ') + ')' : '');
   };
   const roots = doc => doc.roots.map(r => show(doc, r.loop)).join(' | ');
 
@@ -80,7 +81,7 @@
   test('saving a prefab turns the loop into its first placement', () => {
     const { doc, prefab } = linked();
     equal(roots(doc), 'A(*B(C)) | D(*B(C))');
-    equal(M.findLoop(doc, 'B').loop, { id: 'B', prefab, after: 'Walk' });
+    equal(M.findLoop(doc, 'B').loop, { id: 'B', prefab, after: 'Walk', inside: false, fork: false });
     ok(!('after' in doc.prefabs[0]), 'the line after a placement is not part of the prefab');
   });
 
@@ -187,13 +188,13 @@
     equal(M.serialize(back.doc), M.serialize(doc));
     equal(back.view, { x: 1, y: 2, z: 3 });
     const data = JSON.parse(text);
-    equal([data.format, data.version], ['loop-tool', 1]);
+    equal([data.format, data.version], ['loop-tool', 2]);
   });
 
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":2,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":3,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -213,6 +214,120 @@
     equal(M.serialize(M.parse(M.serialize(doc)).doc), M.serialize(doc));
   });
 
+  // Labels of the lines after each sub-loop.
+  const afters = (doc, id) => M.findBody(doc, id).kids.map(k => k.label + ':' + k.after);
+  const inner = { inside: true };
+  const branch = () => docOf(loop('A', [
+    loop('B', [], { after: 'b' }), loop('C', [], { after: 'c' }), loop('D', [], { after: 'd' })
+  ]));
+
+  test('loops keep or change their side', () => {
+    const doc = docOf(loop('A', [loop('B'), loop('C', [], inner)]), loop('D'));
+    equal(roots(doc), 'A(B -C) | D');
+    equal(roots(M.flipSide(doc, 'B')), 'A(-B -C) | D');
+    equal(roots(M.move(doc, 'C', { parent: 'D', index: 0 })), 'A(B) | D(-C)');
+    equal(roots(M.move(doc, 'C', { parent: 'A', index: 1, inside: false })), 'A(B C) | D');
+    ok(M.move(doc, 'C', { parent: 'A', index: 1, inside: true }) === doc);
+    equal(roots(M.move(doc, 'C', { x: 0, y: 0 })), 'A(B) | D | C', 'a free-standing loop has no side');
+  });
+
+  test('pairing puts a loop on the free side of a point', () => {
+    const doc = freeze(M.move(branch(), 'D', { parent: 'A', pair: 'B' }));
+    equal(roots(doc), 'A(B |-D C)');
+    equal(afters(doc, 'A'), ['B:b', 'D:d', 'C:c'], 'the line keeps its label');
+    ok(M.move(doc, 'D', { parent: 'A', pair: 'B' }) === doc && M.move(doc, 'B', { parent: 'A', pair: 'D' }) === doc);
+    throws(() => M.insert(doc, loop('X'), { parent: 'A', pair: 'D' }), 'no free side');
+    equal(roots(M.insert(doc, loop('X'), { parent: 'A', index: 1 })), 'A(B |-D X C)', 'nothing goes between the halves');
+    equal(roots(M.move(docOf(loop('A', [loop('B', [], inner), loop('C')])), 'C', { parent: 'A', pair: 'B' })), 'A(-B |C)');
+  });
+
+  test('a new half brings its label only to an unlabeled line', () => {
+    const doc = docOf(loop('A', [loop('B')]), loop('C', [loop('X', [], { after: 'x' })]));
+    equal(afters(M.move(doc, 'X', { parent: 'A', pair: 'B' }), 'A'), ['B:x', 'X:']);
+  });
+
+  test('breaking up a branch leaves the label with the half that stays', () => {
+    const doc = freeze(M.move(branch(), 'D', { parent: 'A', pair: 'B' }));
+    const second = M.move(doc, 'D', { parent: 'A', index: 0, inside: true });
+    equal([roots(second), afters(second, 'A')], ['A(-D B C)', ['D:d', 'B:b', 'C:c']]);
+    const first = M.move(doc, 'B', { x: 0, y: 0 });
+    equal([roots(first), afters(first, 'A')], ['A(-D C) | B', ['D:b', 'C:c']]);
+    equal(M.findLoop(first, 'B').loop.after, '');
+    equal(roots(M.remove(doc, 'B')), 'A(-D C)');
+    equal(roots(M.remove(M.remove(doc, 'D'), 'B')), 'A(C)');
+  });
+
+  test('joining with the next loop and splitting are exact opposites', () => {
+    const doc = branch(), joined = freeze(M.pairWithNext(doc, 'B'));
+    equal([roots(joined), afters(joined, 'A')], ['A(B |-C D)', ['B:c', 'C:b', 'D:d']]);
+    const split = M.splitPair(joined, 'C');
+    equal([roots(split), afters(split, 'A')], ['A(B -C D)', ['B:b', 'C:c', 'D:d']]);
+    ok(!M.nextToPair(joined, 'B') && !M.nextToPair(joined, 'D') && !M.nextToPair(joined, 'A'));
+    equal(roots(M.flipSide(joined, 'C')), 'A(-B |C D)', 'the halves trade sides');
+  });
+
+  test('half a branch is copied without the label of the branch', () => {
+    const doc = M.pairWithNext(branch(), 'B');
+    const copy = id => M.unpackClip(doc, M.parseClip(JSON.stringify(M.copyLoop(doc, id)))).loop;
+    equal([copy('B').after, copy('C').after, copy('C').fork, copy('C').inside], ['', 'b', false, true]);
+    const whole = copy('A');
+    equal(whole.kids.map(k => k.fork), [false, true, false], 'a branch inside the copy stays one');
+  });
+
+  test('prefabs hold sides, branches and any order', () => {
+    let doc = M.pairWithNext(docOf(loop('A', [loop('P', [loop('B'), loop('C'), loop('I', [], inner)]), loop('E')])), 'B');
+    doc = freeze(M.createPrefab(M.setBody(doc, 'P', { anyOrder: true }), 'P'));
+    const prefab = doc.prefabs[0].id, all = '*~P(B |-C -I)';
+    doc = freeze(M.insert(doc, M.createPlacement(prefab), { parent: 'A', pair: 'E' }));
+    equal(roots(doc), 'A(' + all + ' E |-' + all + ')');
+    const second = M.findLoop(doc, 'A').loop.kids[2].id;
+    equal(roots(M.makeIndependent(doc, second)), 'A(' + all + ' E |-~P(B |-C -I))');
+    equal(roots(M.deletePrefab(doc, prefab)), 'A(~P(B |-C -I) E |-~P(B |-C -I))');
+    equal(roots(M.setBody(doc, prefab, { anyOrder: false })), 'A(*P(B |-C -I) E |-*P(B |-C -I))');
+    equal(roots(M.splitPair(doc, 'C')), 'A(*~P(B -C -I) E |-*~P(B -C -I))', 'splitting reaches all placements');
+    equal(roots(M.createPrefab(M.pairWithNext(branch(), 'B'), 'C')), 'A(B |-*C D)', 'half a branch can be a prefab');
+    ok(!M.canMove(doc, second, 'B'), 'pairing cannot make a prefab contain itself');
+  });
+
+  test('undo restores a branch and its label', () => {
+    const history = new M.History(branch());
+    history.commit(M.pairWithNext(history.doc, 'B'));
+    history.commit(M.remove(history.doc, 'B'));
+    history.commit(M.setBody(history.doc, 'A', { anyOrder: true }));
+    equal(roots(history.doc), '~A(-C D)');
+    history.undo(); history.undo();
+    equal([roots(history.doc), afters(history.doc, 'A')], ['A(B |-C D)', ['B:c', 'C:b', 'D:d']]);
+    history.undo();
+    equal(roots(history.doc), 'A(B C D)');
+  });
+
+  test('saving and loading keeps sides, branches and any order', () => {
+    const doc = M.levelDoc(), back = M.parse(M.serialize(doc)).doc;
+    equal(M.serialize(back), M.serialize(doc));
+    equal(roots(back), 'Level 1-1(~Run(Enemy(Stomp |-Jump over) -Coins Obstacle(Time the jump)) Goal)');
+  });
+
+  test('files and clips of version 1 open with loops outside and in order', () => {
+    const { doc, view } = M.parse(JSON.stringify({
+      format: 'loop-tool', version: 1, view: { x: 1, y: 2, z: 3 },
+      roots: [{ x: 5, y: 6, open: true, loop: { id: 'A', label: 'A', color: 'red', lead: 'go', after: '', kids: [
+        { id: 'B', label: 'B', color: '', lead: '', kids: [], after: 'b' }, { id: 'C', prefab: 'P', after: 'c' }] } }],
+      prefabs: [{ id: 'P', label: 'P', color: '', lead: '', kids: [{ id: 'D', label: 'D', color: '', lead: '', kids: [], after: '' }] }]
+    }));
+    equal(roots(doc), 'A(B *P(D))');
+    equal([doc.roots[0].x, doc.roots[0].open, doc.roots[0].loop.lead, view.z], [5, true, 'go', 3]);
+    equal(M.findLoop(doc, 'C').loop, { id: 'C', prefab: 'P', after: 'c', inside: false, fork: false });
+    equal(JSON.parse(M.serialize(doc)).version, 2);
+    ok(M.parseClip('{"format":"loop-tool-clip","version":1,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
+  });
+
+  test('impossible branches in a file become single loops', () => {
+    const kid = (id, inside, fork) => ({ id, label: id, inside, fork });
+    const { doc } = M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', label: 'A', kids: [
+      kid('a', false, true), kid('b', false, true), kid('c', true, true), kid('d', false, true)] } }] }));
+    equal(roots(doc), 'A(a b |-c d)');
+  });
+
   const size = { w: 1000, h: 800 };
   const draw = (doc, view) => L.buildScene(doc, view || { x: 0, y: 0, z: 1 }, size, null);
 
@@ -230,9 +345,60 @@
     }
   });
 
-  test('the direction of travel flips on each level', () => {
+  test('inside loops stay apart from each other, the rim and the name', () => {
+    for (let count = 1; count <= 40; count++) {
+      // Sub-loops outside and inside of the inside loops are the hardest case.
+      const kids = Array.from({ length: count }, (_, i) => loop('k' + i, [loop('s' + i), loop('t' + i), loop('u' + i, [], inner)], inner));
+      const scene = draw(docOf(loop('A', [loop('P', kids)]))), P = scene.byKey.get('A/P');
+      const reach = scene.loops.filter(rec => rec.path.length > 2);
+      ok(reach.length >= count, 'the loops are drawn');
+      reach.forEach((a, i) => {
+        const far = Math.hypot(a.C[0] - P.C[0], a.C[1] - P.C[1]);
+        ok(far + a.r < P.r, count + ': a loop crosses the rim');
+        ok(far - a.r > P.clear - 0.01, count + ': a loop covers the name');
+        reach.slice(i + 1).forEach(b => {
+          const related = a.parent === b || b.parent === a, gap = Math.hypot(a.C[0] - b.C[0], a.C[1] - b.C[1]);
+          ok(gap > a.r + b.r || (related && gap < Math.abs(a.r - b.r)), count + ': loops overlap');
+        });
+      });
+    }
+  });
+
+  test('both halves of a branch share a point, before one line', () => {
+    const doc = M.pairWithNext(branch(), 'B'), rec = draw(doc).byKey.get('A');
+    const [b, c] = ['A/B', 'A/C'].map(key => draw(doc).byKey.get(key));
+    equal(rec.stretches.map(s => s.text), ['c', 'd']);
+    equal(rec.forks.length, 1);
+    ok(Math.hypot(b.C[0] - rec.C[0], b.C[1] - rec.C[1]) > rec.r && Math.hypot(c.C[0] - rec.C[0], c.C[1] - rec.C[1]) < rec.r);
+    const p = rec.forks[0].p, cross = (b.C[0] - p[0]) * (c.C[1] - p[1]) - (b.C[1] - p[1]) * (c.C[0] - p[0]);
+    ok(Math.abs(cross) < 1e-6, 'the centers and the branch point are in one line');
+  });
+
+  test('an any-order rim has no arrows and hides its labels, which come back', () => {
+    const doc = branch(), loose = M.setBody(doc, 'A', { anyOrder: true }), rec = draw(loose).byKey.get('A');
+    equal([rec.stretches.length, rec.arrows.length, rec.strokes.length], [0, 0, 0]);
+    ok(rec.dashes.length > 0);
+    ok(!M.hasLine(loose, ['A', 'B'], 'after') && M.hasLine(doc, ['A', 'B'], 'after'));
+    equal(draw(M.setBody(loose, 'A', { anyOrder: false })).byKey.get('A').stretches.map(s => s.text), ['b', 'c', 'd']);
+    // The first and the last line of an open loop are not a matter of order.
+    const open = M.setBody(M.setRoot(loose, 'A', { open: true }), 'A', { lead: 'in' });
+    equal(draw(open).byKey.get('A').stretches.map(s => s.text), ['in', 'd']);
+    ok(M.hasLine(open, ['A'], 'lead') && M.hasLine(open, ['A', 'D'], 'after') && !M.hasLine(open, ['A', 'B'], 'after'));
+  });
+
+  test('locate() agrees with the drawing for inside loops and branches', () => {
+    const doc = M.levelDoc(), scene = draw(doc);
+    scene.loops.forEach(rec => {
+      const spot = L.locate(doc, rec.path);
+      ok(Math.hypot(spot.x + 500 - rec.C[0], spot.y + 400 - rec.C[1]) < 1e-6 && Math.abs(spot.r - rec.r) < 1e-6, rec.body.label);
+    });
+  });
+
+  test('the direction of travel flips on each level outside, and stays inside', () => {
     const scene = draw(docOf(loop('A', [loop('B', [loop('C')])])));
     equal(['A', 'A/B', 'A/B/C'].map(key => scene.byKey.get(key).rim.turn), [1, -1, 1]);
+    const within = draw(docOf(loop('A', [loop('B', [loop('C')], inner)])));
+    equal(['A', 'A/B', 'A/B/C'].map(key => within.byKey.get(key).rim.turn), [1, 1, -1]);
   });
 
   test('a circle has one line per sub-loop, an open loop one more', () => {

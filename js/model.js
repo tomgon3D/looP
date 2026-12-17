@@ -13,7 +13,7 @@
   const COLORS = ['', 'red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'violet', 'magenta'];
   const FILE_FORMAT = 'loop-tool';
   const CLIP_FORMAT = 'loop-tool-clip';
-  const VERSION = 1;
+  const VERSION = 2;
 
   // IDs are random rather than counted, so that loops pasted from another
   // window or restored by undo can never collide with newly made ones.
@@ -28,11 +28,11 @@
   }
 
   function createLoop(props) {
-    return Object.assign({ id: newId('l'), label: '', color: '', lead: '', kids: [], after: '' }, props);
+    return Object.assign({ id: newId('l'), label: '', color: '', lead: '', anyOrder: false, kids: [], after: '', inside: false, fork: false }, props);
   }
 
   function createPlacement(prefabId, after) {
-    return { id: newId('l'), prefab: prefabId, after: after || '' };
+    return { id: newId('l'), prefab: prefabId, after: after || '', inside: false, fork: false };
   }
 
   // ---------------------------------------------------------------- lookup
@@ -75,7 +75,7 @@
   const findRoot = (doc, id) => indexOf(doc).roots.get(id);
 
   /*
-   * The body holds what a loop shows: label, color, lead and kids. A loop of
+   * The body holds what a loop shows: label, color, lead, anyOrder and kids. A loop of
    * its own is its own body, a placement borrows the body of its prefab. That
    * is the whole mechanism behind linked prefabs: an edit inside any placement
    * changes the one shared body.
@@ -108,6 +108,55 @@
     return chain;
   }
 
+  // ---------------------------------------------------------------- points
+
+  /*
+   * Sub-loops attach to points of the rim. A point holds one loop, or a branch
+   * of two: one outside and one inside. In the list of kids the second half
+   * of a branch directly follows the first and has `fork` set. The label of
+   * the line after a branch is the `after` of the first half; a label of the
+   * second half is kept but not shown.
+   *
+   * Each point is { loops, index } with the place of its first loop in the list.
+   */
+  function pointsOf(kids) {
+    const points = [];
+    kids.forEach((loop, index) => {
+      if (loop.fork && points.length) points[points.length - 1].loops.push(loop);
+      else points.push({ loops: [loop], index });
+    });
+    return points;
+  }
+
+  // The other half of a branch, or undefined.
+  function partnerOf(kids, loopId) {
+    const point = pointsOf(kids).find(p => p.loops.some(k => k.id === loopId));
+    return point && point.loops.find(k => k.id !== loopId);
+  }
+
+  // The kids without one loop. If that breaks up a branch, the label of the
+  // line after it stays at the point, with the half that remains.
+  function without(kids, loopId) {
+    const pos = kids.findIndex(k => k.id === loopId);
+    if (pos < 0) return kids;
+    const rest = kids.filter(k => k.id !== loopId), next = kids[pos + 1];
+    if (next && next.fork) rest[pos] = Object.assign({}, next, { fork: false, after: kids[pos].after || next.after });
+    return rest;
+  }
+
+  // Is there a line here that can be selected and labeled? The line after a
+  // branch belongs to its first half. The rim of an any-order loop has no
+  // lines, except for the first and last one of an open loop.
+  function hasLine(doc, path, key) {
+    const inner = key === 'lead', holder = inner ? path : path.slice(0, -1);
+    const chain = resolvePath(doc, holder);
+    if (!chain) return false;
+    const body = bodyOf(doc, chain[chain.length - 1]), open = holder.length === 1 && findRoot(doc, holder[0]).open;
+    if (inner) return !body.anyOrder || open;
+    const points = pointsOf(body.kids), i = points.findIndex(p => p.loops[0].id === path[path.length - 1]);
+    return i >= 0 && (!body.anyOrder || (open && i === points.length - 1));
+  }
+
   // --------------------------------------------------------------- editing
 
   function replaceLoop(doc, id, next) {
@@ -119,7 +168,7 @@
       return Object.assign({}, doc, { roots });
     }
     const parent = findBody(doc, entry.parent);
-    const kids = next ? parent.kids.map(k => (k.id === id ? next : k)) : parent.kids.filter(k => k.id !== id);
+    const kids = next ? parent.kids.map(k => (k.id === id ? next : k)) : without(parent.kids, id);
     return replaceBody(doc, entry.parent, Object.assign({}, parent, { kids }));
   }
 
@@ -154,17 +203,30 @@
   }
 
   /*
-   * A target is either { parent: bodyId, index } or { x, y, open } for a
-   * free-standing loop.
+   * A target is one of:
+   *   { parent: bodyId, index, inside }   a point of its own; without `inside`
+   *                                       the loop keeps its side
+   *   { parent: bodyId, pair: loopId }    the free side opposite a sub-loop
+   *   { x, y, open }                      free-standing
    */
   function insert(doc, loop, target) {
     if (!target.parent) {
-      const root = { x: target.x, y: target.y, open: !!target.open, loop };
+      const root = { x: target.x, y: target.y, open: !!target.open, loop: Object.assign({}, loop, { inside: false, fork: false }) };
       return Object.assign({}, doc, { roots: doc.roots.concat(root) });
     }
-    const body = findBody(doc, target.parent);
-    const kids = body.kids.slice();
-    kids.splice(target.index === undefined ? kids.length : target.index, 0, loop);
+    const body = findBody(doc, target.parent), kids = body.kids.slice();
+    if (target.pair) {
+      const pos = kids.findIndex(k => k.id === target.pair), first = kids[pos];
+      if (pos < 0 || partnerOf(kids, first.id)) throw new Error('There is no free side to pair with.');
+      // A line has one label. If it has none yet, the new half brings its own.
+      kids[pos] = Object.assign({}, first, { after: first.after || loop.after });
+      kids.splice(pos + 1, 0, Object.assign({}, loop, { inside: !first.inside, fork: true, after: first.after ? loop.after : '' }));
+    } else {
+      let index = target.index === undefined ? kids.length : target.index;
+      // Nothing can go between the halves of a branch.
+      if (kids[index] && kids[index].fork) index++;
+      kids.splice(index, 0, Object.assign({}, loop, { inside: target.inside === undefined ? !!loop.inside : target.inside, fork: false }));
+    }
     return replaceBody(doc, target.parent, Object.assign({}, body, { kids }));
   }
 
@@ -175,12 +237,66 @@
   // The target index counts the positions that remain once the loop is taken out.
   function move(doc, loopId, target) {
     const entry = findLoop(doc, loopId);
-    if (target.parent && target.parent === entry.parent && target.index === entry.pos) return doc;
-    if (!target.parent && entry.parent === null) {
+    let loop = entry.loop;
+    if (entry.parent !== null) {
+      const kids = findBody(doc, entry.parent).kids, partner = partnerOf(kids, loopId);
+      if (target.parent === entry.parent) {
+        if (partner ? target.pair === partner.id
+          : !target.pair && target.index === entry.pos && (target.inside === undefined || target.inside === loop.inside)) return doc;
+      }
+      // The label of a branch stays behind with the other half.
+      if (partner && !loop.fork) loop = Object.assign({}, loop, { after: '' });
+    } else if (!target.parent) {
       const root = findRoot(doc, loopId);
       if (root.x === target.x && root.y === target.y && root.open === !!target.open) return doc;
     }
-    return insert(remove(doc, loopId), entry.loop, target);
+    return insert(remove(doc, loopId), loop, target);
+  }
+
+  function changeKids(doc, loopId, change) {
+    const parent = findLoop(doc, loopId).parent, body = findBody(doc, parent);
+    return replaceBody(doc, parent, Object.assign({}, body, { kids: change(body.kids) }));
+  }
+
+  // Moves a sub-loop to the other side of the rim. The halves of a branch trade
+  // sides.
+  function flipSide(doc, loopId) {
+    return changeKids(doc, loopId, kids => {
+      const partner = partnerOf(kids, loopId);
+      return kids.map(k => (k.id === loopId || k === partner ? Object.assign({}, k, { inside: !k.inside }) : k));
+    });
+  }
+
+  // The sub-loop at the next point, if the two could form a branch.
+  function nextToPair(doc, loopId) {
+    const entry = findLoop(doc, loopId);
+    if (entry.parent === null) return undefined;
+    const points = pointsOf(findBody(doc, entry.parent).kids), i = points.findIndex(p => p.loops[0].id === loopId);
+    return i >= 0 && points[i].loops.length === 1 && points[i + 1] && points[i + 1].loops.length === 1 ? points[i + 1].loops[0] : undefined;
+  }
+
+  // Joins a loop and the next one into a branch. What remains is the line after
+  // the second loop, so its label is the one that shows. splitPair() is the
+  // exact reverse.
+  function pairWithNext(doc, loopId) {
+    const next = nextToPair(doc, loopId);
+    return next ? changeKids(doc, loopId, kids => kids.map(k => {
+      if (k.id === loopId) return Object.assign({}, k, { after: next.after });
+      return k === next ? Object.assign({}, k, { after: findLoop(doc, loopId).loop.after, inside: !findLoop(doc, loopId).loop.inside, fork: true }) : k;
+    })) : doc;
+  }
+
+  // Turns a branch into two steps in a row, each on the side it is on.
+  function splitPair(doc, loopId) {
+    return changeKids(doc, loopId, kids => {
+      const partner = partnerOf(kids, loopId);
+      if (!partner) return kids;
+      const own = kids.find(k => k.id === loopId);
+      return kids.map(k => {
+        if (k !== own && k !== partner) return k;
+        return Object.assign({}, k, { fork: false, after: (k === own ? partner : own).after });
+      });
+    });
   }
 
   // --------------------------------------------------------------- prefabs
@@ -229,8 +345,8 @@
   function createPrefab(doc, loopId) {
     const loop = findLoop(doc, loopId).loop;
     if (loop.prefab) return doc;
-    const prefab = { id: newId('p'), label: loop.label, color: loop.color, lead: loop.lead, kids: loop.kids };
-    const next = replaceLoop(doc, loopId, { id: loop.id, prefab: prefab.id, after: loop.after });
+    const prefab = { id: newId('p'), label: loop.label, color: loop.color, lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids };
+    const next = replaceLoop(doc, loopId, { id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork });
     return Object.assign({}, next, { prefabs: next.prefabs.concat(prefab) });
   }
 
@@ -238,8 +354,8 @@
   function detached(doc, placement) {
     const body = findPrefab(doc, placement.prefab);
     return {
-      id: placement.id, label: body.label, color: body.color, lead: body.lead,
-      kids: body.kids.map(cloneFresh), after: placement.after
+      id: placement.id, label: body.label, color: body.color, lead: body.lead, anyOrder: body.anyOrder,
+      kids: body.kids.map(cloneFresh), after: placement.after, inside: placement.inside, fork: placement.fork
     };
   }
 
@@ -303,8 +419,14 @@
   function copyLoop(doc, loopId) {
     const entry = findLoop(doc, loopId);
     const root = findRoot(doc, loopId);
+    let loop = entry.loop;
+    // Half a branch is copied as a loop of its own. The label after a branch
+    // belongs to the branch and stays out of the copy.
+    if (entry.parent !== null && partnerOf(findBody(doc, entry.parent).kids, loopId)) {
+      loop = Object.assign({}, loop, { fork: false, after: loop.fork ? loop.after : '' });
+    }
     return {
-      format: CLIP_FORMAT, version: VERSION, open: !!(root && root.open), loop: entry.loop,
+      format: CLIP_FORMAT, version: VERSION, open: !!(root && root.open), loop,
       prefabs: [...prefabsIn(doc, [entry.loop])].map(id => findPrefab(doc, id))
     };
   }
@@ -328,9 +450,11 @@
     if (!text || text.indexOf(CLIP_FORMAT) < 0) return null;
     try {
       const data = JSON.parse(text);
-      if (data.format !== CLIP_FORMAT || data.version !== VERSION) return null;
+      if (data.format !== CLIP_FORMAT || !(data.version >= 1 && data.version <= VERSION)) return null;
       const doc = readContent({ roots: [{ loop: data.loop, open: data.open }], prefabs: data.prefabs });
-      return { format: CLIP_FORMAT, version: VERSION, open: doc.roots[0].open, loop: doc.roots[0].loop, prefabs: doc.prefabs };
+      // Reading it like a free-standing loop drops its side, which a copy keeps.
+      const copied = Object.assign({}, doc.roots[0].loop, { inside: data.loop.inside === true });
+      return { format: CLIP_FORMAT, version: VERSION, open: doc.roots[0].open, loop: copied, prefabs: doc.prefabs };
     } catch (error) {
       return null;
     }
@@ -371,18 +495,29 @@
       const id = claim(raw.id, 'l');
       if (raw.prefab) {
         if (!prefabIds.has(raw.prefab)) throw new Error('A loop in the file uses a prefab that is missing.');
-        return { id, prefab: raw.prefab, after: text(raw.after) };
+        return Object.assign({ id, prefab: raw.prefab }, readPlace(raw));
       }
-      return Object.assign({ id }, readBody(raw), { after: text(raw.after) });
+      return Object.assign({ id }, readBody(raw), readPlace(raw));
+    };
+    // Version 1 had no sides, branches or order. The defaults for the missing
+    // fields are exactly what it meant.
+    const readPlace = raw => ({ after: text(raw.after), inside: raw.inside === true, fork: raw.fork === true });
+    const readKids = list => {
+      const kids = list.map(readLoop);
+      kids.forEach((kid, i) => {
+        const before = kids[i - 1];
+        if (kid.fork && !(before && !before.fork && before.inside !== kid.inside)) kid.fork = false;
+      });
+      return kids;
     };
     const readBody = raw => ({
-      label: text(raw.label), color: COLORS.includes(raw.color) ? raw.color : '', lead: text(raw.lead),
-      kids: (Array.isArray(raw.kids) ? raw.kids : []).map(readLoop)
+      label: text(raw.label), color: COLORS.includes(raw.color) ? raw.color : '', lead: text(raw.lead), anyOrder: raw.anyOrder === true,
+      kids: readKids(Array.isArray(raw.kids) ? raw.kids : [])
     });
     const prefabs = data.prefabs.map(p => Object.assign({ id: p.id }, readBody(p)));
     const roots = data.roots.map(r => {
       if (!r) throw new Error('The file has a damaged loop.');
-      return { x: number(r.x), y: number(r.y), open: !!r.open, loop: readLoop(r.loop) };
+      return { x: number(r.x), y: number(r.y), open: !!r.open, loop: Object.assign(readLoop(r.loop), { inside: false, fork: false }) };
     });
     const byId = new Map(prefabs.map(p => [p.id, p]));
     prefabs.forEach(p => {
@@ -438,11 +573,23 @@
     }
   }
 
-  // --------------------------------------------------------------- example
+  // -------------------------------------------------------------- examples
+
+  const loop = (label, color, kids, after, lead) =>
+    createLoop({ label, color, kids: kids || [], after: after || '', lead: lead || '' });
+
+  // Start and goal of a level are fixed, everything between can happen in any
+  // order, and an enemy gives a choice.
+  function levelDoc() {
+    const coins = Object.assign(loop('Coins', 'yellow'), { inside: true });
+    const enemy = loop('Enemy', 'red', [
+      loop('Stomp', 'red'), Object.assign(loop('Jump over', 'magenta'), { inside: true, fork: true })
+    ]);
+    const run = Object.assign(loop('Run', 'green', [enemy, coins, loop('Obstacle', 'orange', [loop('Time the jump', 'orange')])], 'Flagpole'), { anyOrder: true });
+    return insert(createDoc(), loop('Level 1-1', 'blue', [run, loop('Goal', 'aqua')], '', 'Start'), { x: 0, y: 0, open: true });
+  }
 
   function exampleDoc() {
-    const loop = (label, color, kids, after, lead) =>
-      createLoop({ label, color, kids: kids || [], after: after || '', lead: lead || '' });
     const combat = loop('Combat', 'orange', [
       loop('Swing', 'orange', [loop('Aim', 'orange'), loop('Strike', 'orange'), loop('Reassess', 'orange')], 'Back off'),
       loop('Dodge', 'orange', [loop('Read', 'orange'), loop('Roll', 'orange')]),
@@ -466,9 +613,10 @@
 
   Loops.model = {
     COLORS, VERSION, History,
-    createDoc, createLoop, createPlacement, exampleDoc,
+    createDoc, createLoop, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,
+    pointsOf, partnerOf, without, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,
     copyLoop, unpackClip, parseClip, serialize, parse
   };

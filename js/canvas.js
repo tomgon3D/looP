@@ -210,7 +210,11 @@
    *   base         the document when the drag began
    *   loop, body   what is dragged; `fresh` when it is not in `base` yet
    *   parentPath   the loop on screen that it is nested in right now, or null
-   *                when it is free-standing, with its place in `index`
+   *                when it is free-standing
+   *   spot         its place there: { index, inside } for a point of its own,
+   *                where index counts the other points, or { pair, at } for
+   *                the free side opposite a sub-loop; `at` is where the
+   *                pointer was when the two were paired
    *   over, since  a loop that the pointer rests on, but is not nested in yet
    *   zone         'library' or 'outside' when the pointer left the canvas
    */
@@ -221,13 +225,18 @@
     drag = {
       base: app.doc, loop, body: M.bodyOf(app.doc, loop), fresh: !path, from: path,
       open: root ? root.open : !!open, grab: [0, 0],
-      parentPath: path && path.length > 1 ? path.slice(0, -1) : null, index: entry ? entry.pos : 0,
+      parentPath: path && path.length > 1 ? path.slice(0, -1) : null, spot: null,
       over: null, since: 0, zone: null, blocked: false,
       r: rec && !rec.flat ? clamp(rec.r, 18, 48) : 30, client: [event.clientX, event.clientY], at: pointOf(event)
     };
     if (root) {
       const p = layout.toWorld(canvas.view, canvas.size(), press.start);
       drag.grab = [p[0] - root.x, p[1] - root.y];
+    }
+    if (drag.parentPath) {
+      const kids = M.findBody(app.doc, entry.parent).kids, points = M.pointsOf(kids);
+      const own = points.findIndex(p => p.loops.includes(loop)), partner = M.partnerOf(kids, loop.id);
+      drag.spot = partner ? { pair: partner.id, at: null } : { index: own, inside: loop.inside };
     }
     svg.classList.add('grab');
   }
@@ -236,36 +245,86 @@
   function isOutside(rec, p) {
     if (!rec.flat) return distance(p, rec.C) > 2.3 * rec.r;
     const z = rec.r / layout.LINE_SCALE, x = Math.abs(p[0] - rec.C[0]), y = rec.C[1] - p[1];
-    return x > rec.rim.L / 2 + 70 * z || y > 250 * z || y < -130 * z;
+    return x > rec.rim.L / 2 + 70 * z || Math.abs(y) > 250 * z;
   }
 
-  // The loop under the pointer that could take the dragged one. An open line
-  // has no inside, so the band around it counts.
+  // The loop under the pointer that could take the dragged one. A band along the
+  // outer side of a free-standing circle counts too, so that a loop can be put
+  // there directly. Sub-loops have no such band, it would get in the way of
+  // loops that move along their parent's rim.
   function loopUnder(p) {
-    let best = null;
+    let best = null, beside = null;
     const scene = canvas.scene;
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
         if (rec.path.includes(drag.loop.id) || rec.r < 14) return;
         const z = rec.r / layout.LINE_SCALE, y = rec.C[1] - p[1];
         const inside = rec.flat
-          ? Math.abs(p[0] - rec.C[0]) < rec.rim.L / 2 + 10 && y < 120 * z && y > -50 * z
+          ? Math.abs(p[0] - rec.C[0]) < rec.rim.L / 2 + 10 && Math.abs(y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
+        if (rec.kind === 'ring' && !beside && distance(p, rec.C) < 1.3 * rec.r) beside = rec;
       });
     }
-    return best;
+    return best || beside;
   }
 
   function mayEnter(rec) {
     return drag.fresh ? M.canInsert(drag.base, drag.loop, rec.body.id) : M.canMove(drag.base, drag.loop.id, rec.body.id);
   }
 
+  // How close to a sub-loop's point, along the rim, the pointer must be to pair
+  // with it: never more than a part of the way to the next point.
+  const PAIR = { line: 0.1, ring: 0.07, curl: 0.1 };
+
+  // Finds the place for the dragged loop on a rim that it has just entered or
+  // is already on.
+  function settle(rec, p, isNew) {
+    const points = M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)), n = points.length;
+    const { v, depth } = layout.pointerOn(rec, p);
+    const old = isNew ? null : drag.spot;
+    // On the line itself, the side does not change with every pixel.
+    const before = old && (old.pair ? !points.find(q => q.loops[0].id === old.pair).loops[0].inside : old.inside);
+    const inside = old && Math.abs(depth * rec.r) < 4 ? before : depth > 0;
+    const free = point => point.loops.length === 1 && point.loops[0].inside !== inside;
+    const way = (i, count) => layout.wayTo(rec, layout.pointAt(rec, i, count), v);
+
+    if (old && old.pair) {
+      // Pairing spreads the points out again, which moves the partner away from
+      // the pointer. The pair holds until the pointer leaves the whole way
+      // between where they met and where the partner is now.
+      const i = points.findIndex(q => q.loops[0].id === old.pair), here = layout.pointAt(rec, i, n);
+      const at = old.at === null ? here : old.at, whole = layout.wayTo(rec, at, here), done = layout.wayTo(rec, at, v);
+      const margin = Math.min(0.35 / n, 1.5 * PAIR[rec.kind]);
+      if (free(points[i]) && done > Math.min(0, whole) - margin && done < Math.max(0, whole) + margin) return;
+    }
+    if (old && !old.pair) {
+      // The drawing shows the dragged loop at a point of its own.
+      const i = layout.nearestPoint(rec, v, n + 1);
+      if (i !== old.index) {
+        const other = points[i < old.index ? i : i - 1];
+        if (free(other)) {
+          if (Math.abs(way(i, n + 1)) < Math.min(0.35 / (n + 1), PAIR[rec.kind])) { drag.spot = { pair: other.loops[0].id, at: v }; return; }
+          // Opposite the other loop, but not close: wait before trading places,
+          // or the two would never meet.
+          drag.spot = { index: old.index, inside };
+          return;
+        }
+      }
+      drag.spot = { index: i, inside };
+    } else {
+      // Here the drawing shows only the other loops at points of their own.
+      const i = n ? layout.nearestPoint(rec, v, n) : 0;
+      if (n && depth < 0.7 && free(points[i]) && Math.abs(way(i, n)) < Math.min(0.3 / n, PAIR[rec.kind])) {
+        drag.spot = { pair: points[i].loops[0].id, at: v };
+      } else drag.spot = { index: layout.gapAt(rec, v, n), inside };
+    }
+  }
+
   function enter(rec, p) {
-    const others = rec.body.kids.filter(k => k.id !== drag.loop.id).length;
     drag.parentPath = rec.path;
-    drag.index = layout.slotUnder(rec, p, others + 1);
     drag.over = null;
+    settle(rec, p, true);
   }
 
   function steer(time) {
@@ -285,7 +344,7 @@
         drag.over = null;
         let rec = parent;
         while (rec && isOutside(rec, p)) rec = rec.parent;
-        if (rec && rec === parent) drag.index = layout.slotUnder(rec, p, rec.body.kids.length);
+        if (rec && rec === parent) settle(rec, p, false);
         else if (rec && mayEnter(rec)) enter(rec, p);
         else drag.parentPath = null;
       }
@@ -299,7 +358,9 @@
     if (drag.zone) { app.preview = null; return; }
     if (drag.parentPath) {
       const chain = M.resolvePath(base, drag.parentPath);
-      target = { parent: M.bodyOf(base, chain[chain.length - 1]).id, index: drag.index };
+      const body = M.bodyOf(base, chain[chain.length - 1]), kids = M.without(body.kids, loop.id), point = M.pointsOf(kids)[drag.spot.index];
+      target = drag.spot.pair ? { parent: body.id, pair: drag.spot.pair }
+        : { parent: body.id, index: point ? point.index : kids.length, inside: drag.spot.inside };
     } else {
       const w = layout.toWorld(canvas.view, canvas.size(), drag.at);
       target = { x: w[0] - drag.grab[0], y: w[1] - drag.grab[1], open: drag.open };

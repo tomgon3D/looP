@@ -16,8 +16,8 @@
   const hasRoom = rec => rec.r >= (rec.flat ? ROOM_LINE : ROOM);
 
   // Where a line label may go, in order of preference: how far along its line,
-  // and how many extra pixels away from it.
-  const SPOTS = [[0.5, 0], [0.5, 15], [0.36, 0], [0.64, 0], [0.24, 0], [0.76, 0], [0.5, 30]];
+  // how many extra pixels away from it, and whether on its other side.
+  const SPOTS = [[0.5, 0], [0.5, 15], [0.36, 0], [0.64, 0], [0.24, 0], [0.76, 0], [0.5, 30], [0.5, 0, true]];
 
   const FONT = 'system-ui, "Segoe UI", sans-serif';
   const pen = document.createElement('canvas').getContext('2d');
@@ -159,12 +159,23 @@
             d: rec.fill.length ? pathOf(rec.fill) + 'Z' : '', class: rec.held ? 'fill held' : 'fill tint-' + (rec.body.color || 'none')
           });
         }
-        const d = rec.strokes.map(pathOf).join('');
+        const d = rec.strokes.concat(rec.dashes).map(pathOf).join(''), width = num(clamp(rec.r * 0.05, 0.5, 2.2));
         if (rec.key === ui.target) this.put(group, 'glow', 't' + rec.key, 'path', { d, class: 'glow target' });
         else if (rec.key === ui.selected) this.put(group, 'glow', 's' + rec.key, 'path', { d, class: 'glow selected' });
         else if (ui.linked && rec.loop.prefab === ui.linked) this.put(group, 'glow', 'l' + rec.key, 'path', { d, class: 'glow linked' });
         this.put(group, 'line', rec.key, 'path', {
-          d, class: rec.held ? 'line held' : 'line', 'stroke-width': num(clamp(rec.r * 0.05, 0.5, 2.2))
+          d: rec.strokes.map(pathOf).join(''), class: rec.held ? 'line held' : 'line', 'stroke-width': width
+        });
+        // The rim of an any-order loop.
+        if (rec.dashes.length) {
+          const dash = clamp(rec.r * 0.09, 1.5, 8);
+          this.put(group, 'line', 'd' + rec.key, 'path', {
+            d: rec.dashes.map(pathOf).join(''), class: rec.held ? 'line held' : 'line', 'stroke-width': width, 'stroke-dasharray': num(dash) + ' ' + num(dash * 0.9)
+          });
+        }
+        rec.forks.forEach((fork, i) => {
+          if (fork.r < 3) return;
+          this.put(group, 'mark', 'f' + i + rec.key, 'circle', { class: 'fork', cx: num(fork.p[0]), cy: num(fork.p[1]), r: num(clamp(fork.r * 0.16, 1.5, 5)) });
         });
         rec.arrows.forEach((arrow, i) => this.drawArrow(group, rec, arrow, i));
         if (rec.flat) {
@@ -189,19 +200,28 @@
 
     drawName(group, rec) {
       const label = rec.body.label, editing = this.ui.editing === rec.key;
-      let { x, y } = nameSpot(rec);
+      let { x, y } = nameSpot(rec), clear = rec.clear;
       if (rec.flat) {
         if (rec.rim.L < 90) return;
-        const px = rec.r >= 50 ? 16 : 12;
-        const text = label || 'Unnamed line', w = textWidth(text) * px;
+        const px = tagSize(rec), text = label || 'Unnamed line', w = textWidth(text) * px;
         this.boxes.push({ x: x - 4, y: y - px, w: w + 8, h: px * 2, rec });
         this.taken.push({ x, y: y - px / 2, w, h: px });
         if (editing) return;
         this.text(group, 'n' + rec.key, text, x, y, px, label ? 'name' : 'name unnamed', 'start');
-        if (rec.loop.prefab) this.drawMarker(group, rec, x + w + 14, y, 4.5);
+        let end = x + w;
+        if (rec.body.anyOrder) {
+          this.text(group, 'o' + rec.key, ANY, end + 8, y, 11, 'note', 'start');
+          this.taken.push({ x: end, y: y - 6, w: 60, h: 12 });
+          end += 12 + textWidth(ANY) * 11;
+        }
+        if (rec.loop.prefab) this.drawMarker(group, rec, end + 14, y, 4.5);
         return;
       }
-      const fit = label && rec.r >= 12 ? fitName(label, rec.r) : null;
+      let fit = label && clear >= 12 ? fitName(label, clear) : null;
+      if (label && !fit && rec.spare && rec.spare.r >= 12) {
+        fit = fitName(label, rec.spare.r);
+        if (fit) { clear = rec.spare.r; [x, y] = rec.spare.C; }
+      }
       let bottom = 0;
       if (fit) {
         const step = fit.px * 1.15, w = Math.max(...fit.lines.map(textWidth)) * fit.px, h = step * fit.lines.length;
@@ -213,10 +233,20 @@
           });
         }
       }
-      if (rec.loop.prefab && rec.r >= 7 && !editing) {
+      if (rec.body.anyOrder && !editing) {
+        const w = textWidth(ANY) * 11, low = bottom ? bottom + 14 : 6;
+        // It has to fit below the name, or in the middle if there is no name.
+        if ((fit || !label) && low < clear && w / 2 < 0.95 * Math.sqrt(clear * clear - low * low)) {
+          const at = y + (bottom ? bottom + 8 : 0);
+          this.text(group, 'o' + rec.key, ANY, x, at, 11, 'small ink-' + (rec.body.color || 'none'), 'middle');
+          this.taken.push({ x: x - w / 2, y: at - 6, w, h: 12 });
+          bottom = at - y + 6;
+        }
+      }
+      if (rec.loop.prefab && clear >= 7 && !editing) {
         const s = clamp(rec.r * 0.1, 2.5, 5);
-        if (!fit) this.drawMarker(group, rec, x, y, s);
-        else if (bottom + 3 * s + 4 < rec.r) this.drawMarker(group, rec, x, y + bottom + 2 * s + 2, s);
+        if (!bottom) this.drawMarker(group, rec, x, y, s);
+        else if (bottom + 3 * s + 4 < clear) this.drawMarker(group, rec, x, y + bottom + 2 * s + 2, s);
       }
     }
 
@@ -243,9 +273,10 @@
       // further away from it before it is given up.
       let spot, box, crowded = true;
       for (let i = 0; crowded && i < SPOTS.length; i++) {
-        const next = labelSpot(rec, s, SPOTS[i][0], SPOTS[i][1]);
+        const next = labelSpot(rec, s, ...SPOTS[i]);
         const left = next.x - (next.anchor === 'middle' ? w / 2 : next.anchor === 'end' ? w : 0), top = next.y - 8;
-        const free = !this.taken.some(t => left < t.x + t.w + 4 && t.x < left + w + 4 && top < t.y + t.h && t.y < top + 16);
+        const free = !this.taken.some(t => left < t.x + t.w + 4 && t.x < left + w + 4 && top < t.y + t.h && t.y < top + 16)
+          && !rec.subs.some(sub => covers(sub, left, top, w, 16));
         if (i && !free) continue;
         spot = next;
         box = { x: left, y: top, w, h: 16 };
@@ -278,22 +309,38 @@
     }
   }
 
+  const ANY = 'any order';
+  const tagSize = rec => (rec.r >= 50 ? 16 : 12);
+
+  // Does a loop overlap a box?
+  function covers(rec, x, y, w, h) {
+    return Math.hypot(rec.C[0] - clamp(rec.C[0], x, x + w), rec.C[1] - clamp(rec.C[1], y, y + h)) < rec.r;
+  }
+
   // The name of a loop sits in its middle. An open line has no inside, so its
   // name is below its start, and stays in view while any part of the line does.
   function nameSpot(rec) {
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
-    const start = rec.rim.at(0).p[0];
-    return {
-      x: clamp(16, start, Math.max(start, start + rec.rim.L - 60)), y: rec.C[1] + clamp(rec.r * 0.6, 34, 50), anchor: 'start'
-    };
+    const start = rec.rim.at(0).p[0], px = tagSize(rec);
+    const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));
+    // Far enough down to leave room for the label of the first stretch, and
+    // below any inside loops that hang there.
+    let y = rec.C[1] + clamp(rec.r * 0.6, 42, 50);
+    const w = textWidth(rec.body.label || 'Unnamed line') * px + (rec.body.anyOrder ? 60 : 0);
+    rec.group.loops.filter(l => l !== rec && l.C[1] > rec.C[1] && l.C[0] + l.r > x - 6 && l.C[0] - l.r < x + w + 6)
+      .sort((a, b) => a.C[1] - b.C[1])
+      .forEach(l => { if (covers(l, x - 6, y - px, w + 12, 2 * px)) y = l.C[1] + l.r + px + 2; });
+    return { x, y, anchor: 'start' };
   }
 
   // Line labels sit on the inner side of a circle, and below an open line.
-  function labelSpot(rec, s, share, further) {
-    const { p, o } = share ? rec.rim.at(s.a + (s.b - s.a) * share) : s.mid, d = (rec.flat ? 22 : 16) + (further || 0);
+  // `across` puts them on the other side.
+  function labelSpot(rec, s, share, further, across) {
+    const { p, o } = share ? rec.rim.at(s.a + (s.b - s.a) * share) : s.mid;
+    const d = ((rec.flat ? 22 : 16) + (further || 0)) * (across ? -1 : 1);
     return {
       x: p[0] - o[0] * d, y: p[1] - o[1] * d,
-      anchor: rec.flat || Math.abs(o[0]) <= 0.35 ? 'middle' : o[0] > 0 ? 'end' : 'start'
+      anchor: rec.flat || Math.abs(o[0]) <= 0.35 ? 'middle' : (o[0] > 0) !== !!across ? 'end' : 'start'
     };
   }
 

@@ -1,7 +1,8 @@
 /*
  * Turns a document into shapes. Every drawing is one continuous line: a circle
- * or a straight line that curls outward into each sub-loop and comes back, and
- * every sub-loop does the same on its own rim.
+ * or a straight line that curls into each sub-loop and comes back, and every
+ * sub-loop does the same on its own rim. Curls go outward or, for an inside
+ * loop, inward. On an open line, inside means below.
  *
  * All coordinates leave this file in screen pixels. The browser stores SVG
  * coordinates with only about seven digits, which falls apart a few levels
@@ -44,6 +45,28 @@
     return Math.min(1 / (2.6 + 0.35 * count), 0.95 * q / (2 - q));
   }
 
+  // Inside loops close in on each other and on the parent's name, so they are
+  // smaller. Those with outside sub-loops of their own reach further in and
+  // have to be smaller still. An open line has the same room on both sides.
+  const INSIDE = 0.22;
+  const INSIDE_FULL = 0.15;
+  function insideSize(count, kind, full) {
+    if (kind === 'line') return slotSize(count, kind);
+    const q = Math.sin(PI / Math.max(kind === 'curl' ? count * 1.5 : count, 2));
+    return Math.min(full ? INSIDE_FULL : INSIDE, 0.95 * q / (2.2 + 1.3 * q));
+  }
+
+  // The point of the rim and the size of each sub-loop. Both halves of a branch
+  // share a point.
+  function arrange(doc, kids, kind) {
+    const M = Loops.model, points = M.pointsOf(kids), count = points.length;
+    const full = kids.some(k => k.inside && M.bodyOf(doc, k).kids.some(sub => !sub.inside));
+    const outer = slotSize(count, kind), inner = insideSize(count, kind, full), goals = new Map();
+    points.forEach((point, i) => point.loops.forEach(k => goals.set(k.id, { f: slotAt(i, count, kind), s: k.inside ? inner : outer })));
+    // How far inside loops reach toward the middle, in units of their radius.
+    return { points, goals, depth: full ? 3.5 : 1 + LIFT };
+  }
+
   // The position of a slot as a fraction of the rim's length.
   function slotAt(i, count, kind) {
     return kind === 'curl' ? (60 + (i + 0.5) * 240 / count - 50) / 260 : (i + 0.5) / count;
@@ -77,13 +100,14 @@
 
   // The sub-loop of radius r whose slot is at distance q on a rim, with the two
   // curves that lead the line into and out of it.
-  function curl(rim, q, r) {
-    const B = rim.at(q), A = rim.at(q - NECK * r), Z = rim.at(q + NECK * r);
+  function curl(rim, q, r, inside) {
+    const foot = rim.at(q), B = inside ? { p: foot.p, o: [-foot.o[0], -foot.o[1]], t: foot.t } : foot, A = rim.at(q - NECK * r), Z = rim.at(q + NECK * r);
     const C = add(B.p, B.o, LIFT * r), c = Math.cos(FOOT), s = Math.sin(FOOT);
     const mix = (x, y) => [x * B.o[0] + y * B.t[0], x * B.o[1] + y * B.t[1]];
     const d1 = mix(-c, s), d2 = mix(-c, -s), t1 = mix(s, c), t2 = mix(-s, c);
     const Q1 = add(C, d1, r), Q2 = add(C, d2, r), k = 0.8 * r;
-    // Crossing over at the foot is what makes the direction flip on each level.
+    // Crossing over at the foot is what makes an outside loop turn the other
+    // way than its parent. An inside loop turns the same way.
     const turn = dot([-d1[1], d1[0]], t1) > 0 ? 1 : -1;
     return {
       foot: B, rim: circleRim(C, r, Math.atan2(d1[1], d1[0]), turn, (2 * PI - 2 * FOOT) * r),
@@ -228,20 +252,25 @@
   }
 
   // Returns the current place and size of each sub-loop on its parent's rim.
-  function placeKids(motion, key, kids, kind) {
-    const count = kids.length, size = slotSize(count, kind);
-    if (!motion) return kids.map((kid, i) => ({ f: slotAt(i, count, kind), s: size }));
+  function placeKids(motion, key, kids, goals) {
+    if (!motion) return kids.map(kid => goals.get(kid.id));
     const old = motion.states.get(key), known = old && old.kids;
     // When a placement is made independent, all its sub-loops get new IDs. They
     // take over the places of the old ones instead of growing in again.
-    const heirs = known && known.size === count && !kids.some(k => known.has(k.id)) ? [...known.values()] : null;
+    const heirs = known && known.size === kids.length && !kids.some(k => known.has(k.id)) ? [...known.values()] : null;
     const state = { kids: new Map() };
+    // A loop that joins a branch grows right at its point instead of sliding
+    // there from its goal.
+    const twin = (kid, i) => {
+      const mate = known && (kid.fork ? kids[i - 1] : kids[i + 1] && kids[i + 1].fork && kids[i + 1]);
+      return mate && known.has(mate.id) ? { f: known.get(mate.id).f, s: 0.001 } : null;
+    };
     motion.next.set(key, Object.assign(state, old && old.root ? { root: old.root } : null));
     return kids.map((kid, i) => {
-      const f = slotAt(i, count, kind);
+      const { f, s: size } = goals.get(kid.id);
       // A loop seen for the first time grows in, unless its parent is new on
       // screen as well.
-      const place = (known && known.get(kid.id)) || (heirs && heirs[i]) || (known ? { f, s: 0.001 } : { f, s: size });
+      const place = (known && known.get(kid.id)) || (heirs && heirs[i]) || twin(kid, i) || (known ? { f, s: 0.001 } : { f, s: size });
       motion.ease(place, 'f', f, 1e-4);
       motion.ease(place, 's', size, 1e-4);
       state.kids.set(kid.id, place);
@@ -269,6 +298,14 @@
       data.held = !!(parent && parent.held) || data.loop.id === opts.held;
       data.body = M.bodyOf(doc, data.loop);
       data.strokes = [];
+      data.dashes = [];
+      data.forks = [];
+      data.subs = [];
+      // The radius that inside loops leave for the name in the middle, and a
+      // larger free circle off the middle, if there is one.
+      data.clear = data.r;
+      data.spare = null;
+      if (parent) parent.subs.push(data);
       data.arrows = [];
       data.stretches = [];
       data.group.loops.push(data);
@@ -278,69 +315,112 @@
     };
     const stroke = (rec, pts) => { rec.strokes.push(...clipStroke(pts, size)); };
 
+    // Returns the outline of the loop's area, which follows the line around the
+    // foot of each sub-loop.
     const walk = rec => {
-      const { rim, r, body } = rec, kids = body.kids, count = kids.length;
-      const places = placeKids(motion, rec.key, kids, rec.kind);
+      const { rim, r, body } = rec, kids = body.kids, loose = body.anyOrder;
+      const { points, goals, depth } = arrange(doc, kids, rec.kind), count = points.length;
+      const placed = placeKids(motion, rec.key, kids, goals), L = rim.L, outline = [];
       const stretch = (a, b, key, i) => {
-        const owner = key === 'after' ? kids[i] : rec.loop;
+        const owner = key === 'after' ? points[i].loops[0] : rec.loop;
         const path = key === 'after' ? rec.path.concat(owner.id) : rec.path;
         rec.stretches.push({
           id: path.join('/') + ':' + key, key, path, rec, a, b, mid: rim.at((a + b) / 2),
-          // Where a loop goes that is inserted at this line.
-          index: key === 'after' ? i + 1 : 0,
           text: key === 'after' ? owner.after : body.lead
         });
       };
-      const gaps = places.map(p => [p.f * rim.L - NECK * p.s * r, p.f * rim.L + NECK * p.s * r]);
+      const line = (a, b) => {
+        const pts = arcPoints(rim, a, b, size);
+        if (!loose) stroke(rec, pts);
+        outline.push(...pts);
+      };
+      // The part of the rim that each point takes up.
+      const gaps = [];
       let from = 0;
-      places.forEach((place, i) => {
-        const kr = place.s * r;
+      points.forEach(point => {
+        const places = point.loops.map((k, j) => placed[point.index + j]);
+        const q = places[0].f * L, widest = NECK * r * Math.max(...places.map(p => p.s));
+        gaps.push([q - widest, q + widest]);
+        point.loops.forEach((k, j) => { if (k.inside && !rec.flat) rec.clear = Math.min(rec.clear, r * (1 - depth * places[j].s)); });
         // A loop too small to draw leaves no gap in the rim.
-        if (kr < TINY) return;
-        stroke(rec, arcPoints(rim, from, gaps[i][0], size));
-        from = gaps[i][1];
-        const q = place.f * rim.L, foot = rim.at(q).p;
-        if (nearScreen(foot[0], foot[1], (LIFT + REACH) * kr, size)) sub(rec, kids[i], curl(rim, q, kr), kr);
+        const drawn = point.loops.map((loop, j) => ({ loop, r: places[j].s * r, q: places[j].f * L })).filter(d => d.r >= TINY);
+        if (!drawn.length) return;
+        // Of two loops, the smaller one takes off last and lands first.
+        const neck = NECK * Math.min(...drawn.map(d => d.r));
+        line(from, q - neck);
+        from = q + neck;
+        const foot = rim.at(q), feet = drawn.map(d => {
+          const seen = nearScreen(foot.p[0], foot.p[1], (LIFT + REACH) * d.r, size);
+          return seen ? sub(rec, d.loop, curl(rim, d.q, d.r, d.loop.inside), d.r) : null;
+        });
+        if (drawn.length > 1) rec.forks.push({ p: foot.p, r: neck });
+        if (drawn.length === 1 && feet[0]) outline.push(...feet[0]);
+        else outline.push(...arcPoints(rim, q - neck, q + neck, size));
       });
-      stroke(rec, arcPoints(rim, from, rim.L, size));
+      line(from, L);
+      const inner = rec.subs.filter(one => one.loop.inside);
+      if (inner.length === 1 && !rec.flat) {
+        const o = [inner[0].C[0] - rec.C[0], inner[0].C[1] - rec.C[1]], half = (r - rec.clear) / 2;
+        rec.spare = { C: add(rec.C, o, -half / Math.hypot(o[0], o[1])), r: r - half };
+      }
 
       const whole = rec.kind === 'ring' && count > 0;
-      if (count && !whole) stretch(0, gaps[0][0], 'lead');
-      for (let i = 1; i < count; i++) stretch(gaps[i - 1][1], gaps[i][0], 'after', i - 1);
-      if (whole) {
-        // The end and the start of a circle meet in one line. It belongs to the
-        // last sub-loop; a label of its own for the start, left over from when
-        // the loop was open, gets the second half.
-        const a = gaps[count - 1][1], b = rim.L + gaps[0][0];
-        if (body.lead) {
-          stretch(a, (a + b) / 2, 'after', count - 1);
-          stretch((a + b) / 2, b, 'lead');
-        } else stretch(a, b, 'after', count - 1);
-      } else if (count) {
-        stretch(gaps[count - 1][1], rim.L, 'after', count - 1);
-      } else if (rec.flat || body.lead) {
-        stretch(0, rim.L, 'lead');
+      if (loose) {
+        // The rim runs straight past its sub-loops and shows no direction. Only
+        // the start and the end of an open line stay fixed.
+        const ends = rec.flat && count > 0;
+        const first = ends ? gaps[0][0] : 0, last = ends ? gaps[count - 1][1] : L;
+        rec.dashes.push(...clipStroke(arcPoints(rim, first, last, size), size));
+        if (ends) {
+          stroke(rec, arcPoints(rim, 0, first, size));
+          stroke(rec, arcPoints(rim, last, L, size));
+          stretch(0, first, 'lead');
+          stretch(last, L, 'after', count - 1);
+        }
+      } else {
+        if (count && !whole) stretch(0, gaps[0][0], 'lead');
+        for (let i = 1; i < count; i++) stretch(gaps[i - 1][1], gaps[i][0], 'after', i - 1);
+        if (whole) {
+          // The end and the start of a circle meet in one line. It belongs to
+          // the last sub-loop; a label of its own for the start, left over from
+          // when the loop was open, gets the second half.
+          const a = gaps[count - 1][1], b = L + gaps[0][0];
+          if (body.lead) {
+            stretch(a, (a + b) / 2, 'after', count - 1);
+            stretch((a + b) / 2, b, 'lead');
+          } else stretch(a, b, 'after', count - 1);
+        } else if (count) {
+          stretch(gaps[count - 1][1], L, 'after', count - 1);
+        } else if (rec.flat || body.lead) {
+          stretch(0, L, 'lead');
+        }
       }
-      rec.arrows = rec.stretches.length
-        ? rec.stretches.map(s => ({ at: s.mid, len: s.b - s.a })) : [{ at: rim.at(rim.L / 2), len: rim.L }];
+      if (rec.stretches.length) rec.arrows = rec.stretches.map(s => ({ at: s.mid, len: s.b - s.a }));
+      else if (!loose) rec.arrows = [{ at: rim.at(L / 2), len: L }];
+      return outline;
     };
 
+    // Returns the line at the foot of the sub-loop, which bounds the parent.
     const sub = (parent, loop, c, r) => {
       const rec = record({ loop, path: parent.path.concat(loop.id), group: parent.group, kind: 'curl', C: c.rim.C, r, rim: c.rim }, parent);
       const t = crossing(c);
       const [entryFoot, entryTop] = splitBezier(c.entry, t), [exitTop, exitFoot] = splitBezier(c.exit, 1 - t);
       const into = bezierPoints(entryTop, size), out = bezierPoints(exitTop, size);
-      rec.fill = clipArea(into.concat(arcPoints(c.rim, 0, c.rim.L, size), out), size);
-      stroke(rec, bezierPoints(entryFoot, size).concat(into.slice(1)));
-      walk(rec);
-      stroke(rec, out.concat(bezierPoints(exitFoot, size).slice(1)));
+      const up = bezierPoints(entryFoot, size), down = bezierPoints(exitFoot, size);
+      // The line is drawn in the order of travel, the area once its outline is
+      // known.
+      stroke(rec, up.concat(into.slice(1)));
+      const outline = walk(rec);
+      stroke(rec, out.concat(down.slice(1)));
+      rec.fill = clipArea(into.concat(outline, out), size);
+      return up.concat(down);
     };
 
     if (motion) motion.begin(opts.dt === undefined ? 1 : opts.dt);
     // Without any known states this is the first picture, which starts settled.
     const first = motion && !motion.states.size;
     doc.roots.forEach(root => {
-      const id = root.loop.id, count = M.bodyOf(doc, root.loop).kids.length, angle = ringStart(count);
+      const id = root.loop.id, count = M.pointsOf(M.bodyOf(doc, root.loop).kids).length, angle = ringStart(count);
       let place = { x: root.x, y: root.y, scale: 1, angle };
       if (motion) {
         const old = motion.states.get(id);
@@ -364,8 +444,8 @@
       const rim = rootRim(C, z, root.open, place.angle);
       const rec = record({ loop: root.loop, path: [id], group, kind: root.open ? 'line' : 'ring', flat: root.open, C, r: rim.r, rim }, null);
       scene.roots.push(group);
-      if (!root.open && rim.r >= TINY) rec.fill = clipArea(arcPoints(rim, 0, rim.L, size), size);
-      walk(rec);
+      const outline = walk(rec);
+      if (!root.open && rim.r >= TINY) rec.fill = clipArea(outline, size);
     });
     if (motion) { motion.end(); scene.moving = motion.moving; }
     return scene;
@@ -379,10 +459,10 @@
     if (!chain) return null;
     const root = M.findRoot(doc, path[0]);
     let kind = root.open ? 'line' : 'ring';
-    let rim = rootRim([root.x, root.y], 1, root.open, ringStart(M.bodyOf(doc, root.loop).kids.length));
+    let rim = rootRim([root.x, root.y], 1, root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length));
     for (let i = 1; i < chain.length; i++) {
-      const kids = M.bodyOf(doc, chain[i - 1]).kids;
-      rim = curl(rim, slotAt(kids.indexOf(chain[i]), kids.length, kind) * rim.L, slotSize(kids.length, kind) * rim.r).rim;
+      const goal = arrange(doc, M.bodyOf(doc, chain[i - 1]).kids, kind).goals.get(chain[i].id);
+      rim = curl(rim, goal.f * rim.L, goal.s * rim.r, chain[i].inside).rim;
       kind = 'curl';
     }
     return { x: rim.C[0], y: rim.C[1], r: rim.r, flat: !!rim.flat };
@@ -390,27 +470,47 @@
 
   // The world rectangle that a free-standing loop takes up.
   function rootBounds(doc, root) {
-    const full = Loops.model.bodyOf(doc, root.loop).kids.length > 0;
+    const kids = Loops.model.bodyOf(doc, root.loop).kids, full = kids.some(k => !k.inside);
     if (root.open) {
-      return { left: root.x - LINE / 2 - 10, right: root.x + LINE / 2 + 10, top: root.y - (full ? 235 : 60), bottom: root.y + 60 };
+      return { left: root.x - LINE / 2 - 10, right: root.x + LINE / 2 + 10, top: root.y - (full ? 235 : 60), bottom: root.y + (kids.some(k => k.inside) ? 265 : 60) };
     }
     const R = RING * (full ? 2.1 : 1.1);
     return { left: root.x - R, right: root.x + R, top: root.y - R, bottom: root.y + R };
   }
 
-  // The slot that a pointer position stands for, out of `count` slots.
-  function slotUnder(rec, m, count) {
-    const pick = v => clamp(Math.floor(v), 0, count - 1), T = 2 * PI;
-    if (rec.flat) return pick((m[0] - rec.rim.at(0).p[0]) / rec.rim.L * count);
-    const a = Math.atan2(m[1] - rec.C[1], m[0] - rec.C[0]), turn = v => ((v % T) + T) % T;
-    if (rec.kind === 'ring') return pick(turn(a - ringStart(count)) / T * count);
+  /*
+   * Where a pointer is on a rim, for dragging: the position `v` along it, where
+   * the slots of n points lie evenly spread over 0 to 1, and the side. On a
+   * ring, v is measured from the top and wraps around.
+   */
+  function pointerOn(rec, m) {
+    if (rec.flat) return { v: (m[0] - rec.rim.at(0).p[0]) / rec.rim.L, depth: (m[1] - rec.C[1]) / rec.r };
+    const x = m[0] - rec.C[0], y = m[1] - rec.C[1], T = 2 * PI, turn = v => ((v % T) + T) % T;
+    const depth = 1 - Math.hypot(x, y) / rec.r, a = Math.atan2(y, x);
+    if (rec.kind === 'ring') return { v: turn(a + PI / 2) / T, depth };
     const deg = turn(rec.rim.turn * (a - rec.rim.a0)) * 180 / PI;
     // Angles near the foot past the end of the line count as its start.
-    return pick(((deg > 310 ? 0 : deg) - 10) / (240 / count));
+    return { v: ((deg > 310 ? deg - 360 : deg) - 10) / 240, depth };
+  }
+
+  // The same position for point i of n, and the signed way from one to another.
+  const pointAt = (rec, i, n) => (rec.kind === 'ring' ? i / n : (i + 0.5) / n);
+  function wayTo(rec, from, to) {
+    const d = to - from;
+    return rec.kind === 'ring' ? d - Math.round(d) : d;
+  }
+
+  // The point closest to a position, out of n, and the gap between points that
+  // it is in. Gap i is the one before point i.
+  function nearestPoint(rec, v, n) {
+    return rec.kind === 'ring' ? Math.round(v * n) % n : clamp(Math.floor(v * n), 0, n - 1);
+  }
+  function gapAt(rec, v, n) {
+    return rec.kind === 'ring' ? (n ? Math.floor(v * n) % n + 1 : 0) : clamp(Math.round(v * n), 0, n);
   }
 
   Loops.layout = {
-    RING, LINE, LINE_SCALE, Motion, buildScene, locate, rootBounds, slotUnder, slotSize, slotAt,
+    RING, LINE, LINE_SCALE, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toScreen, toWorld, arcPoints, clipStroke, clamp
   };
 })(window);

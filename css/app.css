@@ -94,6 +94,8 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .fill.held { fill: none; }
 .ink { fill: var(--ink); }
 .name { font-weight: 500; fill: var(--ink); }
+.fork { fill: var(--accent); stroke: var(--canvas); stroke-width: 1px; }
+.small { opacity: .8; }
 .unnamed { font-weight: 400; fill: var(--muted); }
 .note { fill: var(--muted); }
 .hint { fill: var(--accent); }
@@ -103,7 +105,7 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .glow.target { stroke-width: 9px; stroke-opacity: .6; }
 .glow.hover { stroke-width: 7px; stroke-opacity: .25; }
 .glow.linked { stroke-width: 6px; stroke-opacity: .55; stroke-dasharray: 1 8; }
-.ghost { stroke: var(--ink); stroke-width: 2px; }
+.ghost { stroke: var(--ink); stroke-width: 2px; fill-opacity: .55; }
 .ghost.blocked { stroke: var(--danger); stroke-dasharray: 4 4; }
 .tint-none { fill: var(--tint-none); } .tint-red { fill: var(--tint-red); } .tint-orange { fill: var(--tint-orange); }
 .tint-yellow { fill: var(--tint-yellow); } .tint-green { fill: var(--tint-green); } .tint-aqua { fill: var(--tint-aqua); }
@@ -131,6 +133,7 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 #selectionBar .info { color: var(--muted); font-size: 13px; padding: 0 4px; }
 #selectionBar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
 #selectionBar input { font: inherit; color: inherit; background: var(--canvas); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; width: 150px; user-select: text; }
+#selectionBar button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
 #selectionBar .label { font-weight: 500; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .swatch { width: 22px; min-height: 22px; height: 22px; padding: 0; border-radius: 50%; }
 .swatch[aria-checked="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }

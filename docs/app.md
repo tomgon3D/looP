@@ -8,8 +8,26 @@ Describes how the app behaves, how its data is built and where the code is. The 
 
 - Any number of free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
 - Wheel zooms at the pointer. Dragging the background pans; the middle button or Space pans anywhere, and so does dragging a loop that is larger than the window. "Show all" or `0` fits everything, `F` fits the selection.
-- Sub-loops spread evenly on the rim and shrink as more are added. Changes are animated, unless the system asks for reduced motion.
+- Sub-loops attach to points that spread evenly on the rim, and shrink as more points are added. Changes are animated, unless the system asks for reduced motion.
 - Loop names, arrows and line labels appear when there is room. A line label that would cover other text slides along its line or moves inward, and is hidden only if no place is free.
+
+### Inside loops
+
+- A sub-loop sits outside or inside its parent's rim. On an open line, inside means below. An inside loop turns the same way as its parent, an outside one the opposite way.
+- Inside loops are at most 0.22 of the parent's radius, so the parent's name fits in the middle. If any of them has outside sub-loops, which reach further in, the limit is 0.15 for all inside loops of that parent. There is no such limit below an open line.
+- If the name does not fit in the middle and there is only one inside loop, the name moves to the free side.
+
+### Branches
+
+- Two loops at the same point, one outside and one inside, are a branch: the player takes one of them per lap. A blue dot marks the point. More options come from branching again inside one of the two.
+- The line after a branch has one label. It belongs to the point: when the branch breaks up, the label stays with the half that remains. A loop that joins a labeled line keeps its own label hidden until it leaves; if the line has no label, the loop brings its own.
+- "Split branch" makes two steps in a row, and "Branch with next" joins two. They are exact opposites, labels included.
+
+### Any order
+
+- The "Any order" switch belongs to a loop and is shared by all placements of a prefab. Its rim is dashed, runs straight past the sub-loops and has no arrows, and a small "any order" follows the name if there is room.
+- Labels of the lines on that rim are hidden, kept, and return when the loop is switched back.
+- On an open line, only the part between the first and last point is dashed. The first and last line stay solid with arrow and label, because start and end are fixed.
 
 ### Labels
 
@@ -17,19 +35,27 @@ Describes how the app behaves, how its data is built and where the code is. The 
 - Hovering an unlabeled line, or selecting its loop, shows "+ label" on it.
 - A line label belongs to the loop before the line. The first line of an open loop or sub-loop belongs to the parent (`lead`).
 - On a free-standing circle, the last and first line are one. It shows the label of the last sub-loop. If the circle also has a `lead`, for example because it was open before, the line splits into two halves with one label each, so no label disappears.
+- The name of an open line is below its start, and below any inside loops that hang there.
 - The label after a loop is kept, but not shown, while the loop is free-standing.
 
 ### Dragging
 
 - Any loop can be dragged; dragging a line drags the loop it belongs to. Holding a loop over another one for about a third of a second nests it. Moving well away from a parent takes it out, up to the canvas.
+- Where the pointer is decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop that is held just outside its rim.
+- Directly opposite a single sub-loop, the dragged loop pairs with it. Elsewhere it gets a point of its own.
 - Dropping quickly on a loop also nests, if the pointer has clearly left the old parent.
 - An open line nested in a loop becomes a sub-loop. Taken out again in a later drag, it is a circle.
 - Escape cancels a drag. A drag is one undo step.
 
+### Without dragging
+
+The selection bar and the keys offer the same for a selected sub-loop: "Add branch" (`B`) adds an empty loop on the other side, "Move inside" or "Move outside" (`I`) changes the side, or swaps the halves of a branch, and "Any order" is `O`. "Branch with next" and "Split branch" are in the bar only.
+
 ### Clipboard
 
 - Paste goes to the selected line, to the end of the selected loop, or to a free spot on the canvas if nothing is selected.
-- While the copied loop or the latest copy is still selected, paste puts the next copy beside it instead of inside it. Duplicate (Ctrl+D) does the same.
+- While the copied loop or the latest copy is still selected, paste puts the next copy beside it instead of inside it. Duplicate (Ctrl+D) does the same. Beside half of a branch means behind the whole branch, as a step of its own.
+- A copy keeps its side. Half of a branch is copied as a single loop, without the label of the line after the branch.
 - Copies go through the system clipboard as JSON and bring the prefabs they use, so they can be pasted into another window. The toolbar's Paste button only knows loops copied in the same window.
 - Text fields keep their own copy, paste and undo. Two exceptions make clicking a line useful: pasting a copied loop while a label field is open inserts the loop, and Ctrl+Z in a field that was not changed undoes the last change in the drawing.
 
@@ -55,13 +81,15 @@ A document is immutable. Every operation in `js/model.js` returns a new document
 ```
 document   { roots: [root], prefabs: [prefab] }
 root       { x, y, open, loop }                        a free-standing loop; x, y is its center
-loop       { id, label, color, lead, kids: [loop], after }
-placement  { id, prefab, after }                       a loop that takes its content from a prefab
-prefab     { id, label, color, lead, kids: [loop] }
+loop       { id, label, color, lead, anyOrder, kids: [loop], after, inside, fork }
+placement  { id, prefab, after, inside, fork }         a loop that takes its content from a prefab
+prefab     { id, label, color, lead, anyOrder, kids: [loop] }
 ```
 
 - `color` is `''` or one of `red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `violet`, `magenta`.
-- The **body** of a loop is the object that holds its label, color, lead and kids: the loop itself, or the prefab of a placement. Edits are addressed to bodies. This is why an edit reaches all placements and undo reverts them together.
+- The **body** of a loop is the object that holds its label, color, lead, order and kids: the loop itself, or the prefab of a placement. Edits are addressed to bodies. This is why an edit reaches all placements and undo reverts them together.
+- `inside` is the side of the rim. `fork` marks the second half of a branch, which directly follows the first half in `kids` and is on the other side. The label after the branch is the `after` of the first half. `pointsOf` in `js/model.js` groups kids into points. Only `insert`, `without`, `flipSide`, `pairWithNext` and `splitPair` change these fields, and they keep branches valid.
+- `after`, `inside` and `fork` belong to the place of a loop, so placements of a prefab have their own.
 - A loop inside a prefab has one ID but appears once per placement. On screen a loop is therefore identified by its **path**, the list of loop IDs from the free-standing loop down to it. Selection and animation use paths.
 - Undo is a list of earlier documents.
 
@@ -70,10 +98,10 @@ prefab     { id, label, color, lead, kids: [loop] }
 JSON, by default named `*.loops.json`:
 
 ```
-{ "format": "loop-tool", "version": 1, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
+{ "format": "loop-tool", "version": 2, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
 ```
 
-`view` is optional. Loading fills in missing fields and replaces duplicate loop IDs. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
+`view` is optional. Version 1 had no `anyOrder`, `inside` and `fork`; its files open with all loops outside, in order and unpaired. Loading fills in missing fields, replaces duplicate loop IDs and turns impossible branches into single loops. It refuses files of a newer version, placements of missing prefabs and prefabs that contain themselves. A change that older versions cannot read needs a higher `VERSION` in `js/model.js` and a conversion in `parse`.
 
 ## Code
 
