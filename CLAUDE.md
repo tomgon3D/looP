@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A browser tool for game developers that draws gameplay loops as actual nested loops on one continuous line. Start with `HANDOVER.md`; behavior, data model and code structure are in `docs/app.md`, and the decisions behind them in `docs/PLAN.md`.
+lööP is a browser tool for game developers that draws gameplay loops as actual nested loops on one continuous line. Start with `HANDOVER.md`; behavior, data model and code structure are in `docs/app.md`, and the decisions behind them in `docs/PLAN.md`.
 
 ## Running
 
