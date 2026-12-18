@@ -69,8 +69,8 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Inside loops
 
 - A sub-loop sits outside or inside its parent's rim. On an open line, inside means below. An inside loop turns the same way as its parent, an outside one the opposite way.
-- Inside loops are at most 0.22 of the parent's radius, so its name fits in the middle, or 0.15 for all if any has outside sub-loops, which reach further in. Below an open line there is no limit.
-- If the name does not fit in the middle beside a single inside loop, it moves to the free side.
+- Loops inside and outside a rim are the same size. Where a rim has inside loops, all its loops are at most 0.28 of its radius, so its name fits in the middle, or 0.15 if an inside one has outside sub-loops (`INSIDE` in `js/layout.js`).
+- A name that does not fit beside a single inside loop moves to the free side.
 
 ### Branches
 
@@ -82,7 +82,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - "Any order" belongs to a loop, is shared by the placements of a prefab, and shows once the loop has sub-loops.
 - The rim becomes a ring: a thinner, gray closed circle with small arrows. It leads past each sub-loop and around again, so sub-loops can be taken in any order, skipped or repeated.
-- Each sub-loop leaves the ring in its direction, crosses itself once and rejoins it, further out than on an ordinary rim; the parent's line joins the ring the same way. Their lines take up at most 72% of the ring, and the arrows shrink down to 65%. Inside loops use the inner side with the usual size limits; both halves of a branch share a point, with the blue dot on the ring.
+- Each sub-loop leaves the ring in its direction, crosses itself once and rejoins it, further out than on an ordinary rim; the parent's line joins the ring the same way. Their lines take up at most 72% of the ring, and the arrows shrink down to 65%. Inside loops use the inner side; both halves of a branch share a point, with the blue dot on the ring.
 - A free-standing circle is the ring alone, with its first sub-loop at the top.
 - On an open line, the part between the first and last sub-loop is gray and drawn like a ring. The first and last line keep arrow and label, because start and end are fixed, and "any order" follows the line's name.
 - Switching animates the sub-loops; the ring appears at once. Labels between the sub-loops are hidden and kept.

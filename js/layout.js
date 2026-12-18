@@ -87,10 +87,10 @@
     return Math.min(1 / (2.6 + 0.35 * count), 0.95 * q / (2 - q));
   }
 
-  // Inside loops close in on each other and on the parent's name, so they are
-  // smaller. Those with outside sub-loops of their own reach further in and
+  // Inside loops close in on each other and on the parent's name, which limits
+  // their size. Those with outside sub-loops of their own reach further in and
   // have to be smaller still. An open line has the same room on both sides.
-  const INSIDE = 0.22;
+  const INSIDE = 0.28;
   const INSIDE_FULL = 0.15;
   function insideSize(count, kind, full, lift, span) {
     if (kind === 'line') return slotSize(count, kind, span);
@@ -128,7 +128,12 @@
       return x;
     });
     const look = RING_LOOK, scale = ring ? look.size : 1;
-    const outer = scale * slotSize(room, kind, span), inner = scale * insideSize(room, kind, full, ring ? look.liftInside : LIFT, span);
+    // Loops on both sides of a rim have one size, so that none looks less
+    // important. Inside there is less room, so where a rim has inside loops,
+    // the outside ones take their size.
+    const hasInside = kids.some(k => k.inside && !M.isCheckpoint(k));
+    const outer = scale * (hasInside ? Math.min(slotSize(room, kind, span), insideSize(room, kind, full, ring ? look.liftInside : LIFT, span)) : slotSize(room, kind, span));
+    const inner = outer;
     const spacing = (kind === 'line' ? span || SPAN : kind === 'ring' ? 2 * PI : 240 * PI / 180) / room;
     points.forEach((point, i) => point.loops.forEach(k => {
       if (M.isCheckpoint(k)) { goals.set(k.id, { f: slotAt(where[i], kind), s: DOT, h: 0, n: DOT }); return; }

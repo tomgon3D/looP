@@ -578,7 +578,8 @@
   });
 
   test('the line into a sub-loop has a gap where the way out crosses it', () => {
-    const at = z => draw(mixed(), { x: 0, y: 0, z }).byKey.get('A/out');
+    // The view is on the sub-loop, so that it is on screen at every zoom.
+    const spot = L.locate(mixed(), ['A', 'out']), at = z => draw(mixed(), { x: spot.x, y: spot.y, z }).byKey.get('A/out');
     const gap = rec => far(rec.strokes[0][rec.strokes[0].length - 1], rec.strokes[1][0]);
     ok(gap(at(2)) > 4 && gap(at(2)) < 20, 'gap of ' + gap(at(2)));
     ok(gap(at(20)) < 20, 'the gap does not grow with the zoom');
@@ -1033,6 +1034,17 @@
     ok(Math.abs(y.C[1] - line.C[1]) > 2.3 * y.r, 'the loop on the exit is clear of the line');
     const spot = L.locate(doc, ['A', 'S', 'c', 'X', 'y']);
     ok(Math.hypot(spot.x + 500 - y.C[0], spot.y + 400 - y.C[1]) < 1e-6, 'locate()');
+  });
+
+  test('loops inside and outside a rim are the same size', () => {
+    [2, 3, 6].forEach(n => {
+      const kids = Array.from({ length: n }, (_, i) => loop('k' + i, [], { inside: i % 2 === 1 }));
+      const scene = draw(docOf(loop('R', kids))), sizes = kids.map(k => scene.byKey.get('R/' + k.id).r);
+      ok(sizes.every(r => Math.abs(r - sizes[0]) < 1e-6), n + ' loops: ' + sizes.join(', '));
+    });
+    // Without inside loops, the outside ones keep their full size.
+    const outside = draw(docOf(loop('R', [loop('a'), loop('b')]))).byKey.get('R/a').r;
+    ok(outside > draw(docOf(loop('R', [loop('a'), loop('b', [], { inside: true })]))).byKey.get('R/a').r - 1e-6);
   });
 
   const failed = results.filter(r => !r.ok);
