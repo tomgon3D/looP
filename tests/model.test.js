@@ -434,7 +434,7 @@
   test('saving and loading keeps sides, branches, any order, checkpoints and exits', () => {
     const doc = M.levelDoc(), back = M.parse(M.serialize(doc)).doc;
     equal(M.serialize(back), M.serialize(doc));
-    equal(roots(back), 'Level 1-1(Start ~Run(Enemy(Stomp |-Jump over) -Coins Obstacle(Time the jump)) Midway(Fall in a pit(Lose a life Back to start)) Goal Clear)');
+    equal(roots(back), 'Level 1-1(Start ~Run(Enemy(Stomp |-Jump over) -Coins Obstacle(Time the jump)) Midway(Fall in a pit(Lose a life Back to start)) Goal Castle gate Bonus room Clear)');
   });
 
   test('files and clips of version 1 open with loops outside and in order', () => {
@@ -1066,6 +1066,22 @@
     // A turn back the way it came is left out.
     equal(draw(M.setDirection(doc, 'p', 'left')).byKey.get('A').rim.at(1e9).t, [1, 0]);
     equal(M.parse(M.serialize(doc)).doc.roots[0].loop.kids[1].dir, 'down');
+  });
+
+  test('an exit turns with its line when the line turns towards it further on', () => {
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('m'), { kids: [loop('X', [loop('Y')])] }), loop('B'), point('g', { dir: 'down' }), loop('C')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), exit = scene.byKey.get('A/m/X'), line = scene.byKey.get('A');
+    equal(exit.rim.at(exit.rim.L).t, [0, 1], 'it runs down, like the line after the turn');
+    const cross = (a, b, c, d) => {
+      const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+      return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+    };
+    const after = [line.rim.at(scene.byKey.get('A/g').q).p, line.rim.at(line.rim.L).p];
+    ok(!exit.strokes.some(pts => pts.some((q, i) => i > 0 && cross(pts[i - 1], q, after[0], after[1]))), 'it never crosses the line');
+    const spot = L.locate(doc, ['A', 'm', 'X', 'Y']), Y = scene.byKey.get('A/m/X/Y');
+    ok(Math.hypot(spot.x + 500 - Y.C[0], spot.y + 400 - Y.C[1]) < 1, 'locate()');
+    // A line that turns away from it leaves it running alongside.
+    equal(draw(M.setDirection(doc, 'g', 'up')).byKey.get('A/m/X').rim.at(0).t, [1, 0]);
   });
 
   test('a checkpoint alone on a line sits at its start or, when told, its end', () => {

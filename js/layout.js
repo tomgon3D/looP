@@ -269,8 +269,18 @@
   //
   // An exit with a direction of its own runs that way instead. `d` is the way
   // it runs, and `turn` says that it turns away from the line it leaves.
-  function exitSide(rim, at, exit) {
-    const d = WAYS[exit.dir] || (rim.flat ? at.t : WAYS.right), flip = exit.inside ? -1 : 1, across = [-d[1], d[0]];
+  // `q` is where on the line it leaves: when the line turns towards the exit
+  // further on, running alongside would take the exit across the line, so it
+  // turns away the same way as the line, parallel to it.
+  function exitSide(rim, at, exit, q) {
+    const flip = exit.inside ? -1 : 1;
+    let dir = exit.dir;
+    if (!dir && rim.flat && rim.turns && q !== undefined) {
+      const next = rim.turns.find(turn => turn > q + 1e-6), below = [-at.o[0] * flip, -at.o[1] * flip];
+      const ahead = next === undefined ? null : rim.at(next).t;
+      if (ahead && dot(ahead, below) > 0.5) dir = Object.keys(WAYS).find(way => dot(WAYS[way], ahead) > 0.99);
+    }
+    const d = WAYS[dir] || (rim.flat ? at.t : WAYS.right), across = [-d[1], d[0]];
     const size = { r: rim.r * (rim.flat ? EXIT_LINE : EXIT_CIRCLE), least: rim.r * (rim.flat ? EXIT_AWAY.line : EXIT_AWAY.circle) };
     if (!rim.flat) {
       const sign = (dot(at.o, across) > -0.05 ? 1 : -1) * flip;
@@ -280,7 +290,7 @@
     // Along the line or back the way it came, it runs below the line; across
     // it, its outside loops are ahead.
     const s = Math.abs(along) > 0.5 ? [-at.o[0] * flip, -at.o[1] * flip] : [at.t[0] * flip, at.t[1] * flip];
-    return Object.assign({ d, s, sign: flip, turn: along < 0.99, key: (exit.dir || '') + flip }, size);
+    return Object.assign({ d, s, sign: flip, turn: along < 0.99, key: (dir || '') + flip }, size);
   }
 
   /*
@@ -972,7 +982,7 @@
         // the steepest part of the curve moves out.
         const reached = new Map(), first = new Map(), turned = new Map();
         pt.body.kids.forEach(exit => {
-          const side = exitSide(rim, pt.at, exit), { s } = side, t = pt.at.t, plan = exitPlan(doc, exit, side.r);
+          const side = exitSide(rim, pt.at, exit, pt.q), { s } = side, t = pt.at.t, plan = exitPlan(doc, exit, side.r);
           const made = (own, curve) => {
             const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
             stroke(line, bezierPoints(curve, size));
@@ -1120,7 +1130,7 @@
         const at = rim.at(goal.f * rim.L);
         if (i === chain.length - 1) return { x: at.p[0], y: at.p[1], r: dotRadius(rim.r, DOT), flat: false };
         // An exit, where it would be without others on its side.
-        const exit = chain[++i], side = exitSide(rim, at, exit), plan = exitPlan(doc, exit, side.r);
+        const exit = chain[++i], side = exitSide(rim, at, exit, goal.f * rim.L), plan = exitPlan(doc, exit, side.r);
         const base = rim, up = rims.slice();
         // Off a circle, it passes around the loops on it as well.
         const extent = base.flat ? 0 : Math.max(base.r, ...kids.filter(k => !M.isCheckpoint(k)).map(k => {

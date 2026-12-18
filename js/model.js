@@ -910,7 +910,8 @@
   }
 
   // Start and goal of a level are fixed, everything between can happen in any
-  // order, and an enemy gives a choice. A pit midway sends the player back.
+  // order, and an enemy gives a choice. A pit midway sends the player back,
+  // and the line turns down at the castle gate.
   function levelDoc() {
     const coins = styled(Object.assign(loop('Coins', 'yellow'), { inside: true }), { pattern: 'dots' });
     const enemy = loop('Enemy', 'red', [
@@ -920,7 +921,7 @@
     const pit = exit('Fall in a pit', 'red', [loop('Lose a life', 'red'), point('Back to start')]);
     const level = loop('Level 1-1', 'blue', [
       point('Start'), run, point('Midway', [pit]),
-      styled(loop('Goal', 'aqua'), { gradient: 'center' }), point('Clear')
+      styled(loop('Goal', 'aqua'), { gradient: 'center' }), point('Castle gate', [], { dir: 'down' }), loop('Bonus room', 'yellow'), point('Clear')
     ]);
     return insert(createDoc(), level, { x: 0, y: 0, open: true });
   }
