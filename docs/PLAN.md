@@ -101,6 +101,8 @@
 - Proposed: a direction is set on a line on the canvas or an exit with arrows in the selection bar and Shift+arrow keys. A vertical line has its outside loops on its left; an exit without a direction runs along its line, or right off a circle.
 - Owner: picking a color for a line must show.
 - Proposed: an open line takes its color on its line, arrows, dots and name, in the tone that text of that color has.
+- Owner: lines that come later in the chain go over older ones; a line must not cut through a loop, and an exit's straight part extends to clear it.
+- Proposed: at a crossing with an exit, the line recorded later passes over; an exit that turns grows its straight part until its loops are clear of the rims it comes from (`clearOf`).
 - Owner: a line added to a checkpoint should continue the line, not branch.
 - Proposed: a line dropped on a checkpoint hands its content to the line after the checkpoint and lets the line go on past it (`through`, toggled with "Line goes on"); branches come only from "Add exit".
 - Proposed: exits leave below an open line. Off a circle they leave outward and turn to run right, above the circle from its upper half and below it otherwise, stacked past each other. They can be flipped. On an exit, outside loops and checkpoint names are away from the line it left and line labels toward it, as in the sketch.

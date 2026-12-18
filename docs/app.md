@@ -48,13 +48,14 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Directions
 
 - An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). Its outside loops are above it across the screen and left of it along it; its name stands before its start.
-- An exit with a direction turns to run that way: across its line it leaves forward and turns, back the way it came it turns round below it, and off a circle it passes around it. Choosing its direction again gives it back its usual way.
+- An exit with a direction turns to run that way: across its line it leaves forward and turns, back the way it came it turns round below it, and off a circle it passes around it. Its straight part grows until its loops clear the lines it came from. Choosing its direction again restores its usual way.
+- Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
 
 ### Exits
 
 - A checkpoint can have exits: open lines that leave it like a railway switch, run alongside its line, end in an end dot and never come back. An exit holds loops, checkpoints (the last one is its end) and exits, and has line labels. Its name, if any, stands after its end.
 - Exits run along their line: below an open line, and off a circle outward, then right, above or below it by the half they leave, or level on its right. "Other side" (`I`) flips one. On an exit, outside loops and checkpoint names face away from the line it left, line labels toward it.
-- Exits on one side fan out without crossing. Sub-loops never move for an exit: it moves away from them and other exits, up to four times its usual distance, then passes under them with a gap. The line it leaves does not grow. Sizes: `EXIT_` in `js/layout.js`.
+- Exits on one side fan out without crossing. Sub-loops never move for an exit: it moves away from them and other exits, up to four times its usual distance, then crosses them. The line it leaves does not grow. Sizes: `EXIT_` in `js/layout.js`.
 - "Add exit" (`E`) on a selected checkpoint adds one and opens the label of its first line. An exit taken out is an open line.
 - Removing a checkpoint removes its exits with a message; undo restores them.
 
@@ -99,13 +100,13 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - Shift+click or Ctrl+click adds a loop to the selection or takes it out, also on its line.
 - Shift+drag draws a marquee and Ctrl+drag (Cmd on a Mac) a lasso, anywhere, adding to the selection. They catch loops whose circle or whole open line is inside, sub-loops as loops of their own, but none under 4 pixels in radius.
-- Escape or a click on empty canvas clears the selection, or drops an outline being drawn.
+- Escape or a click on empty canvas clears the selection or an outline.
 - Moving, copying, cutting, duplicating and removing act on the outermost selected loops, since their sub-loops come along. Fills apply to every selected loop. Each action is one undo step. Everything that only makes sense for one loop is not offered.
-- A loop inside a prefab that is selected through two placements counts once.
+- A loop in a prefab selected through two placements counts once.
 - Dragging one of the selected loops moves all of them, lined up in drawing order and changing sides together. They form no branches with loops there, but a selected branch stays one. A slip within the first place does nothing.
 - On the canvas, free-standing loops keep their distances. Sub-loops among them find room next to the others.
 - If one of the loops cannot go somewhere, the whole drop or paste is refused.
-- Paste puts a group where it would put one loop. While several loops are selected, it goes behind them if they have the same parent, and onto the canvas otherwise.
+- Paste puts a group where it would put one loop; with several selected, behind them if they share a parent, else onto the canvas.
 
 ### Dragging
 
@@ -142,7 +143,7 @@ The selection bar and the keys offer the same for a selected sub-loop: "Add bran
 
 - Save and Open use the browser's file dialogs; without the File System Access API each save downloads a file.
 - The workspace is also kept in browser storage (`loop-tool.autosave`) after each change and on closing, and restored on the next start, without undo steps.
-- New and Open ask first if there are changes that were not saved to a file.
+- New and Open ask first if changes are not saved to a file.
 
 ## Data model
 
@@ -163,7 +164,7 @@ prefab     { id, open, label, color, pattern, gradient, lead, anyOrder, kids: [l
 - `inside` is the side of the rim. `fork` marks the second half of a branch, which directly follows the first half in `kids` and is on the other side. The label after the branch is the `after` of the first half. `pointsOf` in `js/model.js` groups kids into points. Only `insert`, `without`, `flipSide`, `pairWithNext` and `splitPair` change these fields, and they keep branches valid.
 - `after`, `inside`, `fork` and `dir` belong to the place of a loop, so placements of a prefab have their own.
 - A loop inside a prefab has one ID but appears once per placement, so on screen a loop is identified by its **path**, the loop IDs from the free-standing loop down to it.
-- Undo is a list of earlier documents.
+- Undo keeps earlier documents.
 
 ## File format
 
@@ -199,8 +200,8 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing; each end is a small filled shape in `tips`, because masks would be slow.
 - Coordinates become screen pixels in double precision before they reach SVG, and curves are split only on screen, which allows over twenty levels of nesting (`MAX_ZOOM` in `js/canvas.js`).
 - Functions for several loops in `js/model.js` take IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` starts a group drag.
-- Loops smaller than a pixel or off screen are not built, so heavily nested prefabs stay cheap.
-- While dragging or typing, `app.preview` holds a document that is shown but not committed.
+- Loops under a pixel or off screen are not built.
+- While dragging or typing, `app.preview` holds a shown, uncommitted document.
 - `hitTest` in `js/canvas.js` decides what a click or hover takes. It measures the distance to the drawn lines with `distanceToLine` and `distanceToRim` in `js/layout.js`. A marked line is the `line` of a loop selection, and `app.markedLine` returns it, or the selected line.
 
 ## Tests

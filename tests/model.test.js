@@ -1013,6 +1013,28 @@
     equal(JSON.parse(M.serialize(doc)).version, 5, 'without directions a file keeps its version');
   });
 
+  test('an exit passes over the earlier lines it crosses', () => {
+    // An exit off a sub-loop turns down across the line that holds the sub-loop.
+    const doc = M.setDirection(freeze(M.insert(M.createDoc(), loop('A', [loop('S', [loop('a'), exits(point('c'), [loop('X', [loop('y')])]), loop('b')])]), { x: 0, y: 0, open: true })), 'X', 'down');
+    const scene = draw(doc), line = scene.byKey.get('A'), exit = scene.byKey.get('A/S/c/X'), y = scene.byKey.get('A/S/c/X/y');
+    // Does a stroke pass within d of p? Straight stretches have few points, so
+    // this measures to its segments.
+    const near = (pts, p, d) => pts.some((q, i) => i && (() => {
+      const a = pts[i - 1], e = [q[0] - a[0], q[1] - a[1]], len = e[0] * e[0] + e[1] * e[1] || 1;
+      const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]) / len));
+      return Math.hypot(a[0] + e[0] * k - p[0], a[1] + e[1] * k - p[1]) < d;
+    })());
+    // Where the exit meets the height of the line.
+    const x = exit.rim.at(0).p[0], at = [x, line.C[1]];
+    ok(exit.rim.at(0).p[1] < line.C[1] && exit.rim.at(exit.rim.L).p[1] > line.C[1], 'the exit crosses the line');
+    ok(exit.strokes.some(pts => near(pts, at, 1)), 'the exit is whole there');
+    ok(!line.strokes.some(pts => near(pts, at, 2)), 'the line has a gap there');
+    // Its loop does not sit on the line: the exit runs on past it first.
+    ok(Math.abs(y.C[1] - line.C[1]) > 2.3 * y.r, 'the loop on the exit is clear of the line');
+    const spot = L.locate(doc, ['A', 'S', 'c', 'X', 'y']);
+    ok(Math.hypot(spot.x + 500 - y.C[0], spot.y + 400 - y.C[1]) < 1e-6, 'locate()');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

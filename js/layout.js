@@ -236,9 +236,9 @@
    * its distance from the checkpoint and `shift` how far it moves aside for
    * the exits before it.
    */
-  function turnExit(at, side, D, shift, plan) {
+  function turnExit(at, side, D, shift, plan, extra) {
     const { d, s } = side, back = dot(d, at.t) < -0.5;
-    const S = back ? add(at.p, s, 1.6 * D + shift) : add(add(add(at.p, at.t, D), d, EXIT_SWITCH * D), s, shift);
+    const S = add(back ? add(at.p, s, 1.6 * D + shift) : add(add(add(at.p, at.t, D), d, EXIT_SWITCH * D), s, shift), d, extra || 0);
     const length = back ? 2.4 * D + shift : 1.2 * Math.hypot(S[0] - at.p[0], S[1] - at.p[1]);
     return { rim: straightRim(S, d, s, plan.L, plan.r), curve: joint(at.p, at.t, 0, S, d, 0, length) };
   }
@@ -264,16 +264,53 @@
   // This works in the frame of the exit's direction d, so that it serves every
   // way an exit can run: x along d and y along s.
   const aroundCircle = (at, s, d) => !(dot(at.o, d) > 0.25 && dot(at.o, s) > -0.5);
-  function circleExit(rim, at, s, D, plan, extent, x, d) {
+  function circleExit(rim, at, s, D, plan, extent, x, d, extra) {
     d = d || WAYS.right;
     const rel = q => [dot([q[0] - rim.C[0], q[1] - rim.C[1]], d), dot([q[0] - rim.C[0], q[1] - rim.C[1]], s)];
     const P = rel(at.p), right = !aroundCircle(at, s, d);
     const y = right ? P[1] + D : extent + D, dy = Math.abs(y);
     const clear = dy < extent ? Math.sqrt(extent * extent - dy * dy) + 0.5 * D : -Infinity;
-    const lx = Math.max(x === undefined ? P[0] + EXIT_SWITCH * D : x, clear);
+    const lx = Math.max(x === undefined ? P[0] + EXIT_SWITCH * D : x, clear) + (extra || 0);
     const S = add(add(rim.C, d, lx), s, y), length = Math.hypot(S[0] - at.p[0], S[1] - at.p[1]);
     return { rim: straightRim(S, d, s, plan.L, plan.r), curve: joint(at.p, at.o, 0, S, d, 0, length), x: lx };
   }
+
+  /*
+   * An exit that turns away from its line can run back across the lines it
+   * came from. Its straight part then grows, `extra` along its direction,
+   * until none of its loops sits on one of those lines. `make(extra)` gives
+   * the exit's rim and switch; `lines` are the rims of the loops it comes
+   * from.
+   */
+  function clearOf(doc, exit, plan, lines, make) {
+    const M = Loops.model, kids = M.bodyOf(doc, exit).kids;
+    const goals = arrange(doc, kids, 'line', isRing(doc, exit), plan.span, true).goals;
+    const loops = kids.filter(k => !M.isCheckpoint(k)).map(k => {
+      const goal = goals.get(k.id), full = M.bodyOf(doc, k).kids.some(sub => !sub.inside);
+      return { goal, grow: full ? 2.3 : 1.3 };
+    });
+    let made = make(0);
+    if (!loops.length || !lines.length) return made;
+    const crosses = ({ rim }) => loops.some(({ goal, grow }) => {
+      const at = rim.at(goal.f * rim.L), C = add(at.p, at.o, goal.h * rim.r), R = goal.s * rim.r * grow + 0.5 * rim.r;
+      return lines.some(line => {
+        if (!line.flat) return Math.abs(Math.hypot(C[0] - line.C[0], C[1] - line.C[1]) - line.r) < R;
+        const a = line.at(0).p, t = line.at(0).t, rel = [C[0] - a[0], C[1] - a[1]], along = dot(rel, t);
+        return along > -R && along < line.L + R && Math.abs(rel[0] * t[1] - rel[1] * t[0]) < R;
+      });
+    });
+    const step = 0.25 * plan.r;
+    for (let extra = step; crosses(made) && extra < 3 * plan.L; extra += step) made = make(extra);
+    return made;
+  }
+
+  // The rims of a record and the loops it lies in, which an exit of it stays
+  // clear of.
+  const rimsUp = rec => {
+    const out = [];
+    for (let r = rec; r; r = r.parent) if (r.rim) out.push(r.rim);
+    return out;
+  };
 
   function rootRim(C, z, open, angle, dir) {
     return open ? lineRim(C, z, dir) : circleRim(C, RING * z, angle, 1, 2 * PI * RING * z);
@@ -468,55 +505,79 @@
   }
 
   /*
-   * Where an exit crosses another line, it passes under it: its own line has a
-   * gap there. Its start, where it leaves its checkpoint along the line, and
-   * the lines of its own sub-loops are not crossings.
+   * Where an exit crosses another line, the line that comes later in the
+   * drawing passes over the earlier one, which has a gap there. An exit comes
+   * after the line it leaves and everything on it, so it passes over them.
+   * Its start, where it leaves its checkpoint, and the lines of its own
+   * sub-loops are not crossings.
    */
   function cutExits(group) {
     const exits = group.loops.filter(rec => rec.exit && rec.strokes.length);
     if (!exits.length) return;
+    const order = new Map(group.loops.map((rec, i) => [rec, i]));
     const box = pts => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
     const meet = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+    // Each stroke with the distance along it of every point, and the cuts in it.
+    const lines = new Map();
+    const linesOf = rec => {
+      if (!lines.has(rec)) {
+        lines.set(rec, ['strokes', 'ringLine'].flatMap(list => rec[list].map((pts, index) => {
+          const along = [0];
+          for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+          return { rec, list, index, pts, along, box: box(pts), cuts: [] };
+        })));
+      }
+      return lines.get(rec);
+    };
+    const done = new Set();
     exits.forEach(rec => {
-      const others = [];
+      const start = rec.parent.C, clear = 4 + 2 * rec.parent.r;
       group.loops.forEach(other => {
         if (other === rec || other.point || other.key.startsWith(rec.key + '/')) return;
-        other.strokes.concat(other.ringLine).forEach(pts => others.push({ pts, box: box(pts) }));
-      });
-      const start = rec.parent.C, clear = 4 + 2 * rec.parent.r, gap = 1.6 * lineWidth(rec.r) + 2.5;
-      rec.strokes = rec.strokes.flatMap(pts => {
-        const own = box(pts), cuts = [];
-        let length = 0;
-        for (let i = 1; i < pts.length; i++) {
-          const a = pts[i - 1], b = pts[i], step = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          others.forEach(other => {
-            if (!meet(own, other.box)) return;
-            for (let j = 1; j < other.pts.length; j++) {
-              const c = other.pts[j - 1], d = other.pts[j];
+        const pair = order.get(rec) < order.get(other) ? rec.key + '|' + other.key : other.key + '|' + rec.key;
+        if (done.has(pair)) return;
+        done.add(pair);
+        const later = order.get(rec) > order.get(other) ? rec : other, gap = 1.6 * lineWidth(later.r) + 2.5;
+        linesOf(rec).forEach(mine => linesOf(other).forEach(theirs => {
+          if (!meet(mine.box, theirs.box)) return;
+          for (let i = 1; i < mine.pts.length; i++) {
+            const a = mine.pts[i - 1], b = mine.pts[i];
+            for (let j = 1; j < theirs.pts.length; j++) {
+              const c = theirs.pts[j - 1], d = theirs.pts[j];
               if (!segmentsCross(a, b, c, d)) continue;
-              // Where along a to b the other line crosses.
+              // Where the two cross, as a share of each segment.
               const e = [b[0] - a[0], b[1] - a[1]], f = [d[0] - c[0], d[1] - c[1]], den = e[0] * f[1] - e[1] * f[0];
               const k = ((c[0] - a[0]) * f[1] - (c[1] - a[1]) * f[0]) / den, x = [a[0] + e[0] * k, a[1] + e[1] * k];
-              if (Math.hypot(x[0] - start[0], x[1] - start[1]) > clear) cuts.push(length + k * step);
+              if (Math.hypot(x[0] - start[0], x[1] - start[1]) <= clear) continue;
+              if (later === rec) {
+                const m = ((c[0] - a[0]) * e[1] - (c[1] - a[1]) * e[0]) / den;
+                theirs.cuts.push({ at: theirs.along[j - 1] + m * (theirs.along[j] - theirs.along[j - 1]), gap });
+              } else mine.cuts.push({ at: mine.along[i - 1] + k * (mine.along[i] - mine.along[i - 1]), gap });
             }
-          });
-          length += step;
-        }
-        if (!cuts.length) return [pts];
-        // Keeps the parts of the line outside the gaps.
-        const pieces = [];
-        let piece = [pts[0]], at = 0;
-        const inGap = s => cuts.some(c => Math.abs(s - c) < gap);
-        for (let i = 1; i < pts.length; i++) {
-          const a = pts[i - 1], b = pts[i], step = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(step / 1.5));
-          for (let m = 1; m <= n; m++) {
-            const q = [a[0] + (b[0] - a[0]) * m / n, a[1] + (b[1] - a[1]) * m / n];
-            if (inGap(at + step * m / n)) { if (piece.length > 1) pieces.push(piece); piece = []; } else piece.push(q);
           }
-          at += step;
+        }));
+      });
+    });
+    // Keeps the parts of each cut line outside the gaps.
+    const pieces = ({ pts, cuts }) => {
+      const out = [];
+      let piece = [pts[0]], at = 0;
+      const inGap = s => cuts.some(c => Math.abs(s - c.at) < c.gap);
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], step = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(step / 1.5));
+        for (let m = 1; m <= n; m++) {
+          const q = [a[0] + (b[0] - a[0]) * m / n, a[1] + (b[1] - a[1]) * m / n];
+          if (inGap(at + step * m / n)) { if (piece.length > 1) out.push(piece); piece = []; } else piece.push(q);
         }
-        if (piece.length > 1) pieces.push(piece);
-        return pieces;
+        at += step;
+      }
+      if (piece.length > 1) out.push(piece);
+      return out;
+    };
+    lines.forEach((list, rec) => {
+      if (!list.some(line => line.cuts.length)) return;
+      ['strokes', 'ringLine'].forEach(name => {
+        rec[name] = list.filter(line => line.list === name).flatMap(line => (line.cuts.length ? pieces(line) : [line.pts]));
       });
     });
   }
@@ -854,7 +915,8 @@
           };
           if (side.turn) {
             // Exits that turn the same way stand side by side.
-            const shift = turned.get(side.key) || 0, { rim: own, curve } = turnExit(pt.at, side, side.least, shift, plan);
+            const shift = turned.get(side.key) || 0;
+            const { rim: own, curve } = clearOf(doc, exit, plan, rimsUp(rec), extra => turnExit(pt.at, side, side.least, shift, plan, extra));
             turned.set(side.key, shift + plan.near + plan.far + EXIT_GAP * plan.r);
             made(own, curve);
             return;
@@ -866,7 +928,9 @@
             // Exits of different checkpoints that run the same way stack.
             const key = side.d.join() + side.sign, passes = aroundCircle(pt.at, s, side.d);
             if (passes && around.has(key)) D = Math.max(D, around.get(key) + plan.near + EXIT_GAP * plan.r);
-            const { rim: own, curve, x } = circleExit(rim, pt.at, s, D, plan, extent, first.get(key), side.d);
+            const { rim: own, curve, x } = exit.dir
+              ? clearOf(doc, exit, plan, rimsUp(rec), extra => circleExit(rim, pt.at, s, D, plan, extent, first.get(key), side.d, extra))
+              : circleExit(rim, pt.at, s, D, plan, extent, first.get(key), side.d);
             if (passes) around.set(key, D + plan.far);
             if (!first.has(key)) first.set(key, x);
             made(own, curve);
@@ -972,22 +1036,34 @@
     const root = M.findRoot(doc, path[0]);
     let kind = root.open ? 'line' : 'ring';
     let rim = rootRim([root.x, root.y], 1, root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir), span;
+    // The rims so far, which exits stay clear of.
+    const rims = [rim];
     for (let i = 1; i < chain.length; i++) {
-      const kid = chain[i], goal = arrange(doc, M.bodyOf(doc, chain[i - 1]).kids, kind, isRing(doc, chain[i - 1]), span, span !== undefined).goals.get(kid.id);
+      const kid = chain[i], kids = M.bodyOf(doc, chain[i - 1]).kids;
+      const goals = arrange(doc, kids, kind, isRing(doc, chain[i - 1]), span, span !== undefined).goals, goal = goals.get(kid.id);
       if (M.isCheckpoint(kid)) {
         const at = rim.at(goal.f * rim.L);
         if (i === chain.length - 1) return { x: at.p[0], y: at.p[1], r: dotRadius(rim.r, DOT), flat: false };
         // An exit, where it would be without others on its side.
         const exit = chain[++i], side = exitSide(rim, at, exit), plan = exitPlan(doc, exit, side.r);
-        rim = side.turn ? turnExit(at, side, side.least, 0, plan).rim
-          : rim.flat ? exitRim(at, rim.bend, side.s, side.least, EXIT_SWITCH * side.least, plan).rim
-            : circleExit(rim, at, side.s, side.least, plan, rim.r, undefined, side.d).rim;
+        const base = rim, up = rims.slice();
+        // Off a circle, it passes around the loops on it as well.
+        const extent = base.flat ? 0 : Math.max(base.r, ...kids.filter(k => !M.isCheckpoint(k)).map(k => {
+          const g = goals.get(k.id), on = base.at(g.f * base.L), C = add(on.p, on.o, g.h * base.r);
+          return Math.hypot(C[0] - base.C[0], C[1] - base.C[1]) + g.s * base.r * (M.bodyOf(doc, k).kids.some(sub => !sub.inside) ? 2.3 : 1.15);
+        }));
+        rim = side.turn ? clearOf(doc, exit, plan, up, extra => turnExit(at, side, side.least, 0, plan, extra)).rim
+          : base.flat ? exitRim(at, base.bend, side.s, side.least, EXIT_SWITCH * side.least, plan).rim
+            : exit.dir ? clearOf(doc, exit, plan, up, extra => circleExit(base, at, side.s, side.least, plan, extent, undefined, side.d, extra)).rim
+              : circleExit(base, at, side.s, side.least, plan, extent, undefined, side.d).rim;
+        rims.push(rim);
         kind = 'line';
         span = plan.span;
         continue;
       }
       span = undefined;
       rim = curl(rim, goal.f * rim.L, goal.s * rim.r, goal.h * rim.r, goal.n * rim.r, kid.inside, isRing(doc, kid), false).rim;
+      rims.push(rim);
       kind = 'curl';
     }
     return { x: rim.C[0], y: rim.C[1], r: rim.r, flat: !!rim.flat };
