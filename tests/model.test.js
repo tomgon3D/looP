@@ -1092,6 +1092,17 @@
     ok(Math.hypot(spot.x + 500 - Y.C[0], spot.y + 400 - Y.C[1]) < 1, 'locate()');
   });
 
+  test('the stretches of an open line between its points are equally long', () => {
+    const lengths = kids => {
+      const doc = freeze(M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true }));
+      return draw(doc).byKey.get('A').stretches.map(s => s.b - s.a);
+    };
+    const same = (list, what) => ok(list.length > 1 && Math.max(...list) - Math.min(...list) < 1e-6, what + ': ' + list.map(Math.round));
+    same(lengths([point('s'), loop('B', [loop('C')]), point('m'), point('e')]), 'start, loop, checkpoint, end');
+    same(lengths([loop('B'), loop('C')]), 'loops without checkpoints');
+    same(lengths([point('s'), loop('B'), loop('C', [], { inside: true, fork: true }), loop('D'), point('e')]), 'with a branch');
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

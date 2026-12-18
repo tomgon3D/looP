@@ -8,7 +8,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - Any number of free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
 - Wheel zooms at the pointer. Dragging the background pans, as do the middle button and Space. `0` ("Show all") fits everything, `F` the selection.
-- Sub-loops attach to points spread evenly on the rim and shrink as points are added. Changes are animated, unless the system asks for reduced motion.
+- Sub-loops attach to points spread evenly on the rim (on a line, with equal stretches between, `evenStretches`) and shrink as points are added. Changes animate unless the system asks for reduced motion.
 - Loop names, arrows and line labels appear when there is room. A line label that would cover other text slides along its line or moves inward, and is hidden only if no place is free.
 
 ### Lines and color
@@ -194,7 +194,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
 - The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
-- `arrange` in `js/layout.js` gives checkpoints `DOT_ROOM` of a slot and pins them to open lines' ends; they become scene records of kind `point`. Dragging still assumes even slots, so near checkpoints the preview may differ slightly from the pointer.
+- `arrange` in `js/layout.js` sizes checkpoints by `DOT_ROOM` and pins them to open lines' ends; they become records of kind `point`. Dragging assumes even slots, so the preview may differ a little.
 - `exits` in `buildScene` places exit lines on a `straightRim` after their checkpoint's rim (`exitSide`, `turnExit`, `circleExit`), and `cutExits` cuts their crossings. Exits are records with `exit` set, children of their checkpoint. `WAYS` holds the directions.
 - `drawFill` in `js/render.js` draws a fill, gradient and pattern, with a `<pattern>` and gradient per loop whose IDs carry a prefix per renderer. `hue` names a color's classes and adds a custom color's rules.
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing; each end is a small filled shape in `tips`, because masks would be slow.

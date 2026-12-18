@@ -148,9 +148,34 @@
       const n = ring ? Math.min(look.neck * s, look.share * spacing) : own ? Math.min(look.ownNeck * s, 0.47 * spacing) : NECK * s;
       goals.set(k.id, { f: slotAt(where[i], kind), s, h: lift * s * (k.inside ? -1 : 1), n });
     }));
+    if (kind === 'line') evenStretches(points, goals, dot, atStart, atEnd, span || SPAN);
     // How far an inside loop and its sub-loops reach from its center toward the
     // parent's, in its own radii.
     return { points, goals, extent: full ? 2.2 : 1 };
+  }
+
+  /*
+   * On an open line, the stretches of line that show between its points are
+   * all equally long: from the start to the first loop, between loops and
+   * checkpoints, and from the last one to the end. Each point covers some of
+   * the line, a loop the foot of its curl and a checkpoint its dot, as a
+   * share of the line's length L = span radii. Where the points need more
+   * than the line has, the places from their weights stay.
+   */
+  function evenStretches(points, goals, dot, atStart, atEnd, span) {
+    const count = points.length;
+    if (!count) return;
+    const half = points.map(point => (dot(point) ? 1.6 * DOT_SIZE : Math.max(...point.loops.map(k => goals.get(k.id).n))) / span);
+    // The parts in a row: the start of the line, the points and its end. A
+    // checkpoint pinned to an end is that end.
+    const parts = (atStart(0) ? [] : [0]).concat(half, atEnd(count - 1) ? [] : [0]);
+    const covered = parts.reduce((sum, h, i) => sum + (i > 0 ? h : 0) + (i < parts.length - 1 ? h : 0), 0);
+    const gap = (1 - covered) / (parts.length - 1);
+    if (!(gap > 0)) return;
+    let x = 0;
+    const at = parts.map((h, i) => (i === 0 ? 0 : (x += parts[i - 1] + gap + h)));
+    const offset = atStart(0) ? 0 : 1;
+    points.forEach((point, i) => point.loops.forEach(k => { goals.get(k.id).f = at[i + offset]; }));
   }
 
   // The position of a slot as a fraction of the rim's length, from its place x
