@@ -903,10 +903,14 @@
     return Object.assign({ id, label, color }, fill, one);
   };
 
-  // What the tool shows when it starts without a workspace to restore: the
-  // smallest line that shows checkpoints, a loop and a sub-loop.
+  // What the tool shows when it starts without a workspace to restore: a small
+  // line that shows checkpoints, a loop with a branch of sub-loops, and an
+  // exit that leads to another end.
   function startDoc() {
-    return insert(createDoc(), loop('', '', [point('Start'), loop('Loop', '', [loop('Sub Loop')]), point('End')]), { x: 0, y: 0, open: true });
+    const main = loop('Loop', 'aqua', [loop('Sub Loop', 'yellow'), Object.assign(loop('Branched Sub Loop', 'sky'), { inside: true, fork: true })]);
+    const other = exit('', '', [point('Alternate End', [], { color: 'red' })]);
+    const line = loop('Basic Gameplay', '', [point('Start', [], { color: 'green' }), main, point('', [other]), point('End', [], { color: 'blue' })]);
+    return insert(createDoc(), line, { x: 0, y: 0, open: true });
   }
 
   // Start and goal of a level are fixed, everything between can happen in any

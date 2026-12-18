@@ -1135,10 +1135,10 @@
     ok(line.flat);
   });
 
-  test('the start-up scene is a line from Start to End with a loop and a sub-loop', () => {
+  test('the start-up scene is a line from Start to End with a loop, a branch and an exit', () => {
     const doc = M.startDoc(), root = doc.roots[0];
-    ok(root.open && doc.roots.length === 1);
-    equal(M.bodyOf(doc, root.loop).kids.map(k => (k.checkpoint ? '.' : '') + k.label + (k.kids.length ? '(' + k.kids.map(s => s.label).join() + ')' : '')), ['.Start', 'Loop(Sub Loop)', '.End']);
+    ok(root.open && doc.roots.length === 1 && root.loop.label === 'Basic Gameplay');
+    equal(M.bodyOf(doc, root.loop).kids.map(k => (k.checkpoint ? '.' : '') + k.label + (k.kids.length ? '(' + k.kids.map(s => s.label).join() + ')' : '')), ['.Start', 'Loop(Sub Loop,Branched Sub Loop)', '.()', '.End']);
     const scene = draw(doc), line = scene.roots[0].loops[0], end = scene.loops.find(r => r.loop.label === 'End');
     ok(line.started && line.ended && end.q === line.rim.L, 'the checkpoints are its start and end');
   });

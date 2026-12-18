@@ -115,6 +115,8 @@
 - Proposed: the name of an exit that ends in a checkpoint stands past that dot's actual size, which grows with the zoom, instead of a fixed distance that let the dot cover it. 
 - Owner: added a sub loop (on an exit) and it appeared facing down; "Move below" moved it up and "Move above" moved it back down, which is backwards. And the loop cuts through the other line when it shouldn't.
 - Proposed: on a line the button names the screen side the loop goes to (above, below, left or right), read from the drawn line, so exits and turned lines get it right. An exit runs far enough from its line for loops on its near side to stay clear.
+- Owner: make this the new start scene (screenshot: the line Basic Gameplay with Start, Loop with Sub Loop and Branched Sub Loop, a checkpoint with an exit to Alternate End, and End).
+- Proposed: `startDoc` builds that scene, colors matched to the palette by eye: Start green, Loop aqua, Sub Loop yellow, Branched Sub Loop sky, Alternate End red, End blue.
 - Owner: these two lines (from the start to a loop, and from the loop to the next checkpoint) should be the same length.
 - Proposed: on an open line, the stretches of line that show between the start, its points and its end are all equally long, counting the foot of each loop's curl and each dot. Where the points need more than the line has, the weighted places stay.
 - Owner: the loop appearing above (on the exit) should be the default.
