@@ -69,8 +69,7 @@
     zoomOut: () => canvas.zoom(1 / 1.5),
     fit: () => canvas.fitAll(),
     help: () => $('help').showModal(),
-    addCircle: () => app.addFree(false),
-    addLine: () => app.addFree(true),
+    basic: () => { app.commit(M.startDoc(), null); canvas.reset(); },
     example: () => { app.commit(M.exampleDoc(), null); canvas.reset(); },
     level: () => { app.commit(M.levelDoc(), null); canvas.reset(); }
   };
