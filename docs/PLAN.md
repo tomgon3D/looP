@@ -111,6 +111,8 @@
 - Proposed: a checkpoint without exits can stand on its own: from the library with nothing selected, or dragged off a line. It has no exits or checkpoints of its own; a line dropped on it starts there. Files with one need version 6, because older versions turn it into a loop.
 - Owner: the start-up scene should be a line with checkpoints Start and End, a loop named Loop in the middle and a sub-loop named Sub Loop.
 - Proposed: shown when there is no workspace to restore; New still starts empty.
+- Owner: this checkpoint seems to have two labels and one disappears when zooming in unless there is a mouse over.
+- Proposed: the name of an exit that ends in a checkpoint stands past that dot's actual size, which grows with the zoom, instead of a fixed distance that let the dot cover it. Whether an exit's name should stand at its start instead, away from the end checkpoint's own name, is open.
 - Owner (on an exit drawn across its line where the line turns after it): fix it.
 - Proposed: an exit without a way of its own, on a line that turns towards its side further on, turns that same way right away and runs parallel to the line.
 - Owner: update the example scenes with all the new additions that were made since they were created.

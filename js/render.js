@@ -500,8 +500,10 @@
     if (rec.point) return rec.nameAt || pointSpot(rec);
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
     if (rec.exit) {
-      // After the end dot, or after the checkpoint that ends the exit.
-      const { p, t } = rec.rim.at(rec.rim.L), d = rec.ended ? 4 + POINT_TEXT : 10;
+      // After the end dot, or after the checkpoint that ends the exit. That
+      // dot grows with the zoom, so the name keeps clear of its actual size.
+      const end = rec.ended && rec.subs.find(sub => sub.point && sub.q >= rec.rim.L - 1e-6);
+      const { p, t } = rec.rim.at(rec.rim.L), d = end ? end.r + 4 + POINT_TEXT : 10;
       return { x: p[0] + t[0] * d, y: p[1] + t[1] * d, anchor: t[0] < -0.3 ? 'end' : 'start' };
     }
     const first = rec.rim.at(0);
