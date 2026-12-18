@@ -99,12 +99,9 @@
   function restore() {
     let stored = null;
     try { stored = localStorage.getItem(KEY); } catch (error) { /* Without storage the app starts empty. */ }
-    if (!stored) {
-      // A first start shows a small line to begin from.
-      app.load(M.startDoc());
-      Loops.canvas.reset();
-      return;
-    }
+    // A first start shows the empty canvas, whose splash offers scenes to
+    // begin from.
+    if (!stored) return;
     try {
       const data = JSON.parse(stored), { doc, view } = M.parse(data.file);
       app.load(doc, data.name, !data.dirty);

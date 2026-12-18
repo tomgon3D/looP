@@ -142,8 +142,8 @@ The bar and keys do the same for a selected sub-loop: "Add branch" (`B`) adds an
 ### Files and autosave
 
 - Save and Open use the browser's file dialogs; without the File System Access API each save downloads a file.
-- The workspace is kept in browser storage (`loop-tool.autosave`) on each change and on closing and restored on start without undo steps; else Basic Scene.
-- New and Open warn of unsaved changes. New shows the splash: Basic Scene (`startDoc`) or an example.
+- The workspace is kept in browser storage (`loop-tool.autosave`) on each change and close, restored without undo steps on start, else the splash.
+- New and Open warn of unsaved changes. New shows the splash: Basic Scene (`startDoc`), examples.
 
 ## Data model
 

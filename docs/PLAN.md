@@ -115,6 +115,8 @@
 - Proposed: the name of an exit that ends in a checkpoint stands past that dot's actual size, which grows with the zoom, instead of a fixed distance that let the dot cover it. 
 - Owner: added a sub loop (on an exit) and it appeared facing down; "Move below" moved it up and "Move above" moved it back down, which is backwards. And the loop cuts through the other line when it shouldn't.
 - Proposed: on a line the button names the screen side the loop goes to (above, below, left or right), read from the drawn line, so exits and turned lines get it right. An exit runs far enough from its line for loops on its near side to stay clear.
+- Owner: the first start should also show the splash screen.
+- Proposed: with nothing stored, the tool starts on the empty canvas and its splash.
 - Owner: New should (show) the splash screen, but remove the circle and new line buttons and instead add a Basic Scene button which will be this scene.
 - Proposed: New stays an empty workspace, whose splash offers Basic Scene, the example and the level example; circles and lines come from the library.
 - Owner: make this the new start scene (screenshot: the line Basic Gameplay with Start, Loop with Sub Loop and Branched Sub Loop, a checkpoint with an exit to Alternate End, and End).
