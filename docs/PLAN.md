@@ -115,6 +115,8 @@
 - Proposed: the name of an exit that ends in a checkpoint stands past that dot's actual size, which grows with the zoom, instead of a fixed distance that let the dot cover it. 
 - Owner: added a sub loop (on an exit) and it appeared facing down; "Move below" moved it up and "Move above" moved it back down, which is backwards. And the loop cuts through the other line when it shouldn't.
 - Proposed: on a line the button names the screen side the loop goes to (above, below, left or right), read from the drawn line, so exits and turned lines get it right. An exit runs far enough from its line for loops on its near side to stay clear.
+- Owner: the loop appearing above (on the exit) should be the default.
+- Proposed: "Add sub-loop" on an exit puts the new loop where loops sit on any line, above it across the screen and left of it along it, whichever side of the exit that is. A drag still puts it where the pointer is.
 - Owner: hitting "Line goes on" on this checkpoint (alone at the end of a line) completely flips the whole thing, which is wrong.
 - Proposed: a lone checkpoint at the end that the line goes on past stays on the line, in its middle, instead of jumping to the start.
 - Owner: a line's label should sit next to it when vertical and under it when horizontal.

@@ -236,8 +236,22 @@
   app.addSub = () => {
     if (!app.current()) return;
     const before = app.selection, after = before.type === 'loop' ? before : null;
-    if (place(app.doc, [{ loop: M.createLoop() }])) Loops.editor.open(app.selection, after);
+    const { parentPath } = targetFor(app.doc), loop = M.createLoop();
+    // On an exit, a new loop goes where loops sit on any line: above it when
+    // it runs across the screen, left of it when it runs up or down.
+    if (parentPath && M.isExit(app.doc, lastOf(parentPath))) loop.inside = screenInside(parentPath);
+    if (place(app.doc, [{ loop }])) Loops.editor.open(app.selection, after);
   };
+
+  // Whether a loop on the line at this path has to be inside to sit above it,
+  // or left of it, as seen on the screen. An exit has its outside away from the
+  // line it leaves, which can be either.
+  function screenInside(path) {
+    const rec = Loops.canvas.scene && Loops.canvas.scene.byKey.get(path.join('/'));
+    if (!rec || !rec.flat) return false;
+    const { t, o } = rec.rim.at(0), up = Math.abs(t[0]) > 0.5 ? [0, -1] : [-1, 0];
+    return o[0] * up[0] + o[1] * up[1] < 0;
+  }
 
   // Adds a checkpoint and asks for its name: at the selected or marked line,
   // behind the selected sub-loop or checkpoint, at the end of the selected
