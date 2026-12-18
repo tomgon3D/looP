@@ -385,7 +385,6 @@
       if (app.canTurn()) row.append(...wayButtons(loop, !root));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
-        if (root.open) shape.title = 'The color of an open line shows once it is a circle';
         row.append(shape);
       }
       if (loop.prefab) {

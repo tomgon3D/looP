@@ -15,8 +15,8 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - Curves join without visible corners (position, direction and curvature match).
 - At the foot of a sub-loop, the way in passes below the way out, with an even gap of 0.8 line widths, except on loops under 12 pixels in radius; highlights do the same.
-- The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. On a ring, it covers the whole disc and the areas between the ring and the crossings outside it. Open lines have no color.
-- Clicking or dragging anywhere on that area takes the loop.
+- The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. On a ring, it covers the whole disc and the areas between the ring and the crossings outside it. An open line takes it on its line, arrows, dots and name.
+- Clicking or dragging on that area takes the loop.
 
 ### Fills
 
@@ -31,7 +31,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - A click within 8 pixels of a line counts as a click on it, at every zoom. Where a sub-loop's line still runs along its parent's rim, it is the parent's line. A click inside a small loop never takes its parent's line, and the inside of a loop under 8 pixels reaches 8 pixels from its center.
 - A click on a line selects the loop that the line belongs to: the open line, the circle or the sub-loop. It never starts typing.
 - A click on or near a stretch that can carry a label marks it, with a stronger glow than its loop, and the bar offers "Label line" or "Edit line label". Rings and the gray part of an open any-order line have none.
-- Hovering shows what a click would select: a faint glow, and "+ label" on the stretch. Over a label, the pointer is a text cursor.
+- Hovering shows what a click selects: a faint glow, and "+ label" on the stretch. Over a label, the pointer is a text cursor.
 
 ### Checkpoints
 
@@ -126,7 +126,7 @@ The selection bar and the keys offer the same for a selected sub-loop: "Add bran
 - While the copied loop or the latest copy is still selected, paste puts the next copy beside it instead of inside it. Duplicate (Ctrl+D) does the same. Beside half of a branch means behind the whole branch, as a step of its own.
 - A copy keeps its side. Half of a branch is copied as a single loop, without the label of the line after the branch.
 - Copies go through the system clipboard as JSON with the prefabs they use, so they paste into another window. The toolbar's Paste button knows only copies from the same window.
-- Text fields keep their own clipboard and undo, but a copied loop pasted into one is inserted, and Ctrl+Z in an unchanged field undoes the drawing.
+- Text fields keep their own clipboard and undo, but a copied loop pasted into one is inserted; Ctrl+Z in an unchanged field undoes the drawing.
 
 ### Library
 

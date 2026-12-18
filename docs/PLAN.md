@@ -76,7 +76,7 @@
 - Owner: loops are rearranged by drag and drop.
 - Owner: copy, cut and paste.
 - Proposed: free-standing loops share one base size. Dragging a sub-loop to empty canvas makes it free-standing.
-- Proposed: an open line dropped on a parent curls into a sub-loop. Its first and last stretches keep their labels. It can be given a color that shows only once it is curled.
+- Proposed: an open line dropped on a parent curls into a sub-loop. Its first and last stretches keep their labels. Its color shows on its line, and fills it once it is curled.
 - Proposed: a closed circle opens where it attaches. The stretch that splits keeps its label on the first half.
 - Proposed: paste inserts at a selected line, appends to a selected loop, or makes a free-standing loop when nothing is selected. The whole subtree is always taken.
 - Proposed: while the copied loop or its latest copy is still selected, paste puts the copy next to it instead of inside it. A linked placement could not be pasted into itself.
@@ -99,6 +99,8 @@
 - Owner: exits run left to right, not off in any direction.
 - Owner: options for the direction any line runs: up, down, left, right.
 - Proposed: a direction is set on a line on the canvas or an exit with arrows in the selection bar and Shift+arrow keys. A vertical line has its outside loops on its left; an exit without a direction runs along its line, or right off a circle.
+- Owner: picking a color for a line must show.
+- Proposed: an open line takes its color on its line, arrows, dots and name, in the tone that text of that color has.
 - Owner: a line added to a checkpoint should continue the line, not branch.
 - Proposed: a line dropped on a checkpoint hands its content to the line after the checkpoint and lets the line go on past it (`through`, toggled with "Line goes on"); branches come only from "Add exit".
 - Proposed: exits leave below an open line. Off a circle they leave outward and turn to run right, above the circle from its upper half and below it otherwise, stacked past each other. They can be flipped. On an exit, outside loops and checkpoint names are away from the line it left and line labels toward it, as in the sketch.

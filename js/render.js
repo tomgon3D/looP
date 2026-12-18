@@ -242,26 +242,29 @@
         else if (ui.selected && ui.selected.has(rec.key)) this.drawGlow(group, rec, 'selected', 7, ring);
         else if (rec.key === ui.hoverLoop) this.drawGlow(group, rec, 'near', 7, ring);
         else if (ui.linked && rec.loop.prefab === ui.linked) this.put(group, 'glow', 'l' + rec.key, 'path', { d, class: 'glow linked' });
+        // An open line has no area to fill, so its color is that of its line,
+        // in the tone that text of that color has.
+        const tone = rec.flat && rec.body.color ? hue(rec.body.color) : '', ink = tone ? 'ink-' + tone : 'ink';
         this.put(group, 'line', rec.key, 'path', {
-          d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(lineWidth(rec.r))
+          d: own, class: rec.held ? 'line held' : 'line', 'stroke-width': num(lineWidth(rec.r)), style: tone && !rec.held ? 'stroke: var(--ink-' + tone + ')' : ''
         });
-        if (rec.tips.length && !rec.held) this.put(group, 'line', 'u' + rec.key, 'path', { d: tipsOf(rec.tips), class: 'ink' });
+        if (rec.tips.length && !rec.held) this.put(group, 'line', 'u' + rec.key, 'path', { d: tipsOf(rec.tips), class: ink });
         if (ring) this.drawRing(group, rec, ring);
         rec.forks.forEach((fork, i) => {
           if (fork.r < 3) return;
           this.put(group, 'mark', 'f' + i + rec.key, 'circle', { class: 'fork', cx: num(fork.p[0]), cy: num(fork.p[1]), r: num(clamp(fork.r * 0.16, 1.5, 5)) });
         });
-        rec.arrows.forEach((arrow, i) => this.drawArrow(group, 'mark', 'a' + i + rec.key, arrow, Math.min(8, rec.r * 0.17), 'ink'));
+        rec.arrows.forEach((arrow, i) => this.drawArrow(group, 'mark', 'a' + i + rec.key, arrow, Math.min(8, rec.r * 0.17), ink));
         // A checkpoint at the start takes the place of the start dot.
         if (rec.flat && !rec.started) {
           const p = rec.rim.at(0).p, r = clamp(rec.r * 0.04, 1, 3.5);
-          this.put(group, 'mark', 'dot' + rec.key, 'circle', { class: 'ink', cx: num(p[0]), cy: num(p[1]), r: num(r) });
+          this.put(group, 'mark', 'dot' + rec.key, 'circle', { class: ink, cx: num(p[0]), cy: num(p[1]), r: num(r) });
         }
         // An exit leaves its checkpoint and ends in a dot of its own, unless a
         // checkpoint ends it.
         if (rec.exit && !rec.ended) {
           const p = rec.rim.at(rec.rim.L).p, r = clamp(this.exitDot(rec), 1, 3.5);
-          this.put(group, 'mark', 'end' + rec.key, 'circle', { class: 'ink', cx: num(p[0]), cy: num(p[1]), r: num(r) });
+          this.put(group, 'mark', 'end' + rec.key, 'circle', { class: ink, cx: num(p[0]), cy: num(p[1]), r: num(r) });
         }
       });
       root.loops.forEach(rec => { if (!rec.held) this.drawName(group, rec); });
@@ -386,12 +389,14 @@
       if (rec.flat) {
         if (rec.rim.L < 90) return;
         const px = tagSize(rec);
-        const text = label || 'Unnamed line', w = textWidth(text) * px;
-        this.boxes.push({ x: x - 4, y: y - px, w: w + 8, h: px * 2, rec });
-        this.taken.push({ x, y: y - px / 2, w, h: px });
+        const text = label || 'Unnamed line', w = textWidth(text) * px, anchor = nameSpot(rec).anchor;
+        const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
+        this.boxes.push({ x: left - 4, y: y - px, w: w + 8, h: px * 2, rec });
+        this.taken.push({ x: left, y: y - px / 2, w, h: px });
         if (editing) return;
-        this.text(group, 'n' + rec.key, text, x, y, px, label ? 'name' : 'name unnamed', 'start');
-        let end = x + w;
+        const tone = label && rec.body.color ? ' ink-' + hue(rec.body.color) : '';
+        this.text(group, 'n' + rec.key, text, x, y, px, (label ? 'name' : 'name unnamed') + tone, anchor);
+        let end = left + w;
         // An open line has no ring that would lead back to the start.
         if (rec.body.anyOrder) {
           this.text(group, 'o' + rec.key, ANY, end + 8, y, 11, 'note', 'start');
