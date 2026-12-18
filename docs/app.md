@@ -37,7 +37,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A checkpoint is a filled dot on a line for a moment that is no action, such as a start, a save point or an end. It sits on an open line or a rim, and the line runs through it.
 - It has an optional name and a color for the dot. Without a name it is just the dot.
-- The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop or another checkpoint's name would cover it, it slides along the line by up to half its width, or else moves further out (`pointSpot` in `js/render.js`).
+- The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop or another name would cover it, it slides up to half its width along the line, or moves out (`pointSpot`).
 - The dot is 0.1 of its loop's radius, at least 3.2 line widths, and takes 0.75 of a sub-loop's room on the rim. The plain start and end dots of lines stay small.
 - On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end, unless "Line goes on" lets the line go on past it (`through`). A lone checkpoint is the start, or the end if dragged there (`end`). The `lead` label is kept but hidden while a checkpoint is at the start.
 - An open line dropped on a checkpoint continues its line there: what is on it goes after the checkpoint, the line goes on past it,, the dropped line goes.
@@ -89,7 +89,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Labels
 
-- Labels are edited in the drawing. A line is labeled by double-clicking it, Enter or F2 after a click marked it, a click on its label or "+ label", or the selection bar. Double-clicking inside a loop, or Enter with no line marked, names it. Enter or a click elsewhere keeps the text, Escape drops it.
+- Labels are edited in the drawing. A line is labeled by double-clicking it, Enter or F2 after a click marked it, a click on its label or "+ label", or the selection bar. Double-clicking inside a loop, or Enter with no line marked, names it. Enter or a click elsewhere keeps it, Escape drops it.
 - An unlabeled line shows "+ label" on hover or when its loop is selected.
 - A line label belongs to the loop before the line; the first line of a loop belongs to the parent (`lead`).
 - On a free-standing circle, the last and first line are one, with the last sub-loop's label; with a `lead` too, each half has one.
@@ -142,7 +142,7 @@ The selection bar and the keys offer the same for a selected sub-loop: "Add bran
 ### Files and autosave
 
 - Save and Open use the browser's file dialogs; without the File System Access API each save downloads a file.
-- The workspace is also kept in browser storage (`loop-tool.autosave`) after each change and on closing, and restored on the next start, without undo steps.
+- The workspace is kept in browser storage (`loop-tool.autosave`) on each change and on closing, and restored on start without undo steps; else a line from Start to End with Loop and Sub Loop (`startDoc`).
 - New and Open ask about unsaved changes.
 
 ## Data model

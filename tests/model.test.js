@@ -1098,6 +1098,14 @@
     ok(line.flat);
   });
 
+  test('the start-up scene is a line from Start to End with a loop and a sub-loop', () => {
+    const doc = M.startDoc(), root = doc.roots[0];
+    ok(root.open && doc.roots.length === 1);
+    equal(M.bodyOf(doc, root.loop).kids.map(k => (k.checkpoint ? '.' : '') + k.label + (k.kids.length ? '(' + k.kids.map(s => s.label).join() + ')' : '')), ['.Start', 'Loop(Sub Loop)', '.End']);
+    const scene = draw(doc), line = scene.roots[0].loops[0], end = scene.loops.find(r => r.loop.label === 'End');
+    ok(line.started && line.ended && end.q === line.rim.L, 'the checkpoints are its start and end');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

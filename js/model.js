@@ -892,6 +892,13 @@
   const loop = (label, color, kids, after, lead) =>
     createLoop({ label, color, kids: kids || [], after: after || '', lead: lead || '' });
 
+  // What the tool shows when it starts without a workspace to restore: the
+  // smallest line that shows checkpoints, a loop and a sub-loop.
+  function startDoc() {
+    const point = label => createCheckpoint({ label });
+    return insert(createDoc(), loop('', '', [point('Start'), loop('Loop', '', [loop('Sub Loop')]), point('End')]), { x: 0, y: 0, open: true });
+  }
+
   // Start and goal of a level are fixed, everything between can happen in any
   // order, and an enemy gives a choice.
   function levelDoc() {
@@ -928,7 +935,7 @@
   Loops.model = {
     COLORS, OLD_COLORS, PATTERNS, GRADIENTS, DIRECTIONS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
     setDirection, setThrough, setEnd, endsLine, continueLine, startLine, isAlone, ALONE_EXIT,
-    createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
+    createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc, startDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,
     pointsOf, partnerOf, without, holderOf, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
