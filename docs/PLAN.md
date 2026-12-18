@@ -113,6 +113,8 @@
 - Proposed: shown when there is no workspace to restore; New still starts empty.
 - Owner: this checkpoint seems to have two labels and one disappears when zooming in unless there is a mouse over.
 - Proposed: the name of an exit that ends in a checkpoint stands past that dot's actual size, which grows with the zoom, instead of a fixed distance that let the dot cover it. 
+- Owner: hitting "Line goes on" on this checkpoint (alone at the end of a line) completely flips the whole thing, which is wrong.
+- Proposed: a lone checkpoint at the end that the line goes on past stays on the line, in its middle, instead of jumping to the start.
 - Owner: a line's label should sit next to it when vertical and under it when horizontal.
 - Proposed: every line, exits included, has its name at its start: under it across the screen, beside it on the side away from its outside loops along it. An exit's name no longer stands at the checkpoint it ends at.
 - Owner (on an exit drawn across its line where the line turns after it): fix it.

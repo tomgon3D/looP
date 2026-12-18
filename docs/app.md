@@ -39,7 +39,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - It has an optional name and a color for the dot. Without a name it is just the dot.
 - The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop or another name would cover it, it slides up to half its width along the line, or moves out (`pointSpot`).
 - The dot is 0.1 of its loop's radius, at least 3.2 line widths, and takes 0.75 of a sub-loop's room on the rim. The plain start and end dots of lines stay small.
-- On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end, unless "Line goes on" lets the line go on past it (`through`). A lone checkpoint is the start, or the end if dragged there (`end`). The `lead` label is kept but hidden while a checkpoint is at the start.
+- On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end, unless "Line goes on" lets the line go on past it (`through`). A lone checkpoint is the start, or the end if dragged there (`end`), or mid-line if it goes on. The `lead` label is hidden while a checkpoint is at the start.
 - A line dropped on a checkpoint continues its line there: what is on it goes after the checkpoint, the line goes on past it,, the dropped line goes.
 - It has no inside, side, branch or order, and is no prefab; its kids are its exits. On an any-order ring it is a moment passed in any order.
 - It comes from the library tile, dragged or clicked, or "Add checkpoint": at the selected or marked line, behind the selected sub-loop or checkpoint, at the end of a selected free-standing loop or exit, or alone with nothing selected. Alone it has no exits; a line dropped on it starts there (`startLine`).
@@ -47,8 +47,8 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Directions
 
-- An open line on the canvas runs right, down, left or up: selection-bar arrows or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn it at that checkpoint (`bentRim`; not back). Outside loops sit above a horizontal line, left of a vertical one; its name is at its start, below or beside it, away from its loops (`nameSpot`).
-- An exit with a direction turns to run that way: across its line it leaves forward and turns, backward it turns round below, and off a circle it passes around it. Its straight part grows until its loops clear its lines. Its direction chosen again restores the usual way.
+- An open line on the canvas runs right, down, left or up: selection-bar arrows or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn it at that checkpoint (`bentRim`). Outside loops sit above a horizontal line, left of a vertical one; its name is at its start, below or beside it, away from its loops (`nameSpot`).
+- An exit with a direction turns to run that way: across its line it leaves forward and turns, backward it turns round below, and off a circle it passes around it. Its straight part grows till its loops clear its lines. Its direction chosen again restores the usual way.
 - Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
 
 ### Exits

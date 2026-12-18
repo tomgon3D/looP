@@ -1091,7 +1091,8 @@
     const end = M.setEnd(doc, 'p', true);
     equal(q(end), L, 'end');
     ok(draw(end).byKey.get('A').ended, 'it ends the line');
-    equal(q(M.setThrough(end, 'p', true)), 0, 'a line that goes on past it starts there');
+    const on = q(M.setThrough(end, 'p', true));
+    ok(on > 0 && on < L, 'a line that goes on past it keeps it on the line, with line after it');
     equal(M.parse(M.serialize(end)).doc.roots[0].loop.kids[0].end, true, 'saved');
     // With other loops on the line, its place decides.
     equal(q(M.insert(end, loop('B'), { parent: 'A', index: 1 })), 0, 'first of two');
