@@ -22,13 +22,13 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A loop has a color, and optionally a pattern and a gradient on top. All three are separate choices and combine. A checkpoint has a color only.
 - There are 20 colors and none; the first eight look as before. A custom color keeps its hue and, up to a limit, its strength, but takes the palette's lightness in each mode, so labels stay readable.
-- Patterns (dots, stripes, cross-hatching, grid, waves) are a slightly darker tone of the color in light mode, lighter in dark mode. A tile is 7 to 14 pixels, growing with the loop and anchored at its center, so it moves with the loop. Loops under 22 pixels in radius show neither pattern nor gradient.
-- Gradients are a sheen, lighter in the middle, top or upper left of the circle.
+- Patterns (dots, stripes, cross-hatching, grid, waves) are a slightly darker tone of the color, lighter in dark mode. A tile is 7 to 14 pixels, anchored at the loop's center. Loops under 22 pixels in radius show neither pattern nor gradient.
+- Gradients are a sheen, lighter in the middle, top or upper left.
 - The selection bar shows the eight main colors, the current one if it is another, and "Fill", which opens all choices; Escape closes it. A change is one undo step for all selected loops, and reaches all placements of a prefab.
 
 ### Clicking lines
 
-- A click within 8 pixels of a line counts as a click on it, at every zoom. Where a sub-loop's line still runs along its parent's rim, it is the parent's line. A click inside a small loop never takes its parent's line, and the inside of a loop under 8 pixels reaches 8 pixels from its center.
+- A click within 8 pixels of a line counts as a click on it, at every zoom. Where a sub-loop's line still runs along its parent's rim, it is the parent's line. The inside of a loop under 8 pixels reaches 8 pixels from its center.
 - A click on a line selects the loop that the line belongs to: the open line, the circle or the sub-loop. It never starts typing.
 - A click on or near a stretch that can carry a label marks it, with a stronger glow than its loop, and the bar offers "Label line" or "Edit line label". Rings and the gray part of an open any-order line have none.
 - Hovering shows what a click selects: a faint glow, and "+ label" on the stretch. Over a label, the pointer is a text cursor.
@@ -47,7 +47,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Directions
 
-- An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). Its outside loops are above it across the screen and left of it along it; its name stands before its start.
+- An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn the line at that checkpoint instead; the dot hides the corner, and a turn back is ignored (`bentRim`). Its outside loops are above it across the screen and left of it along it; its name stands before its start.
 - An exit with a direction turns to run that way: across its line it leaves forward and turns, back the way it came it turns round below it, and off a circle it passes around it. Its straight part grows until its loops clear the lines it came from. Choosing its direction again restores its usual way.
 - Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
 
@@ -100,7 +100,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - Shift+click or Ctrl+click adds a loop to the selection or takes it out, also on its line.
 - Shift+drag draws a marquee and Ctrl+drag (Cmd on a Mac) a lasso, anywhere, adding to the selection. They catch loops whose circle or whole open line is inside, sub-loops as loops of their own, but none under 4 pixels in radius.
-- Escape or a click on empty canvas clears the selection or an outline.
+- Escape or a click on empty canvas clears it.
 - Moving, copying, cutting, duplicating and removing act on the outermost selected loops, since their sub-loops come along. Fills apply to every selected loop. Each action is one undo step. Everything that only makes sense for one loop is not offered.
 - A loop in a prefab selected through two placements counts once.
 - Dragging one of the selected loops moves all of them, lined up in drawing order and changing sides together. They form no branches with loops there, but a selected branch stays one. A slip within the first place does nothing.

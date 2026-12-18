@@ -103,6 +103,8 @@
 - Proposed: an open line takes its color on its line, arrows, dots and name, in the tone that text of that color has.
 - Owner: lines that come later in the chain go over older ones; a line must not cut through a loop, and an exit's straight part extends to clear it.
 - Proposed: at a crossing with an exit, the line recorded later passes over; an exit that turns grows its straight part until its loops are clear of the rims it comes from (`clearOf`).
+- Owner: turning the stretch after a checkpoint turns only that stretch, not the whole line.
+- Proposed: a checkpoint's `dir` is the way its line runs after it; the line bends there and keeps its outside loops on the same side of its way. A marked stretch or a selected checkpoint sets it; a turn back is ignored.
 - Owner: inner and outer loops should be the same size.
 - Proposed: where a rim has inside loops, its outside loops take the size that fits inside, at most 0.28 of its radius; without inside loops they keep their full size.
 - Owner: a line added to a checkpoint should continue the line, not branch.

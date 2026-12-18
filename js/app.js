@@ -395,14 +395,53 @@
     const here = selectedLoop();
     return here && !severalSelected() && ((here.root && here.root.open) || M.isExit(app.doc, here.loop.id)) ? here : null;
   };
-  app.canTurn = () => !!selectedLine();
+  /*
+   * What a direction applies to: the checkpoint where the marked stretch of a
+   * line begins, so that the line turns there, a selected checkpoint on a
+   * line, or else the selected line as a whole. `way` is the way it runs now,
+   * '' for the usual way of an exit.
+   */
+  app.turning = () => {
+    const here = selectedLoop();
+    if (!here || severalSelected()) return null;
+    const onLine = here.path.length > 1 && M.isLine(app.doc, here.path.slice(0, -1));
+    if (M.isCheckpoint(here.loop)) return onLine ? { point: here.loop, line: here.path.slice(0, -1) } : null;
+    const line = selectedLine();
+    if (!line) return null;
+    const marked = app.markedLine(), kids = here.body.kids;
+    let point = null;
+    if (marked && marked.key === 'after' && marked.path.length === here.path.length + 1) {
+      const last = kids.findIndex(k => k.id === marked.path[marked.path.length - 1]);
+      for (let i = last; i >= 0 && !point; i--) if (M.isCheckpoint(kids[i])) point = kids[i];
+    }
+    return point ? { point, line: here.path } : { whole: here };
+  };
+  app.canTurn = () => !!app.turning();
 
-  // Lets the selected line run another way. Choosing the way an exit already
-  // runs gives it back its usual way.
+  // The way that the stretch after a checkpoint runs: the last turn before it,
+  // or the way of its line.
+  app.wayAt = turn => {
+    if (turn.whole) return turn.whole.loop.dir || (turn.whole.root ? 'right' : '');
+    const chain = M.resolvePath(app.doc, turn.line), line = chain[chain.length - 1], kids = M.bodyOf(app.doc, line).kids;
+    let way = line.dir || (turn.line.length === 1 ? 'right' : '');
+    for (const kid of kids) {
+      if (M.isCheckpoint(kid) && kid.dir) way = kid.dir;
+      if (kid.id === turn.point.id) break;
+    }
+    return way;
+  };
+
+  // Lets the selected line, or its marked stretch from the checkpoint where it
+  // begins, run another way. Choosing the way a turn or an exit already has
+  // gives back the usual way.
   app.setDirection = dir => {
-    const here = selectedLine();
-    if (!here) { app.toast('Select a line on the canvas or an exit to turn it.'); return; }
-    const exit = !here.root;
+    const turn = app.turning();
+    if (!turn) { app.toast('Select a line, a stretch of it or a checkpoint on it to turn it.'); return; }
+    if (turn.point) {
+      app.commit(M.setDirection(app.doc, turn.point.id, turn.point.dir === dir ? '' : dir));
+      return;
+    }
+    const here = turn.whole, exit = !here.root;
     app.commit(M.setDirection(app.doc, here.loop.id, exit && here.loop.dir === dir ? '' : dir === 'right' && !exit ? '' : dir));
   };
 

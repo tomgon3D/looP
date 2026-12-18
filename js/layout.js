@@ -187,6 +187,47 @@
   const WAYS = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
   const outsideOf = t => (Math.abs(t[0]) > 0.5 ? [0, -1] : [-1, 0]);
 
+  /*
+   * A line that turns at some of its checkpoints: `turns` are { q, t }, the
+   * position of each checkpoint and the way the line runs after it. The line
+   * keeps its length, start and the side of its outside loops relative to its
+   * way. A turn back the way it came would run over itself and is left out.
+   * `project` finds the closest place on it, and `corners` lists its points.
+   */
+  function bentRim(rim, turns) {
+    const first = rim.at(0), hand = first.t[0] * first.o[1] - first.t[1] * first.o[0] > 0 ? 1 : -1;
+    const side = t => (hand > 0 ? [-t[1], t[0]] : [t[1], -t[0]]);
+    const segs = [{ q: 0, S: first.p, t: first.t, o: first.o }];
+    turns.slice().sort((a, b) => a.q - b.q).forEach(turn => {
+      const last = segs[segs.length - 1];
+      if (turn.q <= 0 || turn.q >= rim.L || dot(turn.t, last.t) < -0.5 || dot(turn.t, last.t) > 0.99) return;
+      segs.push({ q: turn.q, S: add(last.S, last.t, turn.q - last.q), t: turn.t, o: side(turn.t) });
+    });
+    if (segs.length === 1) return rim;
+    const segAt = q => { let i = segs.length - 1; while (i > 0 && segs[i].q > q) i--; return segs[i]; };
+    const at = q => { const g = segAt(q); return { p: add(g.S, g.t, q - g.q), o: g.o, t: g.t }; };
+    const corners = segs.map(g => g.S).concat([at(rim.L).p]);
+    const project = p => {
+      let best = null;
+      segs.forEach((g, i) => {
+        const end = i + 1 < segs.length ? segs[i + 1].q : rim.L, d = [p[0] - g.S[0], p[1] - g.S[1]];
+        let along = dot(d, g.t);
+        if (i > 0) along = Math.max(along, 0);
+        if (i + 1 < segs.length) along = Math.min(along, end - g.q);
+        const foot = add(g.S, g.t, along), away = Math.hypot(p[0] - foot[0], p[1] - foot[1]);
+        if (!best || away < best.away) best = { away, q: g.q + along, y: dot([p[0] - foot[0], p[1] - foot[1]], g.o) };
+      });
+      return best;
+    };
+    return Object.assign({}, rim, { at, corners, project, turns: segs.slice(1).map(g => g.q) });
+  }
+
+  // The turns of a line at its checkpoints that have a way of their own. `f`
+  // gives the place of a kid as a share of the line.
+  function turnsOf(kids, f, L) {
+    return kids.filter(k => Loops.model.isCheckpoint(k) && WAYS[k.dir]).map(k => ({ q: f(k) * L, t: WAYS[k.dir] }));
+  }
+
   function lineRim(C, z, dir) {
     const t = WAYS[dir] || WAYS.right;
     return straightRim(add(C, t, -LINE / 2 * z), t, outsideOf(t), LINE * z, LINE_SCALE * z);
@@ -369,7 +410,11 @@
     x + reach > -20 && y + reach > -20 && x - reach < size.w + 20 && y - reach < size.h + 20;
 
   function arcPoints(rim, from, to, size) {
-    if (rim.flat) return [rim.at(from).p, rim.at(to).p];
+    if (rim.flat) {
+      // A bent line has its corners on the way.
+      const bends = (rim.turns || []).filter(q => q > Math.min(from, to) && q < Math.max(from, to)).map(q => rim.at(q).p);
+      return [rim.at(from).p].concat(from > to ? bends.reverse() : bends, [rim.at(to).p]);
+    }
     const r = rim.r, out = [rim.at(from).p];
     const split = (a, p, b, u, depth) => {
       const span = Math.abs(b - a) / r;
@@ -687,6 +732,10 @@
   // far it is on the side of its outside loops. On a line on the canvas, that
   // is to the right and up.
   function lineCoords(rec, p) {
+    if (rec.rim.project) {
+      const { q, y } = rec.rim.project(p);
+      return { x: q - rec.rim.L / 2, y };
+    }
     const { t, o } = rec.rim.at(0), d = [p[0] - rec.C[0], p[1] - rec.C[1]];
     return { x: dot(d, t), y: dot(d, o) };
   }
@@ -706,7 +755,8 @@
       const a = outline[i], b = outline[(i + 1) % outline.length], d = [b[0] - a[0], b[1] - a[1]], size = dot(d, d);
       if ((a[1] > from[1]) !== (b[1] > from[1]) && from[0] < a[0] + d[0] * (from[1] - a[1]) / d[1]) inside = !inside;
       if (rec.flat) {
-        if (segmentsCross(a, b, from, to)) return false;
+        const line = rec.rim.corners || [from, to];
+        for (let j = 1; j < line.length; j++) if (segmentsCross(a, b, line[j - 1], line[j])) return false;
       } else {
         const t = size ? clamp(dot([from[0] - a[0], from[1] - a[1]], d) / size, 0, 1) : 0;
         if (Math.hypot(a[0] + d[0] * t - from[0], a[1] + d[1] * t - from[1]) < rec.r) return false;
@@ -759,9 +809,12 @@
     // Returns the outline of the loop's area, which follows the line around the
     // foot of each sub-loop, so that the color reaches the line everywhere.
     const walk = rec => {
-      const { rim, r, body } = rec, kids = body.kids;
+      const { r, body } = rec, kids = body.kids;
       const { points, goals, extent } = arrange(doc, kids, rec.kind, rec.ring, rec.span, rec.exit), count = points.length;
       const placed = placeKids(motion, rec.key, kids, goals);
+      // A line turns at its checkpoints that have a way of their own.
+      if (rec.flat) rec.rim = bentRim(rec.rim, turnsOf(kids, k => placed[kids.indexOf(k)].f, rec.rim.L));
+      const { rim } = rec;
       const spots = points.map(point => {
         const places = point.loops.map((k, j) => placed[point.index + j]);
         if (M.isCheckpoint(point.loops[0])) {
@@ -1046,6 +1099,7 @@
     for (let i = 1; i < chain.length; i++) {
       const kid = chain[i], kids = M.bodyOf(doc, chain[i - 1]).kids;
       const goals = arrange(doc, kids, kind, isRing(doc, chain[i - 1]), span, span !== undefined).goals, goal = goals.get(kid.id);
+      if (rim.flat) rim = bentRim(rim, turnsOf(kids, k => goals.get(k.id).f, rim.L));
       if (M.isCheckpoint(kid)) {
         const at = rim.at(goal.f * rim.L);
         if (i === chain.length - 1) return { x: at.p[0], y: at.p[1], r: dotRadius(rim.r, DOT), flat: false };
@@ -1086,6 +1140,14 @@
       const back = -LINE / 2 - 10 - reach, ahead = LINE / 2 + (exits ? 300 : 10), up = (full ? 235 : 60) + reach;
       const down = exits ? 340 : kids.some(k => k.inside) ? 265 : 60;
       const t = WAYS[root.loop.dir] || WAYS.right, o = outsideOf(t);
+      // A line that turns at a checkpoint: the box of its corners, with room
+      // on every side.
+      if (kids.some(k => M.isCheckpoint(k) && WAYS[k.dir])) {
+        const goals = arrange(doc, kids, 'line', isRing(doc, root.loop)).goals;
+        const line = bentRim(rootRim([root.x, root.y], 1, true, 0, root.loop.dir), turnsOf(kids, k => goals.get(k.id).f, LINE));
+        const room = Math.max(up, down), xs = (line.corners || []).map(c => c[0]), ys = (line.corners || []).map(c => c[1]);
+        return { left: Math.min(...xs) - room, right: Math.max(...xs) + room, top: Math.min(...ys) - room, bottom: Math.max(...ys) + room };
+      }
       const corners = [[back, up], [back, -down], [ahead, up], [ahead, -down]].map(([a, b]) => add(add([root.x, root.y], t, a), o, b));
       const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
       return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };

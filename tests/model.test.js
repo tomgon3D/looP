@@ -1047,6 +1047,25 @@
     ok(outside > draw(docOf(loop('R', [loop('a'), loop('b', [], { inside: true })]))).byKey.get('R/a').r - 1e-6);
   });
 
+  test('a line turns at a checkpoint with a way of its own, and only after it', () => {
+    const doc = M.setDirection(freeze(M.insert(M.createDoc(), loop('A', [loop('B'), point('p', { through: true }), loop('C')]), { x: 0, y: 0, open: true })), 'p', 'down');
+    const scene = draw(doc), line = scene.byKey.get('A'), p = scene.byKey.get('A/p'), C = scene.byKey.get('A/C');
+    equal([line.rim.at(0).t, line.rim.at(line.rim.L).t], [[1, 0], [0, 1]], 'right, then down');
+    ok(Math.abs(scene.byKey.get('A/B').C[1] - line.C[1]) < line.r, 'B stays on the straight part');
+    ok(C.C[1] > p.C[1] + C.r && Math.abs(C.C[0] - p.C[0]) < 3 * C.r, 'C hangs off the part going down');
+    ok(line.strokes.some(pts => pts.some(q => Math.hypot(q[0] - p.C[0], q[1] - p.C[1]) < 1e-6)), 'the line has its corner at the checkpoint');
+    // Clicks and drags measure along the bent line.
+    const c = L.lineCoords(line, [p.C[0], p.C[1] + 40]);
+    ok(Math.abs(c.y) < 1e-6 && Math.abs(c.x + line.rim.L / 2 - p.q - 40) < 1e-6, 'lineCoords() follows the turn');
+    const spot = L.locate(doc, ['A', 'C']);
+    ok(Math.hypot(spot.x + 500 - C.C[0], spot.y + 400 - C.C[1]) < 1e-6, 'locate()');
+    const box = L.rootBounds(doc, doc.roots[0]);
+    ok(spot.y + C.r < box.bottom, 'bounds reach down');
+    // A turn back the way it came is left out.
+    equal(draw(M.setDirection(doc, 'p', 'left')).byKey.get('A').rim.at(1e9).t, [1, 0]);
+    equal(M.parse(M.serialize(doc)).doc.roots[0].loop.kids[1].dir, 'down');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

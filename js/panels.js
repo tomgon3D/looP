@@ -271,15 +271,18 @@
     return element;
   }
 
-  // The way a line runs. A line on the canvas runs right unless it is told
-  // otherwise; an exit runs along its line until it is.
-  function wayButtons(loop, exit) {
-    const names = { left: '←', up: '↑', down: '↓', right: '→' }, current = loop.dir || (exit ? '' : 'right');
+  // The way a line runs, or the stretch of it after a checkpoint. A line on
+  // the canvas runs right unless it is told otherwise; an exit runs along its
+  // line, and a line goes on straight past a checkpoint, until they are.
+  function wayButtons(turn) {
+    const names = { left: '←', up: '↑', down: '↓', right: '→' }, current = app.wayAt(turn);
+    const own = turn.point ? turn.point.dir : turn.whole.root ? '' : turn.whole.loop.dir;
+    const what = turn.point ? 'the line after this checkpoint' : 'the line';
     return ['left', 'up', 'down', 'right'].map(dir => {
       const element = button('way-' + dir, names[dir], () => app.setDirection(dir));
       element.setAttribute('aria-pressed', String(current === dir));
       element.setAttribute('aria-label', 'Run ' + dir);
-      element.title = 'Let the line run ' + dir + ' (Shift+' + names[dir] + ')' + (exit && current === dir ? '. Click again for its usual way' : '');
+      element.title = 'Let ' + what + ' run ' + dir + ' (Shift+' + names[dir] + ')' + (own === dir ? '. Click again for its usual way' : '');
       return element;
     });
   }
@@ -370,6 +373,7 @@
         exit.title = 'Add a line that leaves here and ends elsewhere, such as losing (E)';
         const remove = body.kids.length ? 'Remove checkpoint and its exits (Delete)' : 'Remove checkpoint (Delete)';
         row.append(swatches(sharedFill([body]), true), separator(), exit, checkpoint);
+        if (app.canTurn() && !M.endsLine(app.doc, s.path)) row.append(...wayButtons(app.turning()));
         if (M.endsLine(app.doc, s.path)) {
           const through = button('through', 'Line goes on', () => app.toggleThrough());
           through.setAttribute('aria-pressed', String(!!loop.through));
@@ -382,7 +386,7 @@
       }
       row.append(swatches(sharedFill([body])), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
       if (!root) row.append(...placeButtons(here));
-      if (app.canTurn()) row.append(...wayButtons(loop, !root));
+      if (app.canTurn()) row.append(...wayButtons(app.turning()));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
         row.append(shape);
