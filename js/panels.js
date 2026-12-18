@@ -271,6 +271,19 @@
     return element;
   }
 
+  // The way a line runs. A line on the canvas runs right unless it is told
+  // otherwise; an exit runs along its line until it is.
+  function wayButtons(loop, exit) {
+    const names = { left: '←', up: '↑', down: '↓', right: '→' }, current = loop.dir || (exit ? '' : 'right');
+    return ['left', 'up', 'down', 'right'].map(dir => {
+      const element = button('way-' + dir, names[dir], () => app.setDirection(dir));
+      element.setAttribute('aria-pressed', String(current === dir));
+      element.setAttribute('aria-label', 'Run ' + dir);
+      element.title = 'Let the line run ' + dir + ' (Shift+' + names[dir] + ')' + (exit && current === dir ? '. Click again for its usual way' : '');
+      return element;
+    });
+  }
+
   // Where a sub-loop sits: its side and its branch.
   function placeButtons(here) {
     if (M.isExit(app.doc, here.loop.id)) {
@@ -356,12 +369,20 @@
         const exit = button('exit', 'Add exit', () => app.addExit());
         exit.title = 'Add a line that leaves here and ends elsewhere, such as losing (E)';
         const remove = body.kids.length ? 'Remove checkpoint and its exits (Delete)' : 'Remove checkpoint (Delete)';
-        row.append(swatches(sharedFill([body]), true), separator(), exit, checkpoint, button('delete', remove, () => app.remove(), 'trash'));
+        row.append(swatches(sharedFill([body]), true), separator(), exit, checkpoint);
+        if (M.endsLine(app.doc, s.path)) {
+          const through = button('through', 'Line goes on', () => app.toggleThrough());
+          through.setAttribute('aria-pressed', String(!!loop.through));
+          through.title = 'Let the line go on past this checkpoint instead of ending here';
+          row.append(through);
+        }
+        row.append(button('delete', remove, () => app.remove(), 'trash'));
         bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, sharedFill([body]), true));
         return;
       }
       row.append(swatches(sharedFill([body])), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
       if (!root) row.append(...placeButtons(here));
+      if (app.canTurn()) row.append(...wayButtons(loop, !root));
       if (root) {
         const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
         if (root.open) shape.title = 'The color of an open line shows once it is a circle';
@@ -444,6 +465,12 @@
       arrowup: () => app.step('parent'), arrowdown: () => app.step('child'),
       arrowleft: () => app.step(-1), arrowright: () => app.step(1)
     };
+    // Shift with an arrow turns the selected line.
+    if (event.shiftKey && key.startsWith('arrow') && app.canTurn()) {
+      event.preventDefault();
+      app.setDirection(key.slice(5));
+      return;
+    }
     if (!Object.prototype.hasOwnProperty.call(actions, key)) return;
     event.preventDefault();
     actions[key]();

@@ -375,7 +375,8 @@
   }
 
   // Has the pointer moved so far away that the dragged loop leaves this one?
-  // A checkpoint holds a line as its exit while the pointer stays close.
+  // A checkpoint holds a line that continues from it while the pointer stays
+  // close.
   function isOutside(rec, p) {
     if (rec.point) return distance(p, rec.C) > Math.max(6 * rec.r, 60);
     if (!rec.flat) return distance(p, rec.C) > 2.3 * rec.r;
@@ -383,7 +384,7 @@
     return Math.abs(x) > rec.rim.L / 2 + 70 * z || Math.abs(y) > 250 * z;
   }
 
-  // Only a single open line can become the exit of a checkpoint.
+  // Only a single open line can continue the line at a checkpoint.
   const exitable = () => !drag.group && drag.open && !M.isCheckpoint(drag.loop);
 
   // The loop under the pointer that could take the dragged one. A band along the
@@ -396,8 +397,8 @@
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
         if (rec.path.some(id => drag.ids.has(id))) return;
-        // A line dropped on a checkpoint becomes its exit. Nothing else goes
-        // into a checkpoint.
+        // A line dropped on a checkpoint continues the line there. Nothing else
+        // goes onto a checkpoint.
         if (rec.point) {
           if (exitable() && distance(p, rec.C) < Math.max(3 * rec.r, 14) && (!best || !best.point)) best = rec;
           return;
@@ -442,7 +443,7 @@
   // Finds the place for the dragged loop on a rim that it has just entered or
   // is already on.
   function settle(rec, p, isNew) {
-    // A new exit goes after the others, on the usual side.
+    // What goes on past a checkpoint has no place to choose.
     if (rec.point) {
       if (isNew) drag.spot = { index: M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id).length, inside: false };
       return;
@@ -534,8 +535,14 @@
     let target;
     if (drag.zone || drag.reason) { app.preview = null; return; }
     if (drag.group) { previewGroup(); return; }
+    drag.continues = false;
     if (drag.parentPath) {
       const chain = M.resolvePath(base, drag.parentPath);
+      if (M.isCheckpoint(chain[chain.length - 1])) {
+        drag.continues = true;
+        app.preview = M.continueLine(base, chain[chain.length - 1].id, loop, drag.fresh);
+        return;
+      }
       const body = M.bodyOf(base, chain[chain.length - 1]), kids = M.without(body.kids, loop.id), point = M.pointsOf(kids)[drag.spot.index];
       target = drag.spot.pair ? { parent: body.id, pair: drag.spot.pair }
         : { parent: body.id, index: point ? point.index : kids.length, inside: drag.spot.inside };
@@ -581,7 +588,9 @@
     // A checkpoint that is not on a line yet is blocked only until it enters one.
     const under = !drag.zone && (!drag.blocked || drag.reason) && loopUnder(drag.at);
     const parent = drag.parentPath && canvas.scene.byKey.get(drag.parentPath.join('/'));
-    if (under && under !== parent && mayEnter(under) && (!parent || isOutside(parent, drag.at))) {
+    // A checkpoint sits on the line that may hold the drag, so it is taken
+    // without leaving that line first.
+    if (under && under !== parent && mayEnter(under) && (!parent || under.point || isOutside(parent, drag.at))) {
       drag.blocked = false;
       drag.reason = '';
       enter(under, drag.at);
@@ -589,7 +598,9 @@
     }
     const { zone, blocked, reason, loop, from, ids, chosen, group } = drag, done = app.preview, above = drag.parentPath || [], path = above.concat(loop.id);
     // Loops that were selected stay selected, also those inside of what moved.
-    const selected = (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
+    // A line that continues another is gone, and the line it continues is
+    // selected instead.
+    const selected = drag.continues ? [above.slice(0, -1)] : (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
     endDrag();
     if (zone === 'library' && from && !group) {
       app.selectLoop(from);
@@ -604,7 +615,7 @@
       app.selectLoops(selected);
       // Curling in can carry the loop out of sight, at the top of an open line
       // for example.
-      canvas.reveal(path);
+      canvas.reveal(selected[0]);
     }
   }
 

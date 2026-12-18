@@ -23,18 +23,23 @@
   const CLIP_FORMAT = 'loop-tool-clip';
   // Version 3 added checkpoints, which older copies of the app would read as
   // loops, version 4 the newer colors, patterns and gradients, which they would
-  // drop, and version 5 exit lines, which they would lose with their content.
-  // A file gets the lowest version that can hold it, so that older copies can
-  // still open what they can show.
-  const VERSION = 5;
-  const FILES = [2, 3, 4, 5];
+  // drop, version 5 exit lines, which they would lose with their content, and
+  // version 6 the direction of lines and lines that go on past a checkpoint,
+  // which they would draw differently. A file gets the lowest version that can
+  // hold it, so that older copies can still open what they can show.
+  const VERSION = 6;
+  const FILES = [2, 3, 4, 5, 6];
   // Clips have versions of their own. A clip with several loops has a higher
   // version, so that older copies of the app refuse it instead of pasting only
   // a part. Versions 1 and 2 are single loops and 3 is a group, all plain; 4
-  // and 5 are the same with checkpoints, 6 and 7 with the newer fills, and 8
-  // and 9 with exit lines.
-  const CLIP_ONES = [2, 4, 6, 8];
-  const CLIP_GROUPS = [3, 5, 7, 9];
+  // and 5 are the same with checkpoints, 6 and 7 with the newer fills, 8 and 9
+  // with exit lines, and 10 and 11 with directions.
+  const CLIP_ONES = [2, 4, 6, 8, 10];
+  const CLIP_GROUPS = [3, 5, 7, 9, 11];
+  // The ways an open line can run. Without one, a line on the canvas runs to
+  // the right and an exit runs along the line it leaves, or to the right of a
+  // circle.
+  const DIRECTIONS = ['right', 'down', 'left', 'up'];
 
   // IDs are random rather than counted, so that loops pasted from another
   // window or restored by undo can never collide with newly made ones.
@@ -62,6 +67,8 @@
     return createLoop(Object.assign({}, props, { checkpoint: true, kids: [], lead: '', anyOrder: false, inside: false, fork: false }));
   }
   const isCheckpoint = loop => !!loop && loop.checkpoint === true;
+  // A checkpoint that is the last one on a line ends it, unless `through` says
+  // that the line goes on past it.
   const CHECKPOINT_FREE = 'A checkpoint only goes on a line';
   const EXIT_POINT = 'An exit is a line, not a checkpoint';
 
@@ -426,6 +433,46 @@
     });
   }
 
+  // Sets the way an open line runs; '' goes back to the usual way.
+  function setDirection(doc, loopId, dir) {
+    const loop = findLoop(doc, loopId).loop, next = Object.assign({}, loop);
+    if (DIRECTIONS.includes(dir)) next.dir = dir;
+    else delete next.dir;
+    return replaceLoop(doc, loopId, next);
+  }
+
+  // Lets the line go on past a checkpoint, or end there again.
+  function setThrough(doc, loopId, through) {
+    const loop = findLoop(doc, loopId).loop, next = Object.assign({}, loop);
+    if (through) next.through = true;
+    else delete next.through;
+    return isCheckpoint(loop) ? replaceLoop(doc, loopId, next) : doc;
+  }
+
+  // Is this checkpoint the last thing on its line, so that the line ends there
+  // unless it goes on past it?
+  function endsLine(doc, path) {
+    const entry = findLoop(doc, path[path.length - 1]);
+    if (!entry || !isCheckpoint(entry.loop) || entry.parent === null || !isLine(doc, path.slice(0, -1))) return false;
+    const kids = findBody(doc, entry.parent).kids;
+    return kids[kids.length - 1].id === entry.loop.id;
+  }
+
+  /*
+   * A line dropped on a checkpoint continues the line there: what is on it
+   * goes after the checkpoint, and the line goes on past it. An existing line
+   * is taken from where it was; a placement of a prefab gives fresh copies.
+   */
+  function continueLine(doc, pointId, line, fresh) {
+    let next = fresh ? doc : remove(doc, line.id);
+    const content = line.prefab ? findPrefab(doc, line.prefab).kids.map(cloneFresh) : line.kids;
+    const entry = findLoop(next, pointId), body = findBody(next, entry.parent), at = body.kids.findIndex(k => k.id === pointId);
+    const moved = content.map((kid, i) => (i === 0 && kid.fork ? Object.assign({}, kid, { fork: false }) : kid));
+    const kids = body.kids.slice(0, at).concat(Object.assign({}, entry.loop, { through: true }), moved, body.kids.slice(at + 1));
+    next = replaceBody(next, entry.parent, Object.assign({}, body, { kids }));
+    return next;
+  }
+
   // The sub-loop at the next point, if the two could form a branch.
   function nextToPair(doc, loopId) {
     const entry = findLoop(doc, loopId);
@@ -512,7 +559,7 @@
     if (loop.prefab || isCheckpoint(loop)) return doc;
     const prefab = Object.assign({ id: newId('p'), open: opensFree(doc, loop), label: loop.label, color: loop.color }, fillOf(loop),
       { lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids });
-    const next = replaceLoop(doc, loopId, { id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork });
+    const next = replaceLoop(doc, loopId, Object.assign({ id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork }, loop.dir ? { dir: loop.dir } : null));
     return Object.assign({}, next, { prefabs: next.prefabs.concat(prefab) });
   }
 
@@ -521,7 +568,7 @@
     const body = findPrefab(doc, placement.prefab);
     return Object.assign({ id: placement.id, label: body.label, color: body.color }, fillOf(body), {
       lead: body.lead, anyOrder: body.anyOrder, kids: body.kids.map(cloneFresh), after: placement.after, inside: placement.inside, fork: placement.fork
-    });
+    }, placement.dir ? { dir: placement.dir } : null);
   }
 
   function makeIndependent(doc, loopId) {
@@ -590,13 +637,15 @@
   /*
    * What the loops and prefabs need, at any depth: 0 for nothing new, 1 for
    * checkpoints, 2 for the newer colors, patterns or gradients, 3 for exit
-   * lines. It picks the version of files and clips.
+   * lines, 4 for directions and lines that go on past a checkpoint. It picks
+   * the version of files and clips.
    */
   function needs(loops, prefabs) {
     const open = loops.concat(prefabs);
     let level = 0;
     while (open.length) {
       const loop = open.pop();
+      if (loop.dir || loop.through) level = Math.max(level, 4);
       if (loop.prefab) continue;
       if (loop.pattern || loop.gradient || !OLD_COLORS.includes(loop.color)) level = Math.max(level, 2);
       if (isCheckpoint(loop)) level = Math.max(level, loop.kids.length ? 3 : 1);
@@ -719,13 +768,14 @@
         const exits = (Array.isArray(raw.kids) ? raw.kids : []).filter(kid => !(kid && kid.checkpoint === true))
           .map(readLoop).map(kid => Object.assign(kid, { fork: false }));
         return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: exits },
-          readPlace(raw), { inside: false, fork: false, checkpoint: true });
+          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? { through: true } : null);
       }
       return Object.assign({ id }, readBody(raw), readPlace(raw));
     };
     // Version 1 had no sides, branches or order. The defaults for the missing
     // fields are exactly what it meant.
-    const readPlace = raw => ({ after: text(raw.after), inside: raw.inside === true, fork: raw.fork === true });
+    const readPlace = raw => Object.assign({ after: text(raw.after), inside: raw.inside === true, fork: raw.fork === true },
+      DIRECTIONS.includes(raw.dir) ? { dir: raw.dir } : null);
     const readKids = list => {
       const kids = list.map(readLoop);
       kids.forEach((kid, i) => {
@@ -842,7 +892,8 @@
   }
 
   Loops.model = {
-    COLORS, OLD_COLORS, PATTERNS, GRADIENTS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
+    COLORS, OLD_COLORS, PATTERNS, GRADIENTS, DIRECTIONS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
+    setDirection, setThrough, endsLine, continueLine,
     createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,

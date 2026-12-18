@@ -390,6 +390,28 @@
   };
   app.setColor = color => app.setFill({ color });
 
+  // The selected open line: one on the canvas or an exit.
+  const selectedLine = () => {
+    const here = selectedLoop();
+    return here && !severalSelected() && ((here.root && here.root.open) || M.isExit(app.doc, here.loop.id)) ? here : null;
+  };
+  app.canTurn = () => !!selectedLine();
+
+  // Lets the selected line run another way. Choosing the way an exit already
+  // runs gives it back its usual way.
+  app.setDirection = dir => {
+    const here = selectedLine();
+    if (!here) { app.toast('Select a line on the canvas or an exit to turn it.'); return; }
+    const exit = !here.root;
+    app.commit(M.setDirection(app.doc, here.loop.id, exit && here.loop.dir === dir ? '' : dir === 'right' && !exit ? '' : dir));
+  };
+
+  // Lets the line go on past the selected checkpoint at its end, or end there.
+  app.toggleThrough = () => {
+    const here = selectedLoop();
+    if (here && M.endsLine(app.doc, here.path)) app.commit(M.setThrough(app.doc, here.loop.id, !here.loop.through));
+  };
+
   // For a prefab, this is the form of its next placements on the canvas. Those
   // that are there already keep their own.
   app.toggleOpen = () => {

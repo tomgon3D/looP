@@ -499,7 +499,13 @@
       const { p, t } = rec.rim.at(rec.rim.L), d = rec.ended ? 4 + POINT_TEXT : 10;
       return { x: p[0] + t[0] * d, y: p[1] + t[1] * d, anchor: t[0] < -0.3 ? 'end' : 'start' };
     }
-    const start = rec.rim.at(0).p[0], px = tagSize(rec);
+    const first = rec.rim.at(0);
+    if (first.t[0] < 0.99) {
+      // A line that runs another way has its name before its start.
+      const gap = rec.started ? 18 : 12, back = [first.p[0] - first.t[0] * gap, first.p[1] - first.t[1] * gap];
+      return { x: back[0], y: back[1] + (first.t[1] > 0.5 ? -8 : first.t[1] < -0.5 ? 20 : 5), anchor: first.t[0] < -0.5 ? 'start' : first.t[0] > 0.5 ? 'end' : 'middle' };
+    }
+    const start = first.p[0], px = tagSize(rec);
     const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));
     // Far enough down to leave room for the label of the first stretch, and
     // below any inside loops that hang there.

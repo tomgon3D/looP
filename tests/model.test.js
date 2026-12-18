@@ -194,7 +194,7 @@
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":6,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":7,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -771,7 +771,7 @@
     // Version 2 files and clips have no checkpoints and still open.
     ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
     ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
-    equal(M.parseClip('{"format":"loop-tool-clip","version":10,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+    equal(M.parseClip('{"format":"loop-tool-clip","version":12,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
   });
 
   test('fills: more colors, patterns and gradients are saved, copied and shared by prefabs', () => {
@@ -952,6 +952,65 @@
       equal(line.rim.at(0).t, [1, 0], id);
       ok(Math.abs(start[1] - R.C[1]) > R.r || start[0] > R.C[0] + R.r, 'clear of the circle: ' + id);
     });
+  });
+
+  test('a line dropped on a checkpoint continues the line past it', () => {
+    const doc = freeze(M.insert(M.insert(M.createDoc(), loop('A', [loop('B'), point('p')]), { x: 0, y: 0, open: true }),
+      loop('N', [loop('C'), loop('D', [], { fork: true, inside: true })]), { x: 0, y: 400, open: true }));
+    ok(M.endsLine(doc, ['A', 'p']) && !M.endsLine(doc, ['A', 'B']));
+    // An existing line hands over what is on it and is gone.
+    const moved = M.continueLine(doc, 'p', M.findLoop(doc, 'N').loop, false);
+    equal(roots(moved), 'A(B p C |-D)');
+    ok(M.findLoop(moved, 'p').loop.through, 'the line goes on past the checkpoint');
+    equal(M.findLoop(moved, 'C').loop.fork, false);
+    // A new empty line only lets the line go on.
+    const empty = M.continueLine(doc, 'p', loop('E'), true), scene = draw(empty), line = scene.byKey.get('A');
+    equal(roots(empty), 'A(B p) | N(C |-D)');
+    ok(!line.ended && scene.byKey.get('A/p').q < line.rim.L - 1, 'the checkpoint moves in from the end');
+    ok(draw(doc).byKey.get('A').ended, 'without it, the line ends at the checkpoint');
+    ok(!M.findLoop(M.setThrough(empty, 'p', false), 'p').loop.through, 'it can end there again');
+    // Inside a prefab, the content comes as fresh copies.
+    const shared = M.createPrefab(doc, 'N');
+    const copied = M.continueLine(shared, 'p', M.findLoop(shared, 'N').loop, false);
+    equal(roots(copied), 'A(B p C |-D)');
+    ok(M.findLoop(copied, 'C') === undefined || M.findLoop(copied, 'p').loop.through, 'fresh IDs');
+    // Files and clips keep it, with a newer version.
+    equal([JSON.parse(M.serialize(empty)).version, M.copyLoop(empty, 'A').version], [6, 10]);
+    ok(M.findLoop(M.parse(M.serialize(empty)).doc, 'p').loop.through);
+  });
+
+  test('lines and exits run any of four ways', () => {
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [loop('B'), exits(point('p'), [loop('X', [point('x')])]), loop('C')]), { x: 0, y: 0, open: true }));
+    const ways = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
+    Object.keys(ways).forEach(way => {
+      const turned = M.setDirection(doc, 'A', way), scene = draw(turned), line = scene.byKey.get('A');
+      equal(line.rim.at(0).t, ways[way], way);
+      // The loops stay on one side, and the exit follows its line.
+      const B = scene.byKey.get('A/B'), side = [B.C[0] - line.C[0], B.C[1] - line.C[1]];
+      ok(Math.abs(side[0] * ways[way][0] + side[1] * ways[way][1]) < line.rim.L / 2, way + ': B is on the line');
+      equal(scene.byKey.get('A/p/X').rim.at(0).t, ways[way], way + ': the exit runs along');
+      const spot = L.locate(turned, ['A', 'B']);
+      ok(Math.hypot(spot.x + 500 - B.C[0], spot.y + 400 - B.C[1]) < 1e-6, way + ': locate()');
+      const box = L.rootBounds(turned, turned.roots[0]), C = L.locate(turned, ['A', 'C']);
+      ok(C.x > box.left && C.x < box.right && C.y > box.top && C.y < box.bottom, way + ': bounds');
+    });
+    equal(M.findLoop(M.setDirection(M.setDirection(doc, 'A', 'up'), 'A', ''), 'A').loop.dir, undefined, 'back to the usual way');
+    // An exit can turn off the line, each way, and is found where it is drawn.
+    Object.keys(ways).forEach(way => {
+      const turned = M.setDirection(doc, 'X', way), exit = draw(turned).byKey.get('A/p/X');
+      equal(exit.rim.at(0).t, ways[way], 'exit ' + way);
+      const spot = L.locate(turned, ['A', 'p', 'X']);
+      ok(Math.hypot(spot.x + 500 - exit.C[0], spot.y + 400 - exit.C[1]) < 1e-6, 'exit ' + way + ': locate()');
+    });
+    // Off a circle, too.
+    const ring = M.setDirection(docOf(loop('R', [loop('a'), exits(point('c'), [loop('y')])])), 'y', 'up');
+    equal(draw(ring).byKey.get('R/c/y').rim.at(0).t, [0, -1]);
+    // Saved, read with care and copied.
+    const text = M.serialize(M.setDirection(doc, 'A', 'down'));
+    equal([JSON.parse(text).version, M.parse(text).doc.roots[0].loop.dir], [6, 'down']);
+    const odd = JSON.stringify({ format: 'loop-tool', version: 6, prefabs: [], roots: [{ open: true, loop: { id: 'A', dir: 'sideways', kids: [] } }] });
+    equal(M.parse(odd).doc.roots[0].loop.dir, undefined);
+    equal(JSON.parse(M.serialize(doc)).version, 5, 'without directions a file keeps its version');
   });
 
   const failed = results.filter(r => !r.ok);
