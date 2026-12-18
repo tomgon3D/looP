@@ -47,7 +47,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Directions
 
-- An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn the line at that checkpoint instead; the dot hides the corner, and a turn back is ignored (`bentRim`). Its outside loops are above it across the screen and left of it along it; its name stands before its start.
+- An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn the line at that checkpoint instead, loops on the same screen side; the dot hides the corner, and a turn back is ignored (`bentRim`). Its outside loops are above it across the screen and left of it along it; its name stands before its start.
 - An exit with a direction turns to run that way: across its line it leaves forward and turns, back the way it came it turns round below it, and off a circle it passes around it. Its straight part grows until its loops clear the lines it came from. Choosing its direction again restores its usual way.
 - Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
 
@@ -70,7 +70,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A sub-loop sits outside or inside its parent's rim. On an open line, inside means below. An inside loop turns the same way as its parent, an outside one the opposite way.
 - Loops inside and outside a rim are the same size. Where a rim has inside loops, all its loops are at most 0.28 of its radius, so its name fits in the middle, or 0.15 if an inside one has outside sub-loops (`INSIDE` in `js/layout.js`).
-- A name that does not fit beside a single inside loop moves to the free side.
+- A name that does not fit beside one inside loop moves to the free side.
 
 ### Branches
 
@@ -143,7 +143,7 @@ The selection bar and the keys offer the same for a selected sub-loop: "Add bran
 
 - Save and Open use the browser's file dialogs; without the File System Access API each save downloads a file.
 - The workspace is also kept in browser storage (`loop-tool.autosave`) after each change and on closing, and restored on the next start, without undo steps.
-- New and Open ask first if changes are not saved to a file.
+- New and Open ask first if changes are unsaved.
 
 ## Data model
 

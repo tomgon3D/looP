@@ -190,13 +190,15 @@
   /*
    * A line that turns at some of its checkpoints: `turns` are { q, t }, the
    * position of each checkpoint and the way the line runs after it. The line
-   * keeps its length, start and the side of its outside loops relative to its
-   * way. A turn back the way it came would run over itself and is left out.
+   * keeps its length and start, and its outside loops stay on the same side
+   * of the screen: above across it and left along it, like a line that starts
+   * that way, or the opposite for a line whose loops hang below. A turn back
+   * the way it came would run over itself and is left out.
    * `project` finds the closest place on it, and `corners` lists its points.
    */
   function bentRim(rim, turns) {
-    const first = rim.at(0), hand = first.t[0] * first.o[1] - first.t[1] * first.o[0] > 0 ? 1 : -1;
-    const side = t => (hand > 0 ? [-t[1], t[0]] : [t[1], -t[0]]);
+    const first = rim.at(0), sign = dot(first.o, outsideOf(first.t)) < 0 ? -1 : 1;
+    const side = t => { const o = outsideOf(t); return [o[0] * sign, o[1] * sign]; };
     const segs = [{ q: 0, S: first.p, t: first.t, o: first.o }];
     turns.slice().sort((a, b) => a.q - b.q).forEach(turn => {
       const last = segs[segs.length - 1];

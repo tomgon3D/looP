@@ -1053,6 +1053,7 @@
     equal([line.rim.at(0).t, line.rim.at(line.rim.L).t], [[1, 0], [0, 1]], 'right, then down');
     ok(Math.abs(scene.byKey.get('A/B').C[1] - line.C[1]) < line.r, 'B stays on the straight part');
     ok(C.C[1] > p.C[1] + C.r && Math.abs(C.C[0] - p.C[0]) < 3 * C.r, 'C hangs off the part going down');
+    ok(C.C[0] < p.C[0], 'on its left, as on a line that runs down from the start');
     ok(line.strokes.some(pts => pts.some(q => Math.hypot(q[0] - p.C[0], q[1] - p.C[1]) < 1e-6)), 'the line has its corner at the checkpoint');
     // Clicks and drags measure along the bent line.
     const c = L.lineCoords(line, [p.C[0], p.C[1] + 40]);
