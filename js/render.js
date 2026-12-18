@@ -314,7 +314,7 @@
       const glow = rec.key === ui.target ? 'target' : ui.selected && ui.selected.has(rec.key) ? 'selected' : rec.key === ui.hoverLoop ? 'near' : null;
       if (glow) this.put(group, 'glow', 'g' + rec.key, 'circle', { cx, cy, r: num(rec.r + 2), class: 'glow ' + glow, 'stroke-width': 6 });
       this.put(group, 'mark', 'p' + rec.key, 'circle', {
-        cx, cy, r: num(rec.r), class: rec.held ? 'dot held' : 'dot ink-' + hue(rec.body.color), 'stroke-width': num(lineWidth(rec.parent.r))
+        cx, cy, r: num(rec.r), class: rec.held ? 'dot held' : 'dot ink-' + hue(rec.body.color), 'stroke-width': num(lineWidth(rec.parent ? rec.parent.r : rec.line))
       });
     }
 
@@ -365,7 +365,7 @@
       if (rec.point) {
         // Beside the dot, away from its loop, once the loop is large enough to
         // show labels.
-        if (!label || !hasRoom(rec.parent)) return;
+        if (!label || (rec.parent && !hasRoom(rec.parent))) return;
         // Another checkpoint's name close by counts as in the way.
         const busy = box => this.taken.some(t => box.x < t.x + t.w + 4 && t.x < box.x + box.w + 4 && box.y < t.y + t.h && t.y < box.y + box.h);
         const { x, y, anchor } = pointSpot(rec, busy), w = textWidth(label) * POINT_TEXT;
@@ -532,7 +532,7 @@
   function pointSpot(rec, busy) {
     // An exit's outside is away from the line it leaves, and so are the names
     // on it.
-    const o = rec.parent.flat && !rec.parent.exit ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
+    const o = rec.parent && rec.parent.flat && !rec.parent.exit ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
     const anchor = side ? 'middle' : o[0] > 0 ? 'start' : 'end', w = textWidth(rec.body.label || '') * POINT_TEXT;
     const spot = (d, slide) => {
       const x = rec.C[0] + o[0] * d + t[0] * slide, y = rec.C[1] + o[1] * d + t[1] * slide + (side ? Math.sign(o[1]) * POINT_TEXT / 2 : 0);

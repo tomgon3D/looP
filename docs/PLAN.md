@@ -107,6 +107,8 @@
 - Proposed: a checkpoint's `dir` is the way its line runs after it; the line bends there and keeps its outside loops on the same side of the screen (Owner: "keep loops on the same side after a turn"). A marked stretch or a selected checkpoint sets it; a turn back is ignored.
 - Owner: dragging a checkpoint from the beginning of a line to its end did not work.
 - Proposed: a checkpoint alone on a line sits at its start, or at its end when it has `end`; a drag sets that from the end nearer the pointer. The flag is unused while other loops share the line.
+- Owner: checkpoints also cannot be on the canvas by themselves.
+- Proposed: a checkpoint without exits can stand on its own: from the library with nothing selected, or dragged off a line. It has no exits or checkpoints of its own; a line dropped on it starts there. Files with one need version 6, because older versions turn it into a loop.
 - Owner: inner and outer loops should be the same size.
 - Proposed: where a rim has inside loops, its outside loops take the size that fits inside, at most 0.28 of its radius; without inside loops they keep their full size.
 - Owner: a line added to a checkpoint should continue the line, not branch.

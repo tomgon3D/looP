@@ -372,7 +372,9 @@
         const exit = button('exit', 'Add exit', () => app.addExit());
         exit.title = 'Add a line that leaves here and ends elsewhere, such as losing (E)';
         const remove = body.kids.length ? 'Remove checkpoint and its exits (Delete)' : 'Remove checkpoint (Delete)';
-        row.append(swatches(sharedFill([body]), true), separator(), exit, checkpoint);
+        // One on its own has no line to put exits or checkpoints along.
+        row.append(swatches(sharedFill([body]), true));
+        if (!M.isAlone(app.doc, loop)) row.append(separator(), exit, checkpoint);
         if (app.canTurn() && !M.endsLine(app.doc, s.path)) row.append(...wayButtons(app.turning()));
         if (M.endsLine(app.doc, s.path)) {
           const through = button('through', 'Line goes on', () => app.toggleThrough());

@@ -199,7 +199,7 @@
   // a position. On the canvas, a group keeps its distances.
   function place(doc, items, beside) {
     const { target, near, parentPath } = targetFor(doc, beside), paths = items.map(({ loop }) => (parentPath || []).concat(loop.id));
-    if (!target && items.some(({ loop }) => M.isCheckpoint(loop))) { app.toast(M.CHECKPOINT_FREE + '. Select a loop or a line first.'); return null; }
+    if (!target && items.some(({ loop }) => M.isCheckpoint(loop) && loop.kids.length)) { app.toast(M.CHECKPOINT_FREE + '. Select a loop or a line first.'); return null; }
     if (target && M.isCheckpoint(M.findBody(doc, target.parent)) && items.some(({ loop }) => M.isCheckpoint(loop))) { app.toast(M.EXIT_POINT + '. Select the exit itself to add one on it.'); return null; }
     if (target) {
       if (!items.every(({ loop }) => M.canInsert(doc, loop, target.parent))) { app.toast(app.SELF + '.'); return null; }
@@ -240,15 +240,15 @@
   };
 
   // Adds a checkpoint and asks for its name: at the selected or marked line,
-  // behind the selected sub-loop or checkpoint, or at the end of the selected
-  // free-standing loop.
+  // behind the selected sub-loop or checkpoint, at the end of the selected
+  // free-standing loop, or on its own with nothing selected.
   app.addCheckpoint = () => {
     const here = app.current();
-    if (!here || severalSelected()) { app.toast('Select a loop or a line first, or drag the checkpoint onto a line.'); return; }
+    if (severalSelected()) { app.toast('Select one loop or line first, or drag the checkpoint onto a line.'); return; }
     const before = app.selection;
     // On a selected exit it goes at its end, as on a line on the canvas.
-    const into = here.root || M.isExit(app.doc, here.loop.id);
-    if (place(app.doc, [{ loop: M.createCheckpoint() }], !into)) Loops.editor.open(app.selection, before.type === 'loop' ? before : null);
+    const into = !here || here.root || M.isExit(app.doc, here.loop.id);
+    if (place(app.doc, [{ loop: M.createCheckpoint() }], !into)) Loops.editor.open(app.selection, before && before.type === 'loop' ? before : null);
   };
 
   // Adds an exit line to the selected checkpoint: a way that leaves here and
@@ -257,6 +257,7 @@
   app.addExit = () => {
     const here = selectedLoop();
     if (!here || !M.isCheckpoint(here.loop)) { app.toast('Select a checkpoint first, or drag a line onto one.'); return; }
+    if (M.isAlone(app.doc, here.loop)) { app.toast(M.ALONE_EXIT + '.'); return; }
     const exit = M.createLoop(), path = here.path.concat(exit.id);
     app.commit(M.insert(app.doc, exit, { parent: here.loop.id }), { type: 'loop', path, line: { path, key: 'lead' } });
     Loops.canvas.reveal(path);

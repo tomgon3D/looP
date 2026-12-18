@@ -1081,6 +1081,14 @@
         return;
       }
       const group = { id, loops: [] };
+      // A checkpoint on its own is a dot the size of one on a line, with its
+      // name below.
+      if (M.isCheckpoint(root.loop)) {
+        const line = LINE_SCALE * z;
+        record({ loop: root.loop, path: [id], group, kind: 'point', point: true, C, r: dotRadius(line, DOT), line, rim: null, out: [0, 1], at: { p: C, t: [1, 0], o: [0, -1] }, q: 0, ring: false }, null);
+        scene.roots.push(group);
+        return;
+      }
       const rim = rootRim(C, z, root.open, place.angle, root.loop.dir);
       const rec = record({ loop: root.loop, path: [id], group, kind: root.open ? 'line' : 'ring', flat: root.open, C, r: rim.r, rim, ring: isRing(doc, root.loop) }, null);
       scene.roots.push(group);
@@ -1099,6 +1107,7 @@
     const M = Loops.model, chain = M.resolvePath(doc, path);
     if (!chain) return null;
     const root = M.findRoot(doc, path[0]);
+    if (M.isCheckpoint(root.loop)) return { x: root.x, y: root.y, r: dotRadius(LINE_SCALE, DOT), flat: false };
     let kind = root.open ? 'line' : 'ring';
     let rim = rootRim([root.x, root.y], 1, root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir), span;
     // The rims so far, which exits stay clear of.
@@ -1137,6 +1146,7 @@
 
   // The world rectangle that a free-standing loop takes up.
   function rootBounds(doc, root) {
+    if (Loops.model.isCheckpoint(root.loop)) return { left: root.x - 60, right: root.x + 60, top: root.y - 40, bottom: root.y + 60 };
     const kids = Loops.model.bodyOf(doc, root.loop).kids, full = kids.some(k => !k.inside);
     const M = Loops.model, exitList = kids.filter(M.isCheckpoint).flatMap(k => k.kids), turning = exitList.some(e => e.dir);
     if (root.open) {

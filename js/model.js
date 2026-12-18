@@ -69,7 +69,11 @@
   const isCheckpoint = loop => !!loop && loop.checkpoint === true;
   // A checkpoint that is the last one on a line ends it, unless `through` says
   // that the line goes on past it.
-  const CHECKPOINT_FREE = 'A checkpoint only goes on a line';
+  // A checkpoint can also stand on its own, as a moment before any line
+  // leads there. Its exits leave along a line, so it has none then.
+  const CHECKPOINT_FREE = 'A checkpoint with exits only goes on a line';
+  const ALONE_EXIT = 'A checkpoint on its own has no exits. Drop a line on it to start the line there';
+  const isAlone = (doc, loop) => isCheckpoint(loop) && !!findRoot(doc, loop.id);
   const EXIT_POINT = 'An exit is a line, not a checkpoint';
 
   function createPlacement(prefabId, after) {
@@ -296,10 +300,11 @@
    *   { x, y, open }                      free-standing
    */
   function insert(doc, loop, target) {
-    if (!target.parent && isCheckpoint(loop)) throw new Error(CHECKPOINT_FREE + '.');
+    if (!target.parent && isCheckpoint(loop) && loop.kids.length) throw new Error(CHECKPOINT_FREE + '.');
     if (target.pair && (isCheckpoint(loop) || isCheckpoint(findLoop(doc, target.pair).loop))) throw new Error('A checkpoint cannot be part of a branch.');
     const exit = isCheckpoint(findBody(doc, target.parent));
     if (exit && isCheckpoint(loop)) throw new Error(EXIT_POINT + '.');
+    if (exit && findRoot(doc, target.parent)) throw new Error(ALONE_EXIT + '.');
     if (exit && target.pair) throw new Error('An exit cannot be part of a branch.');
     if (isCheckpoint(loop)) loop = Object.assign({}, loop, { inside: false });
     if (!target.parent) {
@@ -473,6 +478,23 @@
    * goes after the checkpoint, and the line goes on past it. An existing line
    * is taken from where it was; a placement of a prefab gives fresh copies.
    */
+  /*
+   * A line dropped on a checkpoint that stands on its own starts there: the
+   * checkpoint becomes its first point, and the line stands at `at`, which the
+   * caller works out so that its start is where the checkpoint was. A prefab
+   * is made independent, because its placement cannot hold the checkpoint.
+   */
+  function startLine(doc, pointId, line, fresh, at) {
+    let next = fresh ? doc : remove(doc, line.id);
+    const point = findRoot(next, pointId).loop;
+    next = remove(next, pointId);
+    const own = line.prefab ? detached(next, line) : line, kids = own.kids.map((kid, i) => (i === 0 && kid.fork ? Object.assign({}, kid, { fork: false }) : kid));
+    const first = Object.assign({}, point, { inside: false, fork: false });
+    delete first.end;
+    delete first.through;
+    return insert(next, Object.assign({}, own, { kids: [first].concat(kids) }), { x: at.x, y: at.y, open: true });
+  }
+
   function continueLine(doc, pointId, line, fresh) {
     let next = fresh ? doc : remove(doc, line.id);
     const content = line.prefab ? findPrefab(doc, line.prefab).kids.map(cloneFresh) : line.kids;
@@ -734,7 +756,8 @@
   // ----------------------------------------------------------------- files
 
   function serialize(doc, view) {
-    const version = FILES[needs(doc.roots.map(root => root.loop), doc.prefabs)];
+    // Older versions turn a checkpoint on its own into a loop.
+    const version = FILES[Math.max(needs(doc.roots.map(root => root.loop), doc.prefabs), doc.roots.some(root => isCheckpoint(root.loop)) ? 4 : 0)];
     const data = { format: FILE_FORMAT, version, roots: doc.roots, prefabs: doc.prefabs };
     if (view) data.view = { x: view.x, y: view.y, z: view.z };
     return JSON.stringify(data, null, 1);
@@ -805,8 +828,9 @@
     const roots = data.roots.map(r => {
       if (!r) throw new Error('The file has a damaged loop.');
       const loop = Object.assign(readLoop(r.loop), { inside: false, fork: false });
-      // A checkpoint on its own in a file means nothing, so it becomes a loop.
-      if (isCheckpoint(loop) && !clip) delete loop.checkpoint;
+      // A checkpoint with exits only goes on a line, so on its own in a file it
+      // becomes a loop.
+      if (isCheckpoint(loop) && loop.kids.length && !clip) delete loop.checkpoint;
       return { x: number(r.x), y: number(r.y), open: !!r.open, loop };
     });
     const byId = new Map(prefabs.map(p => [p.id, p]));
@@ -903,7 +927,7 @@
 
   Loops.model = {
     COLORS, OLD_COLORS, PATTERNS, GRADIENTS, DIRECTIONS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
-    setDirection, setThrough, setEnd, endsLine, continueLine,
+    setDirection, setThrough, setEnd, endsLine, continueLine, startLine, isAlone, ALONE_EXIT,
     createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,

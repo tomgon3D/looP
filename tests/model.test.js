@@ -713,13 +713,13 @@
   const point = (id, props) => M.createCheckpoint(Object.assign({ id, label: id }, props));
   const kinds = (doc, id) => M.bodyOf(doc, M.findLoop(doc, id).loop).kids.map(k => (k.checkpoint ? '.' : '') + M.bodyOf(doc, k).label).join(' ');
 
-  test('checkpoints sit on a line and never inside, in a branch or on their own', () => {
+  test('checkpoints sit on a line and never inside or in a branch', () => {
     let doc = docOf(loop('A', [loop('B'), loop('C', [], { inside: true })]));
     doc = M.insert(doc, point('s'), { parent: 'A', index: 0, inside: true });
     doc = M.insert(doc, point('e'), { parent: 'A' });
     equal(kinds(doc, 'A'), '.s B C .e');
     ok(!M.findLoop(doc, 's').loop.inside, 'a checkpoint is on the line itself');
-    throws(() => M.insert(doc, point('x'), { x: 0, y: 0 }), 'only goes on a line');
+    throws(() => M.insert(doc, Object.assign(point('x'), { kids: [loop('y')] }), { x: 0, y: 0 }), 'with exits only goes on a line');
     throws(() => M.insert(doc, point('x'), { parent: 'A', pair: 'B' }), 'branch');
     throws(() => M.insert(doc, loop('x'), { parent: 'A', pair: 's' }), 'branch');
     ok(!M.canInsert(doc, point('x'), 's'), 'no checkpoint goes into a checkpoint');
@@ -767,8 +767,8 @@
     const [p, b] = doc.roots[0].loop.kids;
     equal([p.checkpoint, p.inside, p.anyOrder, p.lead, p.kids.map(k => k.id)], [true, false, false, '', ['k']]);
     ok(!b.fork, 'a loop after a checkpoint is no half of a branch');
-    doc = M.parse(JSON.stringify({ format: 'loop-tool', version: 3, prefabs: [], roots: [{ loop: { id: 'p', checkpoint: true } }] })).doc;
-    ok(!M.isCheckpoint(doc.roots[0].loop), 'a checkpoint on its own becomes a loop');
+    doc = M.parse(JSON.stringify({ format: 'loop-tool', version: 3, prefabs: [], roots: [{ loop: { id: 'p', checkpoint: true, kids: [{ id: 'k' }] } }] })).doc;
+    ok(!M.isCheckpoint(doc.roots[0].loop), 'a checkpoint with exits on its own becomes a loop');
     // Version 2 files and clips have no checkpoints and still open.
     ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
     ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
@@ -1078,6 +1078,24 @@
     equal(M.parse(M.serialize(end)).doc.roots[0].loop.kids[0].end, true, 'saved');
     // With other loops on the line, its place decides.
     equal(q(M.insert(end, loop('B'), { parent: 'A', index: 1 })), 0, 'first of two');
+  });
+
+  test('a checkpoint stands on its own, and a line dropped on it starts there', () => {
+    const doc = freeze(M.insert(M.insert(M.createDoc(), point('p'), { x: 100, y: 50 }), loop('A', [loop('B')]), { x: 0, y: 400, open: true }));
+    const dot = draw(doc).byKey.get('p');
+    ok(dot.point && !dot.parent, 'drawn as a dot');
+    equal(L.locate(doc, ['p']).x, 100);
+    ok(M.isAlone(doc, M.findLoop(doc, 'p').loop));
+    throws(() => M.insert(doc, loop('x'), { parent: 'p' }), 'no exits');
+    const saved = M.serialize(doc);
+    equal(JSON.parse(saved).version, M.VERSION, 'older versions would make it a loop');
+    ok(M.isCheckpoint(M.parse(saved).doc.roots[0].loop), 'read back as a checkpoint');
+    const started = M.startLine(doc, 'p', M.findLoop(doc, 'A').loop, false, { x: 100 + L.LINE / 2, y: 50 });
+    equal(started.roots.length, 1);
+    equal(kinds(started, 'A'), '.p B');
+    const line = draw(started).byKey.get('A'), start = draw(started).byKey.get('A/p');
+    ok(Math.hypot(start.C[0] - (100 + 500), start.C[1] - (50 + 400)) < 1e-6 && start.q === 0, 'the line starts where the dot was');
+    ok(line.flat);
   });
 
   const failed = results.filter(r => !r.ok);

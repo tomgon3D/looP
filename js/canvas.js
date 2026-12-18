@@ -417,6 +417,7 @@
 
   function mayEnter(rec) {
     if (rec.point && !exitable()) return false;
+    if (rec.point && !rec.parent) return true;
     if (drag.group) return M.canMoveGroup(drag.base, drag.group.ids, rec.body.id);
     return drag.fresh ? M.canInsert(drag.base, drag.loop, rec.body.id) : M.canMove(drag.base, drag.loop.id, rec.body.id);
   }
@@ -538,7 +539,9 @@
     preview();
   }
 
-  const carriesCheckpoint = () => (drag.group ? drag.group.ids.some(id => M.isCheckpoint(M.findLoop(drag.base, id).loop)) : M.isCheckpoint(drag.loop));
+  // A checkpoint with exits only goes on a line; one without can stand alone.
+  const withExits = loop => M.isCheckpoint(loop) && loop.kids.length > 0;
+  const carriesCheckpoint = () => (drag.group ? drag.group.ids.some(id => withExits(M.findLoop(drag.base, id).loop)) : withExits(drag.loop));
 
   function preview() {
     const { base, loop } = drag;
@@ -546,11 +549,18 @@
     if (drag.zone || drag.reason) { app.preview = null; return; }
     if (drag.group) { previewGroup(); return; }
     drag.continues = false;
+    drag.starts = null;
     if (drag.parentPath) {
       const chain = M.resolvePath(base, drag.parentPath);
       if (M.isCheckpoint(chain[chain.length - 1])) {
         drag.continues = true;
-        app.preview = M.continueLine(base, chain[chain.length - 1].id, loop, drag.fresh);
+        const point = chain[chain.length - 1], root = chain.length === 1 && M.findRoot(base, point.id);
+        if (root) {
+          // A line dropped on a checkpoint on its own starts there.
+          const t = layout.WAYS[loop.dir] || layout.WAYS.right;
+          drag.starts = loop.id;
+          app.preview = M.startLine(base, point.id, loop, drag.fresh, { x: root.x + t[0] * layout.LINE / 2, y: root.y + t[1] * layout.LINE / 2 });
+        } else app.preview = M.continueLine(base, point.id, loop, drag.fresh);
         return;
       }
       const body = M.bodyOf(base, chain[chain.length - 1]), kids = M.without(body.kids, loop.id), point = M.pointsOf(kids)[drag.spot.index];
@@ -611,7 +621,7 @@
     // Loops that were selected stay selected, also those inside of what moved.
     // A line that continues another is gone, and the line it continues is
     // selected instead.
-    const selected = drag.continues ? [above.slice(0, -1)] : (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
+    const selected = drag.starts ? [[drag.starts]] : drag.continues ? [above.slice(0, -1)] : (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
     endDrag();
     if (zone === 'library' && from && !group) {
       app.selectLoop(from);
