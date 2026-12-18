@@ -188,7 +188,8 @@
     equal(M.serialize(back.doc), M.serialize(doc));
     equal(back.view, { x: 1, y: 2, z: 3 });
     const data = JSON.parse(text);
-    equal([data.format, data.version], ['loop-tool', 2]);
+    // The example has a checkpoint on its own, which needs the current version.
+    equal([data.format, data.version], ['loop-tool', M.VERSION]);
   });
 
   test('damaged and newer files are refused', () => {
@@ -430,10 +431,10 @@
     equal(roots(history.doc), 'A(B C D)');
   });
 
-  test('saving and loading keeps sides, branches and any order', () => {
+  test('saving and loading keeps sides, branches, any order, checkpoints and exits', () => {
     const doc = M.levelDoc(), back = M.parse(M.serialize(doc)).doc;
     equal(M.serialize(back), M.serialize(doc));
-    equal(roots(back), 'Level 1-1(~Run(Enemy(Stomp |-Jump over) -Coins Obstacle(Time the jump)) Goal)');
+    equal(roots(back), 'Level 1-1(Start ~Run(Enemy(Stomp |-Jump over) -Coins Obstacle(Time the jump)) Midway(Fall in a pit(Lose a life Back to start)) Goal Clear)');
   });
 
   test('files and clips of version 1 open with loops outside and in order', () => {

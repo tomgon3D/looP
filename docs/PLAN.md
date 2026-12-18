@@ -111,6 +111,8 @@
 - Proposed: a checkpoint without exits can stand on its own: from the library with nothing selected, or dragged off a line. It has no exits or checkpoints of its own; a line dropped on it starts there. Files with one need version 6, because older versions turn it into a loop.
 - Owner: the start-up scene should be a line with checkpoints Start and End, a loop named Loop in the middle and a sub-loop named Sub Loop.
 - Proposed: shown when there is no workspace to restore; New still starts empty.
+- Owner: update the example scenes with all the new additions that were made since they were created.
+- Proposed: the level example gets Start, Midway with a "Fall in a pit" exit, and Clear, plus a pattern and a gradient. The adventure example gets a checkpoint on its circle, patterns and gradients, a checkpoint "New game" on its own, and a dungeon line with Enter, a turn down at Stairs, a Bonfire with a "Defeat" exit, and Victory. A turn after an exit on the same line draws the exit badly, so the examples avoid it.
 - Owner: inner and outer loops should be the same size.
 - Proposed: where a rim has inside loops, its outside loops take the size that fits inside, at most 0.28 of its radius; without inside loops they keep their full size.
 - Owner: a line added to a checkpoint should continue the line, not branch.

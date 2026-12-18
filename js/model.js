@@ -892,22 +892,37 @@
   const loop = (label, color, kids, after, lead) =>
     createLoop({ label, color, kids: kids || [], after: after || '', lead: lead || '' });
 
+  // A checkpoint with a name, and the exits that leave it.
+  const point = (label, exits, props) => Object.assign(createCheckpoint(Object.assign({ label }, props)), { kids: exits || [] });
+  // An exit: a line that leaves a checkpoint and ends elsewhere.
+  const exit = (label, color, kids, props) => Object.assign(loop(label, color, kids), props);
+  // A pattern or gradient goes right after the color, where reading a file
+  // puts it, so that the example saves the same way twice.
+  const styled = (one, fill) => {
+    const { id, label, color } = one;
+    return Object.assign({ id, label, color }, fill, one);
+  };
+
   // What the tool shows when it starts without a workspace to restore: the
   // smallest line that shows checkpoints, a loop and a sub-loop.
   function startDoc() {
-    const point = label => createCheckpoint({ label });
     return insert(createDoc(), loop('', '', [point('Start'), loop('Loop', '', [loop('Sub Loop')]), point('End')]), { x: 0, y: 0, open: true });
   }
 
   // Start and goal of a level are fixed, everything between can happen in any
-  // order, and an enemy gives a choice.
+  // order, and an enemy gives a choice. A pit midway sends the player back.
   function levelDoc() {
-    const coins = Object.assign(loop('Coins', 'yellow'), { inside: true });
+    const coins = styled(Object.assign(loop('Coins', 'yellow'), { inside: true }), { pattern: 'dots' });
     const enemy = loop('Enemy', 'red', [
       loop('Stomp', 'red'), Object.assign(loop('Jump over', 'magenta'), { inside: true, fork: true })
     ]);
     const run = Object.assign(loop('Run', 'green', [enemy, coins, loop('Obstacle', 'orange', [loop('Time the jump', 'orange')])], 'Flagpole'), { anyOrder: true });
-    return insert(createDoc(), loop('Level 1-1', 'blue', [run, loop('Goal', 'aqua')], '', 'Start'), { x: 0, y: 0, open: true });
+    const pit = exit('Fall in a pit', 'red', [loop('Lose a life', 'red'), point('Back to start')]);
+    const level = loop('Level 1-1', 'blue', [
+      point('Start'), run, point('Midway', [pit]),
+      styled(loop('Goal', 'aqua'), { gradient: 'center' }), point('Clear')
+    ]);
+    return insert(createDoc(), level, { x: 0, y: 0, open: true });
   }
 
   function exampleDoc() {
@@ -918,18 +933,28 @@
     ], 'Walk', 'Close in');
     const adventure = loop('Adventure', 'aqua', [
       combat,
-      loop('Chest', 'aqua', [loop('Open', 'aqua'), loop('Loot', 'aqua')]),
-      loop('Inventory', 'violet', [loop('Select', 'violet'), loop('Compare', 'violet'), loop('Equip', 'violet')]),
-      loop('Villager', 'green', [loop('Ask', 'green'), loop('Listen', 'green')], 'Follow a lead')
+      styled(loop('Chest', 'aqua', [loop('Open', 'aqua'), loop('Loot', 'aqua')]), { gradient: 'top' }),
+      styled(loop('Inventory', 'violet', [loop('Select', 'violet'), loop('Compare', 'violet'), loop('Equip', 'violet')]), { pattern: 'grid' }),
+      loop('Villager', 'green', [loop('Ask', 'green'), loop('Listen', 'green')], 'Follow a lead'),
+      point('Save game')
     ]);
     let doc = insert(createDoc(), adventure, { x: 0, y: 0 });
     doc = createPrefab(doc, combat.id);
+    // The run goes down the stairs. A defeat leaves it at the bonfire and comes
+    // back there.
+    const defeat = exit('Defeat', 'red', [loop('Lose souls', 'red'), point('Respawn')]);
     const dungeon = loop('Dungeon run', 'blue', [
+      point('Enter'),
       loop('Explore', 'blue', [], 'Ambush'),
       createPlacement(doc.prefabs[0].id, 'Catch breath'),
-      loop('Boss', 'red', [loop('Learn pattern', 'red'), loop('Punish', 'red')], 'Leave')
-    ], '', 'Enter');
-    return insert(doc, dungeon, { x: 680, y: 60, open: true });
+      point('Stairs', [], { dir: 'down' }),
+      point('Bonfire', [defeat]),
+      styled(loop('Boss', 'red', [loop('Learn pattern', 'red'), loop('Punish', 'red')], 'Leave'), { pattern: 'stripes' }),
+      point('Victory')
+    ]);
+    doc = insert(doc, dungeon, { x: 680, y: 60, open: true });
+    // A checkpoint on its own: a moment before any line leads there.
+    return insert(doc, point('New game'), { x: -380, y: -320 });
   }
 
   Loops.model = {
