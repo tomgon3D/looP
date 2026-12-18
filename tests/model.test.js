@@ -1084,6 +1084,14 @@
     equal(draw(M.setDirection(doc, 'g', 'up')).byKey.get('A/m/X').rim.at(0).t, [1, 0]);
   });
 
+  test('a loop on the near side of an exit stays clear of the line it left', () => {
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('m'), { kids: [loop('X', [loop('Y', [], { inside: true })])] }), loop('B')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), line = scene.byKey.get('A'), Y = scene.byKey.get('A/m/X/Y');
+    ok(Y.C[1] - Y.r > line.C[1], 'the loop hangs toward the line and stays below it');
+    const spot = L.locate(doc, ['A', 'm', 'X', 'Y']);
+    ok(Math.hypot(spot.x + 500 - Y.C[0], spot.y + 400 - Y.C[1]) < 1, 'locate()');
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

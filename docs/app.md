@@ -48,13 +48,13 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Directions
 
 - An open line on the canvas runs right, down, left or up: selection-bar arrows or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn it at that checkpoint (`bentRim`). Outside loops sit above a horizontal line, left of a vertical one; its name is at its start, below or beside it, away from its loops (`nameSpot`).
-- An exit with a direction turns to run that way: across its line it leaves forward and turns, backward it turns round below, and off a circle it passes around it. Its straight part grows until its loops are clear. Its direction chosen again restores the usual way.
+- An exit with a direction turns to run that way: across its line it leaves forward and turns, backward it turns round below, and off a circle it passes around it. Its straight part grows until its loops clear. Choosing it again restores the usual way.
 - Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
 
 ### Exits
 
-- A checkpoint can have exits: open lines that leave it like a railway switch, run alongside its line, end in an end dot and never come back. An exit holds loops, checkpoints (the last is its end) and exits, and has line labels. Its name, if any, is at its start.
-- Exits run along their line: below an open line (turned with it where it turns toward them later); off a circle outward, then right, above or below it by the half they leave, or level on its right. "Other side" (`I`) flips one. On an exit, outside loops and names face away from the line it left, labels toward it.
+- A checkpoint can have exits: open lines that leave it like a railway switch, run alongside its line and end without coming back. An exit holds loops, checkpoints (the last is its end) and exits, and has line labels. Its name, if any, is at its start.
+- Exits run along their line: below an open line (turned with it where it turns toward them later); off a circle outward, then right, above or below it by the half they leave, or level on its right. "Other side" (`I`) flips one. On an exit, outside loops and names face away from the line it left, labels and inside loops toward it, clear of it.
 - Exits on one side fan out without crossing. Sub-loops never move for an exit: it moves away from them and other exits, up to four times its usual distance, then crosses them. The line it leaves does not grow. Sizes: `EXIT_` in `js/layout.js`.
 - "Add exit" (`E`) on a selected checkpoint adds one and opens the label of its first line. An exit taken out is an open line.
 - Removing a checkpoint removes its exits with a message; undo restores them.
@@ -119,7 +119,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Without dragging
 
-The selection bar and the keys offer the same for a selected sub-loop: "Add branch" (`B`) adds an empty loop on the other side, "Move inside" or "Move outside" (`I`) changes the side, or swaps the halves of a branch, and "Any order" is `O`. "Branch with next" and "Split branch" are in the bar only.
+The bar and keys do the same for a selected sub-loop: "Add branch" (`B`) adds an empty loop opposite, "Move inside/outside" (on a line "Move" and the screen side, `I`) changes the side or swaps a branch's halves, and "Any order" is `O`. "Branch with next" and "Split branch" are bar-only.
 
 ### Clipboard
 

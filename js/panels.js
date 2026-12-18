@@ -287,6 +287,18 @@
     });
   }
 
+  // The side of its line, as seen on the screen, that a sub-loop on a line
+  // would move to. Lines run every way and exits have their outside away from
+  // the line they leave, so the way the outside faces there is read from the
+  // drawing; the loop's side comes from the model, which is never behind.
+  function otherSide(here) {
+    const rec = canvas.scene && canvas.scene.byKey.get(here.path.join('/')), parent = rec && rec.parent;
+    if (!parent || !parent.flat) return here.loop.inside ? 'above' : 'below';
+    const c = Loops.layout.lineCoords(parent, rec.C), o = parent.rim.at(c.x + parent.rim.L / 2).o, k = here.loop.inside ? 1 : -1;
+    const v = [o[0] * k, o[1] * k];
+    return Math.abs(v[1]) > 0.5 ? (v[1] < 0 ? 'above' : 'below') : v[0] < 0 ? 'left' : 'right';
+  }
+
   // Where a sub-loop sits: its side and its branch.
   function placeButtons(here) {
     if (M.isExit(app.doc, here.loop.id)) {
@@ -295,7 +307,7 @@
       return [flip];
     }
     const partner = app.partner(), flat = M.isLine(app.doc, here.path.slice(0, -1));
-    const side = here.loop.inside ? (flat ? 'Move above' : 'Move outside') : (flat ? 'Move below' : 'Move inside');
+    const side = flat ? 'Move ' + otherSide(here) : here.loop.inside ? 'Move outside' : 'Move inside';
     const flip = button('flip', partner ? 'Swap sides' : side, () => app.flipSide());
     flip.title = (partner ? 'Trade places with the other half of the branch' : 'Move to the other side of the line') + ' (I)';
     if (partner) {
