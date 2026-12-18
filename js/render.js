@@ -378,7 +378,7 @@
       }
       const { x, y, clear, fit, w, h } = this.placeName(rec);
       if (rec.exit) {
-        // An exit needs no name. If it has one, it stands after its end.
+        // An exit needs no name. If it has one, it stands at its start.
         if ((!label && !editing) || !hasRoom(rec)) return;
         const anchor = nameSpot(rec).anchor, tw = textWidth(label || 'Name') * POINT_TEXT, left = anchor === 'end' ? x - tw : x;
         this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: tw + 6, h: POINT_TEXT * 2, rec });
@@ -499,29 +499,28 @@
   function nameSpot(rec) {
     if (rec.point) return rec.nameAt || pointSpot(rec);
     if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
-    if (rec.exit) {
-      // After the end dot, or after the checkpoint that ends the exit. That
-      // dot grows with the zoom, so the name keeps clear of its actual size.
-      const end = rec.ended && rec.subs.find(sub => sub.point && sub.q >= rec.rim.L - 1e-6);
-      const { p, t } = rec.rim.at(rec.rim.L), d = end ? end.r + 4 + POINT_TEXT : 10;
-      return { x: p[0] + t[0] * d, y: p[1] + t[1] * d, anchor: t[0] < -0.3 ? 'end' : 'start' };
+    // A line has its name at its start: under it where it runs across the
+    // screen, beside it where it runs up or down, on the side away from its
+    // outside loops. An exit's name thus stands where it leaves, apart from
+    // the name of the checkpoint it ends at.
+    const first = rec.rim.at(0), t = first.t, o = first.o, px = rec.exit ? POINT_TEXT : tagSize(rec);
+    const text = rec.body.label || 'Unnamed line', w = textWidth(text) * px + (rec.body.anyOrder && !rec.exit ? 60 : 0);
+    if (Math.abs(t[0]) < 0.5) {
+      // Beside it, a little way along from its start.
+      const side = o[0] > 0 ? -1 : 1, gap = rec.exit ? 8 : 12, along = rec.started && !rec.exit ? 30 : 20;
+      return { x: first.p[0] + side * gap, y: first.p[1] + t[1] * along, anchor: side > 0 ? 'start' : 'end' };
     }
-    const first = rec.rim.at(0);
-    if (first.t[0] < 0.99) {
-      // A line that runs another way has its name before its start.
-      const gap = rec.started ? 18 : 12, back = [first.p[0] - first.t[0] * gap, first.p[1] - first.t[1] * gap];
-      return { x: back[0], y: back[1] + (first.t[1] > 0.5 ? -8 : first.t[1] < -0.5 ? 20 : 5), anchor: first.t[0] < -0.5 ? 'start' : first.t[0] > 0.5 ? 'end' : 'middle' };
-    }
-    const start = first.p[0], px = tagSize(rec);
-    const x = clamp(16, start, Math.max(start, start + rec.rim.L - 60));
+    // Under it, from its start on. A line that runs left starts on the right.
+    const right = t[0] > 0, from = first.p[0], line = first.p[1];
+    const x = right ? clamp(16, from, Math.max(from, from + rec.rim.L - 60)) : from;
+    const left = right ? x : x - w;
     // Far enough down to leave room for the label of the first stretch, and
-    // below any inside loops that hang there.
-    let y = rec.C[1] + clamp(rec.r * 0.6, 42, 50);
-    const w = textWidth(rec.body.label || 'Unnamed line') * px + (rec.body.anyOrder ? 60 : 0);
-    rec.group.loops.filter(l => l !== rec && l.C[1] > rec.C[1] && l.C[0] + l.r > x - 6 && l.C[0] - l.r < x + w + 6)
+    // below any loops that hang there.
+    let y = line + (rec.exit ? px + 8 : clamp(rec.r * 0.6, 42, 50));
+    rec.group.loops.filter(l => l !== rec && !l.point && l.C[1] > line && l.C[0] + l.r > left - 6 && l.C[0] - l.r < left + w + 6)
       .sort((a, b) => a.C[1] - b.C[1])
-      .forEach(l => { if (covers(l, x - 6, y - px, w + 12, 2 * px)) y = l.C[1] + l.r + px + 2; });
-    return { x, y, anchor: 'start' };
+      .forEach(l => { if (covers(l, left - 6, y - px, w + 12, 2 * px)) y = l.C[1] + l.r + px + 2; });
+    return { x, y, anchor: right ? 'start' : 'end' };
   }
 
   // The label of a checkpoint sits below the dot, on the side away from the
