@@ -449,6 +449,16 @@
       return;
     }
     if (drag.group) { settleGroup(rec, p, isNew); return; }
+    settleOne(rec, p, isNew);
+    // A checkpoint alone on a line goes to the end nearer the pointer.
+    if (M.isCheckpoint(drag.loop) && rec.flat && !rec.exit && drag.spot && !drag.spot.pair) {
+      const alone = !M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)).length;
+      if (alone) drag.spot.end = layout.pointerOn(rec, p).v >= 0.5;
+      else delete drag.spot.end;
+    }
+  }
+
+  function settleOne(rec, p, isNew) {
     const points = M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)), n = points.length;
     const { v, depth } = layout.pointerOn(rec, p);
     const old = isNew ? null : drag.spot;
@@ -551,6 +561,7 @@
       target = { x: w[0] - drag.grab[0], y: w[1] - drag.grab[1], open: drag.open };
     }
     app.preview = drag.fresh ? M.insert(base, loop, target) : M.move(base, loop.id, target);
+    if (drag.parentPath && drag.spot && drag.spot.end !== undefined) app.preview = M.setEnd(app.preview, loop.id, drag.spot.end);
   }
 
   function previewGroup() {

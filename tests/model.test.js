@@ -1067,6 +1067,19 @@
     equal(M.parse(M.serialize(doc)).doc.roots[0].loop.kids[1].dir, 'down');
   });
 
+  test('a checkpoint alone on a line sits at its start or, when told, its end', () => {
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
+    const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
+    equal(q(doc), 0, 'start');
+    const end = M.setEnd(doc, 'p', true);
+    equal(q(end), L, 'end');
+    ok(draw(end).byKey.get('A').ended, 'it ends the line');
+    equal(q(M.setThrough(end, 'p', true)), 0, 'a line that goes on past it starts there');
+    equal(M.parse(M.serialize(end)).doc.roots[0].loop.kids[0].end, true, 'saved');
+    // With other loops on the line, its place decides.
+    equal(q(M.insert(end, loop('B'), { parent: 'A', index: 1 })), 0, 'first of two');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

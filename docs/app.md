@@ -39,7 +39,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - It has an optional name and a color for the dot. Without a name it is just the dot.
 - The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop or another checkpoint's name would cover it, it slides along the line by up to half its width, or else moves further out (`pointSpot` in `js/render.js`).
 - The dot is 0.1 of its loop's radius, at least 3.2 line widths, and takes 0.75 of a sub-loop's room on the rim. The plain start and end dots of lines stay small.
-- On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end, unless "Line goes on" lets the line go on past it (`through`). The `lead` label is kept but hidden while a checkpoint is at the start.
+- On an open line, a checkpoint in the first place is the start and replaces the start dot; one in the last place is the end, unless "Line goes on" lets the line go on past it (`through`). A lone checkpoint is the start, or the end if dragged there (`end`). The `lead` label is kept but hidden while a checkpoint is at the start.
 - An open line dropped on a checkpoint continues its line there: what is on it goes after the checkpoint, the line goes on past it, and the dropped line is gone.
 - It has no inside, side, branch or order, and is no prefab; its kids are its exits. On an any-order ring it is a moment passed in any order.
 - It comes from the library tile, dragged onto a line or clicked, or from "Add checkpoint", which adds it at the selected or marked line, behind the selected sub-loop or checkpoint, or at the end of a selected free-standing loop or exit.
@@ -47,7 +47,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Directions
 
-- An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn the line at that checkpoint instead, loops on the same screen side; the dot hides the corner, and a turn back is ignored (`bentRim`). Its outside loops are above it across the screen and left of it along it; its name stands before its start.
+- An open line on the canvas runs right, down, left or up: the arrows in the selection bar or Shift+arrow keys (`dir`). With a stretch marked or a checkpoint selected, they turn the line at that checkpoint (`bentRim`; a turn back is ignored). Outside loops are above a line across the screen and left of one along it; its name stands before its start.
 - An exit with a direction turns to run that way: across its line it leaves forward and turns, back the way it came it turns round below it, and off a circle it passes around it. Its straight part grows until its loops clear the lines it came from. Choosing its direction again restores its usual way.
 - Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
 
@@ -82,7 +82,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - "Any order" belongs to a loop, is shared by the placements of a prefab, and shows once the loop has sub-loops.
 - The rim becomes a ring: a thinner, gray closed circle with small arrows. It leads past each sub-loop and around again, so sub-loops can be taken in any order, skipped or repeated.
-- Each sub-loop leaves the ring in its direction, crosses itself once and rejoins it, further out than on an ordinary rim; the parent's line joins the ring the same way. Their lines take up at most 72% of the ring, and the arrows shrink down to 65%. Inside loops use the inner side; both halves of a branch share a point, with the blue dot on the ring.
+- Each sub-loop leaves the ring in its direction, crosses itself once and rejoins it, further out than on an ordinary rim; the parent's line joins the ring the same way. Their lines take up at most 72% of the ring. Inside loops use the inner side; both halves of a branch share a point, with the blue dot on the ring.
 - A free-standing circle is the ring alone, with its first sub-loop at the top.
 - On an open line, the part between the first and last sub-loop is gray and drawn like a ring. The first and last line keep arrow and label, because start and end are fixed, and "any order" follows the line's name.
 - Switching animates the sub-loops; the ring appears at once. Labels between the sub-loops are hidden and kept.
@@ -152,7 +152,7 @@ A document is immutable. Every operation in `js/model.js` returns a new document
 ```
 document   { roots: [root], prefabs: [prefab] }
 root       { x, y, open, loop }                        a free-standing loop; x, y is its center
-loop       { id, label, color, pattern, gradient, lead, anyOrder, kids: [loop], after, inside, fork, checkpoint, through, dir }
+loop       { id, label, color, pattern, gradient, lead, anyOrder, kids: [loop], after, inside, fork, checkpoint, through, end, dir }
 placement  { id, prefab, after, inside, fork, dir }    a loop that takes its content from a prefab
 prefab     { id, open, label, color, pattern, gradient, lead, anyOrder, kids: [loop] }
 ```

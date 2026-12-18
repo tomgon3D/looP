@@ -105,6 +105,8 @@
 - Proposed: at a crossing with an exit, the line recorded later passes over; an exit that turns grows its straight part until its loops are clear of the rims it comes from (`clearOf`).
 - Owner: turning the stretch after a checkpoint turns only that stretch, not the whole line.
 - Proposed: a checkpoint's `dir` is the way its line runs after it; the line bends there and keeps its outside loops on the same side of the screen (Owner: "keep loops on the same side after a turn"). A marked stretch or a selected checkpoint sets it; a turn back is ignored.
+- Owner: dragging a checkpoint from the beginning of a line to its end did not work.
+- Proposed: a checkpoint alone on a line sits at its start, or at its end when it has `end`; a drag sets that from the end nearer the pointer. The flag is unused while other loops share the line.
 - Owner: inner and outer loops should be the same size.
 - Proposed: where a rim has inside loops, its outside loops take the size that fits inside, at most 0.28 of its radius; without inside loops they keep their full size.
 - Owner: a line added to a checkpoint should continue the line, not branch.

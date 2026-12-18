@@ -449,6 +449,16 @@
     return isCheckpoint(loop) ? replaceLoop(doc, loopId, next) : doc;
   }
 
+  // Puts a checkpoint that is alone on its line at the end of the line instead
+  // of the start. Once other loops join it, the flag waits unused until the
+  // checkpoint is alone again.
+  function setEnd(doc, loopId, end) {
+    const loop = findLoop(doc, loopId).loop, next = Object.assign({}, loop);
+    if (end) next.end = true;
+    else delete next.end;
+    return isCheckpoint(loop) && !!loop.end !== !!end ? replaceLoop(doc, loopId, next) : doc;
+  }
+
   // Is this checkpoint the last thing on its line, so that the line ends there
   // unless it goes on past it?
   function endsLine(doc, path) {
@@ -645,7 +655,7 @@
     let level = 0;
     while (open.length) {
       const loop = open.pop();
-      if (loop.dir || loop.through) level = Math.max(level, 4);
+      if (loop.dir || loop.through || loop.end) level = Math.max(level, 4);
       if (loop.prefab) continue;
       if (loop.pattern || loop.gradient || !OLD_COLORS.includes(loop.color)) level = Math.max(level, 2);
       if (isCheckpoint(loop)) level = Math.max(level, loop.kids.length ? 3 : 1);
@@ -768,7 +778,7 @@
         const exits = (Array.isArray(raw.kids) ? raw.kids : []).filter(kid => !(kid && kid.checkpoint === true))
           .map(readLoop).map(kid => Object.assign(kid, { fork: false }));
         return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: exits },
-          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? { through: true } : null);
+          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? { through: true } : null, raw.end === true ? { end: true } : null);
       }
       return Object.assign({ id }, readBody(raw), readPlace(raw));
     };
@@ -893,7 +903,7 @@
 
   Loops.model = {
     COLORS, OLD_COLORS, PATTERNS, GRADIENTS, DIRECTIONS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
-    setDirection, setThrough, endsLine, continueLine,
+    setDirection, setThrough, setEnd, endsLine, continueLine,
     createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,
