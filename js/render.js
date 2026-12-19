@@ -234,6 +234,10 @@
       // Text that is already placed. Later text gives way to it, which hides
       // line labels where there is no room and brings them back on zooming in.
       this.taken = [];
+      // Open lines and checkpoint dots, which line labels keep clear of, so
+      // that a label never sits on another line, such as an exit's label on
+      // the line its exit leaves.
+      this.lines = root.loops.filter(rec => rec.point || (rec.flat && !rec.held));
       root.loops.forEach(rec => {
         if (rec.point) { this.drawPoint(group, rec); return; }
         if (rec.fill) this.drawFill(group, rec);
@@ -451,8 +455,11 @@
       for (let i = 0; crowded && i < SPOTS.length; i++) {
         const next = labelSpot(rec, s, ...SPOTS[i]);
         const left = next.x - (next.anchor === 'middle' ? w / 2 : next.anchor === 'end' ? w : 0), top = next.y - 8;
-        const free = !this.taken.some(t => left < t.x + t.w + 4 && t.x < left + w + 4 && top < t.y + t.h && t.y < top + 16)
-          && !rec.subs.some(sub => covers(sub, left, top, w, 16));
+        // A label keeps a word's width from other text beside it, so that the
+        // two are not read as one phrase.
+        const free = !this.taken.some(t => left < t.x + t.w + 12 && t.x < left + w + 12 && top < t.y + t.h + 2 && t.y < top + 18)
+          && !rec.subs.some(sub => covers(sub, left, top, w, 16)) && !this.onLine(left - 2, top, w + 4, 16)
+          && this.ownLine(rec, [left + w / 2, top + 8]);
         if (i && !free) continue;
         spot = next;
         box = { x: left, y: top, w, h: 16 };
@@ -462,6 +469,19 @@
       this.taken.push(box);
       this.boxes.push({ x: box.x - 3, y: box.y, w: box.w + 6, h: box.h, stretch: s });
       this.text(group, 'w' + s.id, text, spot.x, spot.y, 12, hint ? 'note hint' : crowded ? 'note over' : 'note', spot.anchor);
+    }
+
+    // Whether a line or a checkpoint dot passes through the box.
+    onLine(x, y, w, h) {
+      return this.lines.some(rec => rec.point ? covers(rec, x, y, w, h)
+        : rec.strokes.some(stroke => stroke.some((p, i) => i > 0 && crosses(stroke[i - 1], p, x, y, w, h))));
+    }
+
+    // Whether a label at this point is nearer its own line than any other open
+    // line, so that it is not read as the other line's label.
+    ownLine(rec, at) {
+      const own = toStrokes(rec.strokes, at);
+      return this.lines.every(other => other === rec || other.point || toStrokes(other.strokes, at) > own);
     }
 
     drawGhost(ghost) {
@@ -490,6 +510,33 @@
   const POINT_TEXT = 12;
 
   // Does a loop overlap a box?
+  // Whether the segment from a to b passes through the box, found by clipping
+  // the segment to the box one side at a time.
+  function crosses(a, b, x, y, w, h) {
+    let t0 = 0, t1 = 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const sides = [[-dx, a[0] - x], [dx, x + w - a[0]], [-dy, a[1] - y], [dy, y + h - a[1]]];
+    for (const [p, q] of sides) {
+      if (p === 0) { if (q < 0) return false; continue; }
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
+
+  // The distance from a point to the nearest of some polylines.
+  function toStrokes(strokes, at) {
+    let best = Infinity;
+    strokes.forEach(stroke => stroke.forEach((b, i) => {
+      if (!i) return;
+      const a = stroke[i - 1], dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
+      const t = len ? clamp(((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / len, 0, 1) : 0;
+      best = Math.min(best, Math.hypot(a[0] + t * dx - at[0], a[1] + t * dy - at[1]));
+    }));
+    return best;
+  }
+
   function covers(rec, x, y, w, h) {
     return Math.hypot(rec.C[0] - clamp(rec.C[0], x, x + w), rec.C[1] - clamp(rec.C[1], y, y + h)) < rec.r;
   }
