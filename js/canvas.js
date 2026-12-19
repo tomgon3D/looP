@@ -672,7 +672,56 @@
 
   // --------------------------------------------------------------- pointer
 
+  /*
+   * Two fingers on the canvas pinch: the view zooms by how far they spread,
+   * around the point between them, and moves with that point, within the
+   * limits of the other ways to zoom. A second finger that lands during a
+   * press ends that press as if it had been cancelled, so no drop, selection
+   * or undo step is left from it. The view holds still until both fingers lift.
+   */
+  const touches = new Map();
+  let pinch = null;
+  const between = () => {
+    const [a, b] = [...touches.values()], box = svg.getBoundingClientRect();
+    return { mid: [(a[0] + b[0]) / 2 - box.left, (a[1] + b[1]) / 2 - box.top], spread: Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), 1) };
+  };
+  function startPinch() {
+    if (press) {
+      press = null;
+      svg.classList.remove('pan');
+      if (drag) endDrag();
+      endArea();
+      app.changed();
+    }
+    flight = null;
+    pinch = between();
+  }
+  function movePinch() {
+    const next = between(), size = canvas.size(), view = canvas.view;
+    const at = layout.toWorld(view, size, pinch.mid), z = clamp(view.z * next.spread / pinch.spread, MIN_ZOOM, MAX_ZOOM);
+    canvas.view = { x: at[0] - (next.mid[0] - size.w / 2) / z, y: at[1] - (next.mid[1] - size.h / 2) / z, z };
+    pinch = next;
+    canvas.kick();
+  }
+  function liftTouch(event) {
+    if (!touches.delete(event.pointerId) || !pinch) return false;
+    if (touches.size < 2) pinch = null;
+    return true;
+  }
+  // Safari zooms the page on its own gesture events, which pointer events do
+  // not stop.
+  svg.addEventListener('gesturestart', event => event.preventDefault());
+
   svg.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') {
+      touches.set(event.pointerId, [event.clientX, event.clientY]);
+      if (touches.size === 2) {
+        event.preventDefault();
+        startPinch();
+        return;
+      }
+      if (touches.size > 2 || pinch) return;
+    }
     if (press || event.button === 2) return;
     event.preventDefault();
     Loops.editor.commit();
@@ -689,6 +738,10 @@
   });
 
   global.addEventListener('pointermove', event => {
+    if (touches.has(event.pointerId)) {
+      touches.set(event.pointerId, [event.clientX, event.clientY]);
+      if (pinch) { if (touches.size === 2) movePinch(); return; }
+    }
     if (!press) {
       // The pointer is often over a drawn line or area, which is inside the canvas.
       const next = svg.contains(event.target) ? hitTest(pointOf(event)) : null;
@@ -733,6 +786,7 @@
   });
 
   global.addEventListener('pointerup', event => {
+    if (liftTouch(event)) return;
     if (!press || event.pointerId !== press.id) return;
     const done = press;
     press = null;
@@ -755,6 +809,7 @@
   });
 
   global.addEventListener('pointercancel', event => {
+    if (liftTouch(event)) return;
     if (!press || event.pointerId !== press.id) return;
     press = null;
     svg.classList.remove('pan');

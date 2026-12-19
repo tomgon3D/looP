@@ -7,9 +7,9 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Canvas
 
 - Any number of free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
-- Wheel zooms at the pointer. Dragging the background pans, as do the middle button and Space. `0` ("Show all") fits everything, `F` the selection.
-- Sub-loops attach to points spread evenly on the rim (on a line, with equal stretches between, `evenStretches`) and shrink as points are added. Changes animate unless the system asks for reduced motion.
-- Loop names, arrows and line labels appear when there is room. A line label that would cover other text slides along its line or moves inward, and is hidden only if no place is free.
+- Wheel and pinch zoom at the pointer; two fingers also pan, and cancel a press. Dragging the background, the middle button and Space pan. `0` ("Show all") fits everything, `F` the selection.
+- Sub-loops attach to points spread evenly on the rim (on a line, with equal stretches between, `evenStretches`) and shrink as points are added. Changes animate unless reduced motion is set.
+- Loop names, arrows and line labels appear when there is room. A line label keeps off text (12 px beside), lines and dots, nearer its line than others; it slides or moves in, else hides.
 
 ### Lines and color
 
@@ -28,7 +28,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Clicking lines
 
-- A click within 8 pixels of a line counts as a click on it, at every zoom. Where a sub-loop's line still runs along its parent's rim, it is the parent's line. The inside of a loop under 8 pixels reaches 8 pixels from its center.
+- A click within 8 pixels of a line hits it, at every zoom. Where a sub-loop's line still runs along its parent's rim, it is the parent's line. The inside of a loop under 8 pixels reaches 8 pixels from its center.
 - A click on a line selects the loop that the line belongs to: the open line, the circle or the sub-loop. It never starts typing.
 - A click on or near a stretch that can carry a label marks it, with a stronger glow than its loop, and the bar offers "Label line" or "Edit line label". Rings and the gray part of an open any-order line have none.
 - Hovering shows what a click selects: a faint glow, and "+ label" on the stretch. Over a label, the pointer is a text cursor.
@@ -198,7 +198,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 - `exits` in `buildScene` places exit lines on a `straightRim` after their checkpoint's rim (`exitSide`, `turnExit`, `circleExit`), and `cutExits` cuts their crossings. Exits are records with `exit` set, children of their checkpoint. `WAYS` holds the directions.
 - `drawFill` in `js/render.js` draws a fill, gradient and pattern, with a `<pattern>` and gradient per loop whose IDs carry a prefix per renderer. `hue` names a color's classes and adds a custom color's rules.
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing; each end is a small filled shape in `tips`, because masks would be slow.
-- Coordinates become screen pixels in double precision before they reach SVG, and curves are split only on screen, which allows over twenty levels of nesting (`MAX_ZOOM` in `js/canvas.js`).
+- Coordinates become screen pixels in double precision before SVG, and curves split only on screen, allowing over twenty levels of nesting (`MAX_ZOOM` in `js/canvas.js`).
 - Functions for several loops in `js/model.js` take IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` starts a group drag.
 - Loops under a pixel or off screen are not built.
 - While dragging or typing, `app.preview` holds a shown, uncommitted document.
