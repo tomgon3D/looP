@@ -4,7 +4,7 @@
  * with the old one. Undo therefore only has to remember old documents, and
  * nothing about animation or selection can leak into a saved file.
  *
- * The shape of a document is described in docs/app.md.
+ * The shape of a document is described in docs/data.md.
  */
 (function (global) {
   'use strict';
