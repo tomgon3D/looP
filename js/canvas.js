@@ -495,13 +495,16 @@
   const exitable = () => !drag.group && drag.open && !M.isCheckpoint(drag.loop);
   // A line on another line extends it or branches off it (`joinLine`).
   const joins = rec => exitable() && rec.flat;
+  // Loops are made from circles, so a line never goes into one.
+  const LINE_IN_LOOP = 'A line goes onto a line, a checkpoint or the canvas, not into a loop';
+  const intoLoop = rec => exitable() && !rec.flat && !rec.point;
 
   // The loop under the pointer that could take the dragged one. A band along the
   // outer side of a free-standing circle counts too, so that a loop can be put
   // there directly. Sub-loops have no such band, it would get in the way of
   // loops that move along their parent's rim.
   function loopUnder(p) {
-    let best = null, beside = null;
+    let best = null, beside = null, line = null;
     const scene = canvas.scene;
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
@@ -518,14 +521,18 @@
           ? Math.abs(c.x) < rec.rim.L / 2 + 10 && Math.abs(c.y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
+        if (inside && rec.flat && (!line || rec.r < line.r)) line = rec;
         if (!rec.parent && !rec.flat && !beside && distance(p, rec.C) < 1.3 * rec.r) beside = rec;
       });
     }
+    // A line cannot go into a loop, so over a loop on a line it takes the line.
+    if (line && best && intoLoop(best)) return line;
     return best || beside;
   }
 
   function mayEnter(rec) {
     if (rec.point && !exitable()) return false;
+    if (intoLoop(rec)) return false;
     if (rec.point && !rec.parent) return true;
     if (drag.group) return M.canMoveGroup(drag.base, drag.group.ids, rec.body.id);
     return drag.fresh ? M.canInsert(drag.base, drag.loop, rec.body.id) : M.canMove(drag.base, drag.loop.id, rec.body.id);
@@ -630,6 +637,7 @@
       const under = loopUnder(p), allowed = under && mayEnter(under);
       const parent = drag.parentPath && canvas.scene.byKey.get(drag.parentPath.join('/'));
       drag.blocked = !!under && !allowed;
+      if (drag.blocked && intoLoop(under)) drag.reason = LINE_IN_LOOP;
       if (allowed && under !== parent) {
         if (drag.over !== under.key) { drag.over = under.key; drag.since = time; }
         else if (time - drag.since > DWELL) enter(under, p);
