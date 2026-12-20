@@ -66,6 +66,9 @@
   const EXIT_AWAY = { line: 0.8, circle: 0.5 };
   const EXIT_SWITCH = 1.4;
   const EXIT_GAP = 0.4;
+  // An exit alongside an open line grows or shrinks by up to this factor so
+  // that its first arrow lines up with something on that line.
+  const EXIT_ALIGN = 2;
   // Below this many pixels a loop is not worth drawing. This is also what ends
   // the recursion in very deep trees.
   const TINY = 0.6;
@@ -284,6 +287,61 @@
     const reach = inside => (kids.some(k => !M.isCheckpoint(k) && k.inside === inside) ? (LIFT + 1.3) * s * r : 0);
     // The labels of its lines are on the near side and need room there.
     return { r, span, L: r * span, near: Math.max(reach(true), 0.6 * r), far: Math.max(reach(false), 0.25 * r) };
+  }
+
+  /*
+   * The places on an open line that an exit beside it lines up with: the
+   * middle of each point, the arrows halfway between them and the ends. They
+   * are given as distances ahead of the checkpoint at `at`, on the straight
+   * part of the line that runs on from there. `qs` are the points' places.
+   */
+  function marksAhead(rim, qs, at) {
+    const ends = [0].concat(qs, [rim.L]).sort((x, y) => x - y), marks = [];
+    ends.forEach((q, i) => { marks.push(q); if (i) marks.push((ends[i - 1] + q) / 2); });
+    return marks.map(q => {
+      const p = rim.at(q).p, rel = [p[0] - at.p[0], p[1] - at.p[1]];
+      return Math.abs(dot(rel, [-at.t[1], at.t[0]])) < 1e-6 * rim.L ? dot(rel, at.t) : -1;
+    }).filter(x => x > 0);
+  }
+
+  /*
+   * An exit that runs alongside an open line takes the length that puts its
+   * first arrow straight across from the nearest of the line's `marks`, so
+   * that the two lines read as one grid. Its straight part starts `a` ahead
+   * of its checkpoint. Where no mark is near enough, it keeps its length.
+   */
+  function alignExit(doc, exit, plan, marks, a) {
+    const M = Loops.model, kids = M.bodyOf(doc, exit).kids, ring = isRing(doc, exit), r = plan.r;
+    // Where the first arrow is on a line of length L: halfway to the middle
+    // of the first point, unless the foot of that point pushes it back, as
+    // the drawing does.
+    const arrowAt = L => {
+      const { points, goals } = arrange(doc, kids, 'line', ring, L / r, true);
+      if (!points.length) return L / 2;
+      const first = points[0].loops, c = goals.get(first[0].id).f * L;
+      const reach = M.isCheckpoint(first[0]) ? 1.6 * dotRadius(r, DOT) : r * Math.max(...first.map(k => goals.get(k.id).n));
+      const b = c - reach, room = Math.min(b / 2, 1.2 * Math.min(8, 0.17 * r));
+      return b > 0 ? clamp(c / 2, room, b - room) : c / 2;
+    };
+    const base = r * exitPlan(doc, exit, r).span;
+    let best = base;
+    marks.forEach(m => {
+      if (m <= a) return;
+      // The secant method: the arrow moves steadily with the length, but not
+      // in proportion to it where the foot of a loop holds it back.
+      let L0 = base, L1 = base * 1.1, h0 = arrowAt(L0) - (m - a);
+      for (let k = 0; k < 8 && Math.abs(h0) > 1e-9; k++) {
+        const h1 = arrowAt(L1) - (m - a);
+        if (h1 === h0) break;
+        const next = clamp(L1 - h1 * (L1 - L0) / (h1 - h0), base / (2 * EXIT_ALIGN), base * 2 * EXIT_ALIGN);
+        [L0, h0, L1] = [L1, h1, next];
+      }
+      const L = Math.abs(h0) < 1e-6 * base ? L0 : L1;
+      if (Math.abs(arrowAt(L) - (m - a)) > 1e-6 * base) return;
+      if (L > base / EXIT_ALIGN && L < base * EXIT_ALIGN && (best === base || Math.abs(Math.log(L / base)) < Math.abs(Math.log(best / base)))) best = L;
+    });
+    plan.L = best;
+    plan.span = best / r;
   }
 
   /*
@@ -892,20 +950,28 @@
     // The stretches of line between the sub-loops, with their labels and arrows.
     const label = (rec, points, gaps, count) => {
       const { rim, body } = rec, L = rim.L, whole = rec.kind === 'ring' && count > 0;
-      const stretch = (a, b, key, i) => {
+      // The middle of each point, where its loop crosses the line or its dot
+      // sits. Arrows are halfway between these, not between the ends of the
+      // visible line, so that a loop sits as far from the arrow before it as
+      // from the one after it, whatever the size of the things on either side.
+      const mids = gaps.map(([a, b]) => (a + b) / 2);
+      const stretch = (a, b, key, i, from = a, to = b) => {
         // A checkpoint at the start or the end of an open line leaves no line
         // before or after it.
         if (b <= a) return;
+        // The arrow stays inside its stretch, clear of the line's ends.
+        const room = Math.min((b - a) / 2, 1.2 * Math.min(8, 0.17 * rec.r));
         const owner = key === 'after' ? points[i].loops[0] : rec.loop;
         const path = key === 'after' ? rec.path.concat(owner.id) : rec.path;
         rec.stretches.push({
           id: path.join('/') + ':' + key, key, path, rec, a, b, mid: rim.at((a + b) / 2),
+          arrow: rim.at(clamp((from + to) / 2, a + room, b - room)),
           text: key === 'after' ? owner.after : body.lead
         });
       };
-      if (count && !whole) stretch(0, gaps[0][0], 'lead');
+      if (count && !whole) stretch(0, gaps[0][0], 'lead', 0, 0, mids[0]);
       // Between sub-loops in any order there is no line to label.
-      if (!rec.ring) for (let i = 1; i < count; i++) stretch(gaps[i - 1][1], gaps[i][0], 'after', i - 1);
+      if (!rec.ring) for (let i = 1; i < count; i++) stretch(gaps[i - 1][1], gaps[i][0], 'after', i - 1, mids[i - 1], mids[i]);
       if (whole) {
         // The end and the start of a circle meet in one line. It belongs to the
         // last sub-loop; a label of its own for the start, left over from when
@@ -914,14 +980,14 @@
         if (body.lead) {
           stretch(a, (a + b) / 2, 'after', count - 1);
           stretch((a + b) / 2, b, 'lead');
-        } else stretch(a, b, 'after', count - 1);
+        } else stretch(a, b, 'after', count - 1, mids[count - 1], L + mids[0]);
       } else if (count) {
-        stretch(gaps[count - 1][1], L, 'after', count - 1);
+        stretch(gaps[count - 1][1], L, 'after', count - 1, mids[count - 1], L);
       } else if (rec.flat || body.lead) {
         stretch(0, L, 'lead');
       }
       rec.arrows = rec.stretches.length
-        ? rec.stretches.map(s => ({ at: s.mid, len: s.b - s.a })) : [{ at: rim.at(L / 2), len: L }];
+        ? rec.stretches.map(s => ({ at: s.arrow, len: s.b - s.a })) : [{ at: rim.at(L / 2), len: L }];
     };
 
     // Draws the rim with everything on it. The line of an ordinary loop curls
@@ -1045,10 +1111,14 @@
             reached.set(key, D + plan.far);
             return;
           }
+          // Off an open line, the exit lines up with the line it runs beside.
+          const marks = rim.flat ? marksAhead(rim, spots.map(spot => spot.q), pt.at) : [];
+          const align = D => { if (marks.length) alignExit(doc, exit, plan, marks, switchFor(D)); };
           const switchFor = D => (first.has(side.sign) ? EXIT_SWITCH * first.get(side.sign) * Math.pow(D / first.get(side.sign), 0.25) : EXIT_SWITCH * D);
           // Pushing the exit further away also makes its switch longer, so this
           // looks again a few times.
           for (let pass = 0; pass < 4; pass++) {
+            align(D);
             const from = 0.5 * switchFor(D), to = switchFor(D) + plan.L, before = D;
             discs.forEach(({ C, R }) => {
               const rel = [C[0] - pt.C[0], C[1] - pt.C[1]], along = dot(rel, t), across = dot(rel, s);
@@ -1063,6 +1133,7 @@
             if (D > limit) { D = limit; break; }
             if (D === before) break;
           }
+          align(D);
           const a = switchFor(D), { rim: own, curve } = exitRim(pt.at, rim.bend, s, D, a, plan);
           if (!first.has(side.sign)) first.set(side.sign, D);
           made(own, curve);
@@ -1166,6 +1237,10 @@
         const exit = chain[++i], side = exitSide(rim, at, exit, goal.f * rim.L), plan = exitPlan(doc, exit, side.r);
         keepClear(side, plan);
         const base = rim, up = rims.slice();
+        if (base.flat && !side.turn) {
+          const qs = M.pointsOf(kids).map(point => goals.get(point.loops[0].id).f * base.L);
+          alignExit(doc, exit, plan, marksAhead(base, qs, at), EXIT_SWITCH * side.least);
+        }
         // Off a circle, it passes around the loops on it as well.
         const extent = base.flat ? 0 : Math.max(base.r, ...kids.filter(k => !M.isCheckpoint(k)).map(k => {
           const g = goals.get(k.id), on = base.at(g.f * base.L), C = add(on.p, on.o, g.h * base.r);

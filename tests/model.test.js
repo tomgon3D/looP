@@ -1143,6 +1143,16 @@
     ok(line.started && line.ended && end.q === line.rim.L, 'the checkpoints are its start and end');
   });
 
+  test('arrows sit halfway between points, and an exit lines up with the line beside it', () => {
+    const scene = draw(M.startDoc()), line = scene.roots[0].loops[0];
+    const xs = line.subs.map(sub => (sub.point ? sub.at.p : sub.C)[0]).sort((a, b) => a - b);
+    const arrows = line.arrows.map(a => a.at.p[0]).sort((a, b) => a - b);
+    equal(arrows.length, xs.length - 1, 'one arrow between each pair of points');
+    arrows.forEach((x, i) => ok(Math.abs(x - (xs[i] + xs[i + 1]) / 2) < 1e-6, 'arrow ' + i + ' at ' + x + ', not halfway between ' + xs[i] + ' and ' + xs[i + 1]));
+    const exit = scene.loops.find(r => r.exit), end = scene.loops.find(r => r.loop.label === 'End');
+    ok(Math.abs(exit.arrows[0].at.p[0] - line.rim.at(end.q).p[0]) < 1e-6, 'the exit\'s arrow is straight below End');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

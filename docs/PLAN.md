@@ -119,6 +119,8 @@
 - Proposed: a line label also keeps clear of lines and checkpoint dots, stays nearer its own line than any other, and keeps 12 px from text beside it; where no place is free it hides until zoomed in. Two fingers on the canvas zoom around the point between them and pan with it, within the usual zoom limits; a second finger cancels a drag, marquee or pan in progress. Trackpad pinch was already handled.
 - Owner: pinch zoom should only work in the workspace area, not on menus.
 - Proposed: outside the canvas a pinch does nothing: the page allows only one-finger scrolling, the viewport does not scale, Safari's gesture events and Ctrl+wheel (trackpad pinch) are stopped. Ctrl+plus/minus from the keyboard still zoom the page, for accessibility.
+- Owner: the arrow and checkpoint should align vertically and the arrows and center of the loop should space evenly horizontally.
+- Proposed: an arrow sits halfway between the middles of the points on either side (a loop's crossing, a dot, a line end), pushed back only to stay on visible line. An exit beside an open line stretches or shrinks, up to a factor of two, so its first arrow lines up with the nearest point or arrow of that line; the stretches between its points stay even.
 - Owner: the first start should also show the splash screen.
 - Proposed: with nothing stored, the tool starts on the empty canvas and its splash.
 - Owner: New should (show) the splash screen, but remove the circle and new line buttons and instead add a Basic Scene button which will be this scene.
