@@ -1457,6 +1457,35 @@
     equal(M.findPrefab(extended, withPrefab.prefabs[0].id).kids.map(k => k.label), ['F1'], 'the prefab is unchanged');
   });
 
+  test('a line joins at a checkpoint only where it is the start or the end', () => {
+    let doc = M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true });
+    doc = M.insert(doc, M.createCheckpoint({ id: 'p' }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'x', label: 'X' }), { parent: 'p' });
+    doc = M.insert(doc, M.createCheckpoint({ id: 'xend', label: 'Alternate End' }), { parent: 'x' });
+    // An exit's only checkpoint is its end, not its start: a branch from the
+    // exit's earlier half gets a new checkpoint at the exit's start.
+    let joined = M.joinLine(doc, 'x', M.createLoop({ id: 'q' }), true, true, 'new');
+    equal(joined.point, 'new');
+    equal(M.findLoop(joined.doc, 'x').loop.kids.map(k => k.id), ['new', 'xend']);
+    equal(M.findLoop(joined.doc, 'xend').loop.kids, [], 'the end has no exit');
+    // On its later half it goes on past that end.
+    joined = M.joinLine(doc, 'x', M.createLoop({ id: 'q' }), true, false, 'new');
+    equal(joined.point, 'xend');
+    // A lone checkpoint on a line is its start, unless it is the end.
+    let lone = M.insert(M.startDoc(), M.createLoop({ id: 'l', label: 'L' }), { x: 0, y: -900, open: true });
+    lone = M.insert(lone, M.createCheckpoint({ id: 'only' }), { parent: 'l' });
+    equal(M.joinLine(lone, 'l', M.createLoop(), true, true, 'new').point, 'only');
+    equal(M.joinLine(lone, 'l', M.createLoop(), true, false, 'new').point, 'new');
+    const asEnd = M.setEnd(lone, 'only', true);
+    equal(M.joinLine(asEnd, 'l', M.createLoop(), true, false, 'new').point, 'only');
+    equal(M.joinLine(asEnd, 'l', M.createLoop(), true, true, 'new').point, 'new');
+    // A last checkpoint that goes on is not the end.
+    const goesOn = M.setThrough(M.insert(M.insert(lone, M.createLoop({ id: 'a', label: 'A' }), { parent: 'l', index: 0 }), M.createCheckpoint({ id: 'last' }), { parent: 'l' }), 'last', true);
+    joined = M.joinLine(goesOn, 'l', M.createLoop(), true, false, 'new');
+    equal(joined.point, 'new');
+    equal(M.findLoop(joined.doc, 'l').loop.kids.slice(-2).map(k => k.id), ['last', 'new']);
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

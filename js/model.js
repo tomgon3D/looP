@@ -648,7 +648,14 @@
    */
   function joinLine(doc, bodyId, line, fresh, atStart, pointId) {
     const kids = findBody(doc, bodyId).kids, edge = atStart ? kids[0] : kids[kids.length - 1];
-    let next = doc, point = isCheckpoint(edge) ? edge : null;
+    // The checkpoint at an edge is used only if it really is the start or the
+    // end. An exit starts at its own checkpoint, so its first one is not its
+    // start; a lone checkpoint on a line is its start unless it is marked as
+    // the end or goes on, and a last one that goes on is not the end.
+    const onExit = isExit(doc, bodyId), lone = kids.length === 1;
+    const isStart = k => isCheckpoint(k) && !onExit && (!lone || (!k.end && !k.through));
+    const isEnd = k => isCheckpoint(k) && !k.through && (!lone || onExit || !!k.end);
+    let next = doc, point = (atStart ? isStart(edge) : isEnd(edge)) ? edge : null;
     if (!point) {
       point = createCheckpoint(pointId ? { id: pointId } : {});
       next = insert(next, point, { parent: bodyId, index: atStart ? 0 : kids.length });

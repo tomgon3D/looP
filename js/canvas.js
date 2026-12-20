@@ -507,7 +507,10 @@
   // there directly. Sub-loops have no such band, it would get in the way of
   // loops that move along their parent's rim.
   function loopUnder(p) {
-    let best = null, beside = null, line = null;
+    // For a line that joins lines, `line` is the nearest line rather than the
+    // smallest, so that a drop past one line's end is not taken by a nearby
+    // exit whose zone also reaches the pointer.
+    let best = null, beside = null, line = null, lineGap = Infinity;
     const scene = canvas.scene;
     for (let i = scene.roots.length - 1; i >= 0 && !best; i--) {
       scene.roots[i].loops.forEach(rec => {
@@ -528,12 +531,18 @@
           ? c.x > -rec.rim.L / 2 - 10 && c.x < rec.rim.L / 2 + past && Math.abs(c.y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
-        if (inside && rec.flat && (!line || rec.r < line.r)) line = rec;
+        if (inside && rec.flat) {
+          // How far the pointer is from the line, or from its end beyond it.
+          const beyond = Math.max(0, c.x - rec.rim.L / 2, -rec.rim.L / 2 - c.x), gap = Math.hypot(beyond, c.y);
+          const closer = joins(rec) ? gap < lineGap : !line || rec.r < line.r;
+          if (closer) { line = rec; lineGap = gap; }
+        }
         if (!rec.parent && !rec.flat && !beside && distance(p, rec.C) < 1.3 * rec.r) beside = rec;
       });
     }
     // A line cannot go into a loop, so over a loop on a line it takes the line.
-    if (line && best && intoLoop(best)) return line;
+    // A line that joins lines takes the nearest one.
+    if (line && best && (intoLoop(best) || (joins(line) && !best.point))) return line;
     return best || beside;
   }
 
@@ -752,7 +761,10 @@
     const parent = drag.parentPath && canvas.scene.byKey.get(drag.parentPath.join('/'));
     // A checkpoint sits on the line that may hold the drag, so it is taken
     // without leaving that line first.
-    if (under && under !== parent && mayEnter(under) && (!parent || under.point || isOutside(parent, drag.at))) {
+    // A line that joins lines goes to the nearest one, even from inside the
+    // zone of the line it was on.
+    const nearer = under && parent && joins(under) && joins(parent);
+    if (under && under !== parent && mayEnter(under) && (!parent || under.point || nearer || isOutside(parent, drag.at))) {
       drag.blocked = false;
       drag.reason = '';
       enter(under, drag.at);
