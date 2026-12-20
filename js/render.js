@@ -413,10 +413,10 @@
           const p = rec.rim.at(0).p, r = clamp(rec.r * 0.04, 1, 3.5);
           this.put(group, 'mark', 'dot' + rec.key, 'circle', { class: inkOf(Loops.layout.toneAt(rec, 0)), cx: num(p[0]), cy: num(p[1]), r: num(r) });
         }
-        // An exit leaves its checkpoint and ends in a dot of its own, unless a
-        // checkpoint ends it.
-        if (rec.exit && !rec.ended) {
-          const p = rec.rim.at(rec.rim.L).p, r = clamp(this.exitDot(rec), 1, 3.5);
+        // Every open line ends in a dot as small as its start dot, unless a
+        // checkpoint ends it, so that both ends of a line look alike.
+        if (rec.flat && !rec.ended) {
+          const p = rec.rim.at(rec.rim.L).p, r = clamp(rec.exit ? this.exitDot(rec) : rec.r * 0.04, 1, 3.5);
           this.put(group, 'mark', 'end' + rec.key, 'circle', { class: inkOf(Loops.layout.toneAt(rec, rec.rim.L)), cx: num(p[0]), cy: num(p[1]), r: num(r) });
         }
       });

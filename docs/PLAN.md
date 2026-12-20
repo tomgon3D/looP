@@ -10,6 +10,7 @@
 - Owner: the logo in `assets/logo.svg`, with a regular l and a p as tall as the l.
 - Owner: there is also a version with a mirrored p, `assets/logo-mirrored.svg`. Where it is used is open.
 - Owner: in the logo, a line that passes below another must look like it crosses, not like it is cut off hard.
+- Owner: and add those dots also to the logo (after "Dots on all ends" of lines). Proposed: both ends of each logo's line get a dot of radius 7, about twice the line width across, which fits the existing margins; the app's 1.6 line widths would stick out of the frame.
 - Proposed: the icon of the browser tab is a single simplified ö, because the whole word is too detailed for it.
 - Proposed: the logo does not draw itself on the start screen. Its crossings would need their own timing.
 - Proposed: new files are still called `workspace.loops.json`, which names the content and not the tool.
@@ -138,6 +139,7 @@
 - Owner: adding a line to the end of one should extend it and add a checkpoint between them by default. adding one to the beginning should add a checkpoint and make a branch. beginning and end are determined by which half of the line the new one is being dragged onto. what should not happen is it creating a new loop. those what circles are for. and while youre at it, rename circlles to loops
 - Proposed: an open line (new, free-standing or an open placement) dropped on a line or an exit joins it instead of nesting. On the later half, a checkpoint goes at the end and the line goes on past it with the dropped line's content, as a drop on a checkpoint does. On the earlier half, the dropped line becomes an exit of a checkpoint at the start; a placement stays linked. A checkpoint already at that end is used. Dropped on a loop, a line is refused with a message ("Refuse that drop"); over a loop that sits on a line, it joins that line. The library tile, help and bar say "Loop" for a circle; the docs keep "circle" for the closed form.
 - Owner: lines crossing should be at an angle instead of being cut off perpendicular / loops should not be crossing lines like that
+- Owner: one end has a dot and the other does not. whats the deal here? Decided: "Dots on all ends". Every open line now ends in a small dot like its start, unless a checkpoint ends it.
 - Proposed: where an exit passes over a line, the gap ends parallel to the exit, found along the lower line's curve so near-tangent crossings leave no slivers. An exit off a line also keeps its switch clear of loops on its side near the checkpoint: the switch gets steeper (to 0.6 of its distance), then leaves the dot at up to 60 degrees, then the exit moves further out. Still open: loops two levels below one beside the exit can reach past the room it allows for, and exits off a circle turned to its inner side run back through the circle.
 - Owner: the first start should also show the splash screen.
 - Proposed: with nothing stored, the tool starts on the empty canvas and its splash.

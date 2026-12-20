@@ -38,7 +38,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - It has an optional name and a color for the dot. Without a name it is just the dot.
 - Checkpoints cut an open line into stretches. A marked one takes colors alone ("Whole line" for the line), with its arrows and end dots; exits and checkpoints keep theirs. Otherwise it shows the line's color. A new checkpoint keeps the colors; a removed one's part goes to the stretch before.
 - The name sits below the dot, away from its loop. Line labels give way to it. Where a sub-loop or name would cover it, it slides up to half its width along the line, or moves out (`pointSpot`).
-- The dot is 0.1 of its loop's radius, at least 3.2 line widths, taking 0.75 of a sub-loop's room. Plain line ends stay small.
+- The dot is 0.1 of its loop's radius, at least 3.2 line widths, taking 0.75 of a sub-loop's room. Plain line ends get a small dot.
 - On an open line, a first checkpoint is the start dot; a last one is the end unless "Line goes on" (`through`). A lone checkpoint is the start, the end if dragged there (`end`), or mid-line if it goes on. A checkpoint at the start hides the `lead` label.
 - A line dropped on a checkpoint continues there: its content goes after it, and the line passes it.
 - It has no inside, side, branch or order, and is no prefab; its kids are its exits. On an any-order ring it is a moment passed in any order.
@@ -57,7 +57,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Exits run along their line: below an open line (turning with it if it turns their way); off a circle outward, then right, above or below by the half they leave, or level at its right. "Other side" (`I`) flips. On an exit, outside loops and names face away from its line, labels and inside loops toward it, clear of it; "Add sub-loop" adds above, or left if vertical.
 - Exits on one side fan out without crossing. Sub-loops never move for an exit; it moves away up to four times its distance, then crosses them. Its switch clears loops near the dot by steepening, then slanting. Its line does not grow. Off an open line, its length lines its first arrow up with a point or arrow there (`alignExit`). Sizes: `EXIT_`.
 - "Add exit" (`E`) on a checkpoint adds one, ready to label. Taken out, an exit is an open line.
-- Removing a checkpoint removes its exits, with a message.
+- Removing a checkpoint removes its exits.
 
 ### Comments
 
@@ -68,7 +68,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Name and logo
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
-- The logo, `assets/logo.svg`, is on the start screen and top bar, text-colored by a filter in `css/app.css`. The tab icon, `assets/favicon.svg`, is an ö with two loops for dots.
+- The logo, `assets/logo.svg`, is on the start screen and top bar, text-colored by a filter in `css/app.css`; its line ends in dots. The tab icon, `assets/favicon.svg`, is an ö with two loops for dots.
 - Help ends with the copyright and `LICENSE`.
 
 ### Inside loops
