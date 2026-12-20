@@ -145,7 +145,8 @@
   function viewOf(path) {
     path = framed(path);
     const size = canvas.size(), spot = layout.locate(app.doc, path);
-    if (spot.flat) return { x: spot.x, y: spot.y - 60, z: Math.min(size.w / (layout.LINE + 80), size.h / 360) };
+    // A line's radius stands for its scale, and its length grows with it.
+    if (spot.flat) return { x: spot.x, y: spot.y - 60, z: Math.min(size.w / (Math.max(layout.LINE, spot.L / spot.r * layout.LINE_SCALE) + 80), size.h / 360) };
     return { x: spot.x, y: spot.y, z: Math.min(size.w, size.h) / (spot.r * 4.6) };
   }
 
@@ -156,7 +157,7 @@
       // Fit the box around all of them, with some room for their sub-loops.
       const size = canvas.size(), spots = several.map(path => layout.locate(app.doc, path));
       // A line's radius stands for its scale.
-      const reach = (spot, axis) => (spot.flat ? (axis === 'x' ? layout.LINE / 2 / layout.LINE_SCALE : 1) * spot.r : spot.r) * 1.2;
+      const reach = (spot, axis) => (spot.flat ? (axis === 'x' ? spot.L / 2 : spot.r) : spot.r) * 1.2;
       const low = axis => Math.min(...spots.map(spot => spot[axis] - reach(spot, axis))), high = axis => Math.max(...spots.map(spot => spot[axis] + reach(spot, axis)));
       const z = Math.min(size.w / (high('x') - low('x')), (size.h - BAR) / (high('y') - low('y'))) * 0.85;
       flyTo({ x: (low('x') + high('x')) / 2, y: (low('y') + high('y')) / 2 + BAR / 2 / z, z });
@@ -178,7 +179,7 @@
     const size = canvas.size(), spot = layout.locate(app.doc, path), view = flight ? flight.to : canvas.view;
     if (!spot) return;
     const [x, y] = layout.toScreen(view, size, spot.x, spot.y), r = spot.r * view.z;
-    const half = spot.flat ? layout.LINE / 2 / layout.LINE_SCALE * r : Math.min(r, size.w / 2);
+    const half = spot.flat ? spot.L / 2 * view.z : Math.min(r, size.w / 2);
     const inside = x - half > -2 && x + half < size.w + 2 && y > 20 && y < size.h - BAR;
     if (r < 5) flyTo({ x: spot.x, y: spot.y, z: 20 / spot.r });
     else if (!inside) {

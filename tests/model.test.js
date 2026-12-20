@@ -465,7 +465,11 @@
     for (let count = 1; count <= 40; count++) {
       const kids = Array.from({ length: count }, (_, i) => loop('k' + i));
       [[false, false], [true, false], [false, true], [true, true]].forEach(([open, anyOrder]) => {
-        const scene = draw(M.insert(M.createDoc(), loop('A', kids, { anyOrder }), { x: 0, y: 0, open }));
+        // A line grows with its loops, so it is drawn on a canvas wide enough
+        // for all of them.
+        const doc = M.insert(M.createDoc(), loop('A', kids, { anyOrder }), { x: 0, y: 0, open });
+        const wide = open ? L.lineSpan(doc, doc.roots[0].loop) * L.LINE_SCALE + 400 : size.w;
+        const scene = L.buildScene(doc, { x: open ? wide / 2 - L.LINE / 2 - 200 : 0, y: 0, z: 1 }, { w: wide, h: size.h }, null);
         const subs = scene.loops.filter(rec => rec.parent);
         equal(subs.length, count);
         subs.forEach((a, i) => subs.slice(i + 1).forEach(b => {
@@ -623,14 +627,11 @@
   });
 
   test('where an exit passes over a line, the gap ends run parallel to the exit', () => {
-    // Loops two levels below one beside the exit reach further than the exit
-    // allows for, so it passes over the last of them.
-    let doc = M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true });
-    doc = M.insert(doc, M.createCheckpoint({ id: 'p' }), { parent: 'main' });
-    doc = M.insert(doc, M.createLoop({ id: 'b', label: 'B', inside: true }), { parent: 'main' });
-    [0, 1].forEach(i => { doc = M.insert(M.insert(doc, M.createLoop({ id: 's' + i }), { parent: 'b' }), M.createLoop({ id: 't' + i }), { parent: 's' + i }); });
-    doc = M.insert(M.insert(doc, M.createLoop({ id: 'c', inside: true }), { parent: 'main' }), M.createLoop({ id: 'x', label: 'X' }), { parent: 'p' });
-    const scene = draw(doc, { x: 0, y: -900, z: 0.6 }), x = scene.byKey.get('main/p/x');
+    // An exit off a sub-loop turns down across the line that holds the
+    // sub-loop, and passes over it.
+    const dot = Object.assign(M.createCheckpoint({ id: 'c', label: 'c' }), { kids: [loop('X', [loop('y')])] });
+    const doc = M.setDirection(freeze(M.insert(M.createDoc(), loop('A', [loop('S', [loop('a'), dot, loop('b')])]), { x: 0, y: 0, open: true })), 'X', 'down');
+    const scene = draw(doc), x = scene.byKey.get('A/S/c/X');
     const crossed = scene.loops.filter(rec => rec.tipPaints);
     ok(crossed.length >= 1, crossed.length + ' lines crossed by X');
     const exitPts = x.strokes.flat(), nearest = p => exitPts.reduce((best, q, i) => (i && far(p, q) < far(p, exitPts[best]) ? i : best), 1);
@@ -867,8 +868,9 @@
     equal(at('e').C, rec.rim.at(rec.rim.L).p, 'a checkpoint last on an open line is its end');
     ok(rec.started, 'the plain start dot makes way');
     equal(rec.stretches.map(s => s.key + ':' + s.path[s.path.length - 1]), ['after:s', 'after:B', 'after:m', 'after:C']);
-    const loops = line([loop('B'), loop('x'), loop('C')]).byKey.get('A/B').r;
-    ok(at('B').r > loops, 'loops beside a checkpoint are larger than beside a loop');
+    const loops = line([loop('B'), loop('x'), loop('C')]), dots = line([loop('B'), point('m'), loop('C')]);
+    equal(dots.byKey.get('A/B').r, loops.byKey.get('A/B').r, 'loops beside a checkpoint are as large as beside a loop');
+    ok(dots.byKey.get('A').rim.L < loops.byKey.get('A').rim.L, 'a checkpoint makes the line grow less than a loop');
     const located = L.locate(M.insert(M.createDoc(), loop('A', [point('s'), loop('B'), point('m'), loop('C'), point('e')]), { x: 0, y: 0, open: true }), ['A', 'm']);
     ok(Math.abs(located.y) < 1e-9, 'locate() puts a checkpoint on the line');
   });
@@ -1512,6 +1514,33 @@
     equal(M.findPrefab(joined.doc, prefab).kids.map(k => k.label), ['Alternate End', 'C']);
     // The free placement of the same prefab starts at that checkpoint.
     equal(M.joinLine(doc, prefab, M.createLoop(), true, true, 'new', false).point, 'xend');
+  });
+
+  test('a line grows with its points from its start, and shrinks back when they go', () => {
+    const lineOf = n => M.insert(M.createDoc(), loop('A', Array.from({ length: n }, (_, i) => loop('k' + i))), { x: 0, y: 0, open: true });
+    const wide = { w: 6000, h: 800 }, view = { x: 2700, y: 0, z: 1 };
+    const sceneOf = doc => L.buildScene(doc, view, wide, null);
+    const scenes = [1, 2, 3, 6].map(n => sceneOf(lineOf(n))), rec = scene => scene.byKey.get('A');
+    equal(scenes.slice(0, 2).map(scene => rec(scene).rim.L), [L.LINE, L.LINE], 'up to two loops a line keeps its usual length');
+    ok(rec(scenes[2]).rim.L > L.LINE && rec(scenes[3]).rim.L > rec(scenes[2]).rim.L, 'more loops make it longer');
+    equal(scenes.map(scene => rec(scene).rim.at(0).p), scenes.map(() => rec(scenes[0]).rim.at(0).p), 'its start stays in place');
+    const sizes = scenes.map(scene => scene.byKey.get('A/k0').r);
+    equal(sizes, sizes.map(() => sizes[0]), 'its loops keep their size');
+    const gap = scene => scene.byKey.get('A/k1').C[0] - scene.byKey.get('A/k0').C[0];
+    equal([gap(scenes[3]), gap(scenes[2])].map(Math.round), [gap(scenes[1]), gap(scenes[1])].map(Math.round), 'and their spacing');
+    const first = scene => scene.byKey.get('A/k0').C[0] - rec(scene).rim.at(0).p[0];
+    equal(Math.round(first(scenes[3])), Math.round(first(scenes[1])), 'also from the start');
+    // Taking loops away shrinks it again.
+    let doc = lineOf(6);
+    ['k5', 'k4', 'k3', 'k2'].forEach(id => { doc = M.remove(doc, id); });
+    equal(rec(sceneOf(doc)).rim.L, L.LINE, 'back to its usual length');
+    // Positions, bounds and hit tests follow the length.
+    const long = lineOf(6), end = rec(scenes[3]).rim.at(rec(scenes[3]).rim.L).p;
+    const at = L.locate(long, ['A', 'k5']), drawn = scenes[3].byKey.get('A/k5');
+    ok(Math.abs(at.x - (drawn.C[0] - wide.w / 2 + view.x)) < 1e-6, 'locate() finds the last loop');
+    ok(L.locate(long, ['A']).L > L.LINE, 'locate() gives the length');
+    ok(L.rootBounds(long, long.roots[0]).right > end[0] - wide.w / 2 + view.x, 'the bounds reach its end');
+    equal(L.pointerOn(rec(scenes[3]), end).v, 1, 'its end is the end for dragging');
   });
 
   test('a line dropped past the end of an empty line extends it at its end', () => {

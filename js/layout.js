@@ -97,8 +97,11 @@
   // `span` is the length of a line in its radii; exits are shorter than lines
   // on the canvas.
   const SPAN = LINE / LINE_SCALE;
+  // The size of a loop on a line, in radii, and the room, in radii of line,
+  // that one loop needs at that size.
+  const FULL_LOOP = 0.7, FULL_ROOM = 4.5 * FULL_LOOP;
   function slotSize(count, kind, span) {
-    if (kind === 'line') return Math.min(0.7, (span || SPAN) / (4.5 * count));
+    if (kind === 'line') return Math.min(FULL_LOOP, (span || SPAN) / (4.5 * count));
     const q = Math.sin(PI / Math.max(kind === 'curl' ? count * 1.5 : count, 2));
     return Math.min(1 / (2.6 + 0.35 * count), 0.95 * q / (2 - q));
   }
@@ -129,20 +132,9 @@
   // An exit begins at its checkpoint, so only a checkpoint at its end is
   // pinned there.
   function arrange(doc, kids, kind, ring, span, exit) {
-    const M = Loops.model, points = M.pointsOf(kids), count = points.length, goals = new Map();
+    const M = Loops.model, goals = new Map();
     const full = kids.some(k => k.inside && M.bodyOf(doc, k).kids.some(sub => !sub.inside));
-    // Checkpoints take less room than loops. On an open line, a checkpoint at
-    // the start or the end sits right there and takes no room in between.
-    const dot = point => M.isCheckpoint(point.loops[0]);
-    // A first checkpoint is the line's start, unless it says it is the end:
-    // alone, it then sits at the end, and once the line goes on past it, it
-    // stays on the line, with line before it, instead of jumping to the start.
-    const first = points[0] && points[0].loops[0];
-    const atStart = i => kind === 'line' && dot(points[i]) && i === 0 && !exit && !first.end;
-    const atEnd = i => kind === 'line' && dot(points[i]) && i === count - 1 && !points[i].loops[0].through && !atStart(i);
-    const pinned = i => atStart(i) || atEnd(i);
-    const weights = points.map((point, i) => (pinned(i) ? 0 : dot(point) ? DOT_ROOM : 1));
-    const total = weights.reduce((sum, w) => sum + w, 0), room = Math.max(total, 1);
+    const { points, dot, atStart, atEnd, weights, total, room } = roomOf(kids, kind, exit), count = points.length;
     let before = 0;
     const where = weights.map((w, i) => {
       const x = atStart(i) ? 0 : atEnd(i) ? 1 : (before + w / 2) / (total || 1);
@@ -154,7 +146,10 @@
     // important. Inside there is less room, so where a rim has inside loops,
     // the outside ones take their size.
     const hasInside = kids.some(k => k.inside && !M.isCheckpoint(k));
-    const outer = scale * (hasInside ? Math.min(slotSize(room, kind, span), insideSize(room, kind, full, ring ? look.liftInside : LIFT, span)) : slotSize(room, kind, span));
+    // A line on the canvas grows with its points, so its loops are always at
+    // full size. An exit has a length to keep, so its loops shrink instead.
+    const fit = kind === 'line' && !exit ? Math.max(span || SPAN, FULL_ROOM * room) : span;
+    const outer = scale * (hasInside ? Math.min(slotSize(room, kind, fit), insideSize(room, kind, full, ring ? look.liftInside : LIFT, fit)) : slotSize(room, kind, fit));
     const inner = outer;
     const spacing = (kind === 'line' ? span || SPAN : kind === 'ring' ? 2 * PI : 240 * PI / 180) / room;
     points.forEach((point, i) => point.loops.forEach(k => {
@@ -168,6 +163,47 @@
     // How far an inside loop and its sub-loops reach from its center toward the
     // parent's, in its own radii.
     return { points, goals, extent: full ? 2.2 : 1 };
+  }
+
+  /*
+   * How much room the points on a rim take, in loops: a loop takes 1, a
+   * checkpoint `DOT_ROOM`, and on an open line one at its start or end none.
+   */
+  function roomOf(kids, kind, exit) {
+    const M = Loops.model, points = M.pointsOf(kids), count = points.length;
+    // Checkpoints take less room than loops. On an open line, a checkpoint at
+    // the start or the end sits right there and takes no room in between.
+    const dot = point => M.isCheckpoint(point.loops[0]);
+    // A first checkpoint is the line's start, unless it says it is the end:
+    // alone, it then sits at the end, and once the line goes on past it, it
+    // stays on the line, with line before it, instead of jumping to the start.
+    const first = points[0] && points[0].loops[0];
+    const atStart = i => kind === 'line' && dot(points[i]) && i === 0 && !exit && !first.end;
+    const atEnd = i => kind === 'line' && dot(points[i]) && i === count - 1 && !points[i].loops[0].through && !atStart(i);
+    const pinned = i => atStart(i) || atEnd(i);
+    const weights = points.map((point, i) => (pinned(i) ? 0 : dot(point) ? DOT_ROOM : 1));
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    return { points, dot, atStart, atEnd, weights, total, room: Math.max(total, 1) };
+  }
+
+  /*
+   * The length of a line on the canvas, in radii. Its loops are at full size,
+   * and the stretches of line between its points all have the length
+   * `STRETCH`, that of a line of `SPAN` with two loops on it. So a line keeps
+   * `SPAN` while that leaves longer stretches, and beyond that adding to it
+   * makes it longer instead of making what is on it smaller. Removing points
+   * shrinks it again, down to `SPAN`. The parts are counted as in
+   * evenStretches(), which then spreads them out again.
+   */
+  const STRETCH = (SPAN - 4 * NECK * FULL_LOOP) / 3;
+  function lineSpan(doc, loop) {
+    const kids = Loops.model.bodyOf(doc, loop).kids, { points, dot, atStart, atEnd, room } = roomOf(kids, 'line', false);
+    if (!points.length) return SPAN;
+    const { goals } = arrange(doc, kids, 'line', isRing(doc, loop), Math.max(SPAN, FULL_ROOM * room), false);
+    const half = points.map(point => (dot(point) ? 1.6 * DOT_SIZE : Math.max(...point.loops.map(k => goals.get(k.id).n))));
+    const parts = (atStart(0) ? [] : [0]).concat(half, atEnd(points.length - 1) ? [] : [0]);
+    const covered = parts.reduce((sum, h, i) => sum + (i > 0 ? h : 0) + (i < parts.length - 1 ? h : 0), 0);
+    return Math.max(SPAN, covered + (parts.length - 1) * STRETCH);
   }
 
   /*
@@ -286,9 +322,11 @@
     return kids.filter(k => Loops.model.isCheckpoint(k) && WAYS[k.dir]).map(k => ({ q: f(k) * L, t: WAYS[k.dir] }));
   }
 
-  function lineRim(C, z, dir) {
+  // A line on the canvas is placed by the middle of a line of `SPAN`, so its
+  // start stays in place when it grows to `span` and runs on further.
+  function lineRim(C, z, dir, span) {
     const t = WAYS[dir] || WAYS.right;
-    return straightRim(add(C, t, -LINE / 2 * z), t, outsideOf(t), LINE * z, LINE_SCALE * z);
+    return straightRim(add(C, t, -LINE / 2 * z), t, outsideOf(t), (span || SPAN) * LINE_SCALE * z, LINE_SCALE * z);
   }
 
   // ----------------------------------------------------------------- exits
@@ -500,8 +538,8 @@
     return !root.open && !M.isCheckpoint(root.loop) && !M.bodyOf(doc, root.loop).kids.length ? EMPTY_RING * own : own;
   }
 
-  function rootRim(C, z, open, angle, dir) {
-    return open ? lineRim(C, z, dir) : circleRim(C, RING * z, angle, 1, 2 * PI * RING * z);
+  function rootRim(C, z, open, angle, dir, span) {
+    return open ? lineRim(C, z, dir, span) : circleRim(C, RING * z, angle, 1, 2 * PI * RING * z);
   }
 
   /*
@@ -1309,8 +1347,8 @@
     const first = motion && !motion.states.size;
     doc.roots.forEach(root => {
       const id = root.loop.id, count = M.pointsOf(M.bodyOf(doc, root.loop).kids).length, angle = ringStart(count);
-      const scale = rootScale(doc, root);
-      let place = { x: root.x, y: root.y, scale, angle };
+      const scale = rootScale(doc, root), span = root.open ? lineSpan(doc, root.loop) : SPAN;
+      let place = { x: root.x, y: root.y, scale, angle, span };
       if (motion) {
         const old = motion.states.get(id);
         if (old && old.root) place = old.root;
@@ -1320,13 +1358,16 @@
         motion.ease(place, 'y', root.y, 0.1 / view.z);
         motion.ease(place, 'scale', scale, 1e-3);
         motion.ease(place, 'angle', angle, 1e-4);
+        // A line grows and shrinks smoothly; older states have no length yet.
+        if (place.span === undefined) place.span = span;
+        motion.ease(place, 'span', span, 1e-3);
         motion.states.set(id, Object.assign({}, old, { root: place }));
       }
       const C = toScreen(view, size, place.x, place.y), z = view.z * place.scale;
       // Keeping the state of an unseen free-standing loop keeps it from
       // growing in when the user pans back to it.
       // Exits can reach well beyond an open line.
-      if (!nearScreen(C[0], C[1], (root.open ? 7 : 4.2) * LINE_SCALE * z, size)) {
+      if (!nearScreen(C[0], C[1], (root.open ? 7 + place.span : 4.2) * LINE_SCALE * z, size)) {
         if (motion) motion.next.set(id, { root: place });
         return;
       }
@@ -1339,8 +1380,12 @@
         scene.roots.push(group);
         return;
       }
-      const rim = rootRim(C, z, root.open, place.angle, root.loop.dir);
-      const rec = record({ loop: root.loop, path: [id], group, kind: root.open ? 'line' : 'ring', flat: root.open, C, r: rim.r, rim, ring: isRing(doc, root.loop) }, null);
+      const rim = rootRim(C, z, root.open, place.angle, root.loop.dir, place.span);
+      // A line's center is the middle of its length, which lineCoords counts
+      // from. Its loops get the sizes of its full length at once, so that
+      // they do not shrink while it grows.
+      const rec = record(Object.assign({ loop: root.loop, path: [id], group, kind: root.open ? 'line' : 'ring', flat: root.open, C: root.open ? rim.C : C, r: rim.r, rim, ring: isRing(doc, root.loop) },
+        root.open ? { span } : null), null);
       scene.roots.push(group);
       const outline = walk(rec);
       if (!root.open && rim.r >= TINY) rec.fill = clipArea(outline, size);
@@ -1366,12 +1411,15 @@
     const root = M.findRoot(doc, path[0]);
     if (M.isCheckpoint(root.loop)) return { x: root.x, y: root.y, r: dotRadius(LINE_SCALE * rootScale(doc, root), DOT), flat: false };
     let kind = root.open ? 'line' : 'ring';
-    let rim = rootRim([root.x, root.y], rootScale(doc, root), root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir), span;
+    // `span` is the length of the line the loop is on, in radii; `onExit`
+    // says whether that line is an exit.
+    let span = root.open ? lineSpan(doc, root.loop) : undefined, onExit = false;
+    let rim = rootRim([root.x, root.y], rootScale(doc, root), root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir, span);
     // The rims so far, which exits stay clear of.
     const rims = [rim];
     for (let i = 1; i < chain.length; i++) {
       const kid = chain[i], kids = M.bodyOf(doc, chain[i - 1]).kids;
-      const goals = arrange(doc, kids, kind, isRing(doc, chain[i - 1]), span, span !== undefined).goals, goal = goals.get(kid.id);
+      const goals = arrange(doc, kids, kind, isRing(doc, chain[i - 1]), span, onExit).goals, goal = goals.get(kid.id);
       if (rim.flat) rim = bentRim(rim, turnsOf(kids, k => goals.get(k.id).f, rim.L));
       if (M.isCheckpoint(kid)) {
         const at = rim.at(goal.f * rim.L);
@@ -1396,14 +1444,16 @@
         rims.push(rim);
         kind = 'line';
         span = plan.span;
+        onExit = true;
         continue;
       }
       span = undefined;
+      onExit = false;
       rim = curl(rim, goal.f * rim.L, goal.s * rim.r, goal.h * rim.r, goal.n * rim.r, kid.inside, isRing(doc, kid), false).rim;
       rims.push(rim);
       kind = 'curl';
     }
-    return { x: rim.C[0], y: rim.C[1], r: rim.r, flat: !!rim.flat };
+    return Object.assign({ x: rim.C[0], y: rim.C[1], r: rim.r, flat: !!rim.flat }, rim.flat ? { L: rim.L } : null);
   }
 
   // The world rectangle that a free-standing loop takes up.
@@ -1422,15 +1472,15 @@
       // Exits hang below the line and can run past its end, or anywhere when
       // they run a way of their own. The box is that of a line running right,
       // turned to the way this one runs.
-      const exits = exitList.length > 0, reach = turning ? 340 : 0;
-      const back = -LINE / 2 - 10 - reach, ahead = LINE / 2 + (exits ? 300 : 10), up = (full ? 235 : 60) + reach;
+      const exits = exitList.length > 0, reach = turning ? 340 : 0, length = lineSpan(doc, root.loop) * LINE_SCALE;
+      const back = -LINE / 2 - 10 - reach, ahead = length - LINE / 2 + (exits ? 300 : 10), up = (full ? 235 : 60) + reach;
       const down = exits ? 340 : kids.some(k => k.inside) ? 265 : 60;
       const t = WAYS[root.loop.dir] || WAYS.right, o = outsideOf(t);
       // A line that turns at a checkpoint: the box of its corners, with room
       // on every side.
       if (kids.some(k => M.isCheckpoint(k) && WAYS[k.dir])) {
-        const goals = arrange(doc, kids, 'line', isRing(doc, root.loop)).goals;
-        const line = bentRim(rootRim([root.x, root.y], 1, true, 0, root.loop.dir), turnsOf(kids, k => goals.get(k.id).f, LINE));
+        const span = lineSpan(doc, root.loop), goals = arrange(doc, kids, 'line', isRing(doc, root.loop), span).goals;
+        const line = bentRim(rootRim([root.x, root.y], 1, true, 0, root.loop.dir, span), turnsOf(kids, k => goals.get(k.id).f, length));
         const room = Math.max(up, down), xs = (line.corners || []).map(c => c[0]), ys = (line.corners || []).map(c => c[1]);
         return { left: Math.min(...xs) - room, right: Math.max(...xs) + room, top: Math.min(...ys) - room, bottom: Math.max(...ys) + room };
       }
@@ -1479,7 +1529,7 @@
   }
 
   Loops.layout = {
-    RING, EMPTY_RING, LINE, LINE_SCALE, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
+    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);
