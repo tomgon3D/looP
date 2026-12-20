@@ -708,9 +708,16 @@
     if (touches.size < 2) pinch = null;
     return true;
   }
-  // Safari zooms the page on its own gesture events, which pointer events do
-  // not stop.
-  svg.addEventListener('gesturestart', event => event.preventDefault());
+  // Pinching must never zoom the page: only the canvas zooms. Safari sends
+  // its own gesture events, which pointer events do not stop, and touchpad
+  // pinching arrives as a wheel with Ctrl held. The canvas handles its own
+  // wheel, so only the rest of the page is stopped here. Ctrl with plus and
+  // minus still zooms the page from the keyboard.
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend'])
+    document.addEventListener(type, event => event.preventDefault(), { passive: false });
+  document.addEventListener('wheel', event => {
+    if (event.ctrlKey && !svg.contains(event.target)) event.preventDefault();
+  }, { passive: false });
 
   svg.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') {

@@ -117,6 +117,8 @@
 - Proposed: on a line the button names the screen side the loop goes to (above, below, left or right), read from the drawn line, so exits and turned lines get it right. An exit runs far enough from its line for loops on its near side to stay clear.
 - Owner: fix the Lose label overlapping Next level and enable pinching to zoom on touch screens.
 - Proposed: a line label also keeps clear of lines and checkpoint dots, stays nearer its own line than any other, and keeps 12 px from text beside it; where no place is free it hides until zoomed in. Two fingers on the canvas zoom around the point between them and pan with it, within the usual zoom limits; a second finger cancels a drag, marquee or pan in progress. Trackpad pinch was already handled.
+- Owner: pinch zoom should only work in the workspace area, not on menus.
+- Proposed: outside the canvas a pinch does nothing: the page allows only one-finger scrolling, the viewport does not scale, Safari's gesture events and Ctrl+wheel (trackpad pinch) are stopped. Ctrl+plus/minus from the keyboard still zoom the page, for accessibility.
 - Owner: the first start should also show the splash screen.
 - Proposed: with nothing stored, the tool starts on the empty canvas and its splash.
 - Owner: New should (show) the splash screen, but remove the circle and new line buttons and instead add a Basic Scene button which will be this scene.

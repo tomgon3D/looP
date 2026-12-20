@@ -6,9 +6,9 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Canvas
 
-- Any number of free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
-- Wheel and pinch zoom at the pointer; two fingers also pan, and cancel a press. Dragging the background, the middle button and Space pan. `0` ("Show all") fits everything, `F` the selection.
-- Sub-loops attach to points spread evenly on the rim (on a line, with equal stretches between, `evenStretches`) and shrink as points are added. Changes animate unless reduced motion is set.
+- Free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
+- Wheel and pinch zoom at the pointer (only on the canvas; Ctrl+plus/minus still zoom the page). Two fingers also pan and cancel a press. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
+- Sub-loops attach to points spread evenly on the rim (equal stretches on a line, `evenStretches`) and shrink as points are added. Changes animate unless reduced motion is set.
 - Loop names, arrows and line labels appear when there is room. A line label keeps off text (12 px beside), lines and dots, nearer its line than others; it slides or moves in, else hides.
 
 ### Lines and color
