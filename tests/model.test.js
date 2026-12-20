@@ -1326,6 +1326,39 @@
     equal(M.opensFree(lines, M.findLoop(lines, path).loop), false);
   });
 
+  test('placements and lines go onto loops, lines, exits and into other placements', () => {
+    // The basic scene, a closed prefab "Ring" and an open one "Path", each
+    // with one placement on the canvas.
+    let doc = M.startDoc();
+    doc = M.insert(doc, M.createLoop({ id: 'R', label: 'Ring' }), { x: 0, y: -700, open: false });
+    doc = M.createPrefab(M.insert(doc, M.createLoop({ id: 'r', label: 'In ring' }), { parent: 'R' }), 'R');
+    doc = M.insert(doc, M.createLoop({ id: 'P', label: 'Path' }), { x: 900, y: -700, open: true });
+    doc = M.createPrefab(M.insert(doc, M.createLoop({ id: 'p', label: 'On path' }), { parent: 'P' }), 'P');
+    const [ring, path] = doc.prefabs, top = doc.roots[0].loop, kids = M.bodyOf(doc, top).kids;
+    const sub = kids.find(k => k.label === 'Loop').id, point = kids.find(k => M.isCheckpoint(k) && k.kids.length), exit = point.kids[0].id;
+    const history = new M.History(doc);
+    // Placements already on the canvas, and new ones from the library.
+    [['R', sub], ['R', exit], ['R', 'p'], ['P', sub], ['P', top.id], ['P', 'r']].forEach(([id, into]) => {
+      ok(M.canMove(history.doc, id, into), id + ' may go into ' + into);
+      history.commit(M.move(history.doc, id, { parent: into, index: 0 }));
+      ok(M.findLoop(history.doc, id).loop.prefab && M.findLoop(history.doc, id).parent === into, id + ' is a linked placement in ' + into);
+      history.undo();
+      equal(history.doc, doc, 'undo restores it on the canvas');
+    });
+    [[ring, exit], [path, 'r'], [ring, 'p'], [path, sub]].forEach(([prefab, into]) => {
+      const placement = M.createPlacement(prefab.id);
+      ok(M.canInsert(doc, placement, into), prefab.label + ' may go into ' + into);
+      equal(M.findLoop(M.insert(doc, placement, { parent: into, index: 0 }), placement.id).parent, into);
+    });
+    // Nothing goes into its own prefab, from the canvas or from the library.
+    ok(!M.canMove(doc, 'R', 'r') && !M.canInsert(doc, M.createPlacement(path.id), 'p'), 'a prefab cannot contain itself');
+    // A free open line goes onto a line, between its loops, and closes there.
+    doc = M.insert(doc, M.createLoop({ id: 'F', label: 'Free line' }), { x: 900, y: 500, open: true });
+    const between = M.move(doc, 'F', { parent: top.id, index: 2 });
+    equal(M.bodyOf(between, M.findLoop(between, top.id).loop).kids.map(k => k.id).indexOf('F'), 2);
+    ok(!M.opensFree(between, M.findLoop(between, 'F').loop), 'it is a closed sub-loop');
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

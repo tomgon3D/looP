@@ -113,7 +113,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Dragging
 
-- Any loop can be dragged, also by its line. Held over another loop (radius 14 px or more) for about a third of a second, it nests there, free-standing ones too, with their content; moved well away, it goes out, up to the canvas.
+- Any loop, placement or library item drags alike, a loop also by its line. Held over another loop (radius 14 px or more) for about a third of a second, it nests there, free-standing ones too, with their content; moved well away, it goes out, up to the canvas.
 - The pointer decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop held just outside its rim.
 - Directly opposite a single sub-loop, the dragged loop pairs with it.
 - A quick drop on a loop nests too, once the pointer has clearly left the old parent. An open line nested there closes, and is a circle when taken out, unless it is a placement of an open prefab.
