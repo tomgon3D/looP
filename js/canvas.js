@@ -704,7 +704,9 @@
         // The checkpoint keeps its ID while the pointer moves, or it would grow
         // in from nothing again on every move and hardly show.
         drag.joinPoint = drag.joinPoint || M.createCheckpoint().id;
-        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start, drag.joinPoint);
+        // Only a free-standing line is at the top of its path; a line further
+        // down is an exit, also when it is a placement of a prefab.
+        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start, drag.joinPoint, chain.length > 1);
         app.preview = joined.doc;
         // Afterwards the line that was extended, or the new exit, is selected.
         drag.joined = drag.spot.start ? drag.parentPath.concat(joined.point, joined.holder) : drag.parentPath;

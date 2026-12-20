@@ -1486,6 +1486,30 @@
     equal(M.findLoop(joined.doc, 'l').loop.kids.slice(-2).map(k => k.id), ['last', 'new']);
   });
 
+  test('a line joins an exit that is a prefab placement at its real start or end', () => {
+    // The prefab is placed twice: as a free line and as an exit. Its body is
+    // shared, so the caller says which of the two the line was dropped on.
+    let doc = M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true });
+    doc = M.insert(doc, M.createCheckpoint({ id: 'p' }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'x', label: 'X' }), { x: 0, y: 900, open: true });
+    doc = M.insert(doc, M.createCheckpoint({ id: 'xend', label: 'Alternate End' }), { parent: 'x' });
+    doc = M.createPrefab(doc, 'x');
+    const prefab = doc.prefabs[0].id, exit = M.createPlacement(prefab);
+    doc = M.insert(doc, exit, { parent: 'p' });
+    ok(M.isExit(doc, exit.id), 'the placement is an exit');
+    // On the exit's earlier half, the branch gets a new checkpoint at its start.
+    let joined = M.joinLine(doc, prefab, M.createLoop({ id: 'q' }), true, true, 'new', true);
+    equal(joined.point, 'new');
+    equal(M.findPrefab(joined.doc, prefab).kids.map(k => k.id), ['new', 'xend']);
+    equal(M.findLoop(joined.doc, 'xend').loop.kids, [], 'the end has no exit');
+    // On its later half, the line goes on past the exit's end.
+    joined = M.joinLine(doc, prefab, M.createLoop({ id: 'q', kids: [M.createLoop({ label: 'C' })] }), true, false, 'new', true);
+    equal(joined.point, 'xend');
+    equal(M.findPrefab(joined.doc, prefab).kids.map(k => k.label), ['Alternate End', 'C']);
+    // The free placement of the same prefab starts at that checkpoint.
+    equal(M.joinLine(doc, prefab, M.createLoop(), true, true, 'new', false).point, 'xend');
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

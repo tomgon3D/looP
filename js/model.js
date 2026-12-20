@@ -642,17 +642,20 @@
    * the end. Dropped on the earlier half, it branches off a checkpoint at the
    * start as an exit. Either way the checkpoint that is already there is used,
    * or a new one is made, with the ID `pointId` if given, so that a drag that
-   * previews the drop on every move keeps showing the same checkpoint. Returns
-   * the document and the IDs of that checkpoint and of what now holds the
-   * dropped line's content.
+   * previews the drop on every move keeps showing the same checkpoint. `asExit`
+   * says whether the line dropped on is an exit. A prefab's body can be placed
+   * both as an exit and as a free line, so only the caller, which knows the
+   * placement on screen, can tell; without it, the body's own place decides.
+   * Returns the document and the IDs of that checkpoint and of what now holds
+   * the dropped line's content.
    */
-  function joinLine(doc, bodyId, line, fresh, atStart, pointId) {
+  function joinLine(doc, bodyId, line, fresh, atStart, pointId, asExit) {
     const kids = findBody(doc, bodyId).kids, edge = atStart ? kids[0] : kids[kids.length - 1];
     // The checkpoint at an edge is used only if it really is the start or the
     // end. An exit starts at its own checkpoint, so its first one is not its
     // start; a lone checkpoint on a line is its start unless it is marked as
     // the end or goes on, and a last one that goes on is not the end.
-    const onExit = isExit(doc, bodyId), lone = kids.length === 1;
+    const onExit = asExit === undefined ? isExit(doc, bodyId) : asExit, lone = kids.length === 1;
     const isStart = k => isCheckpoint(k) && !onExit && (!lone || (!k.end && !k.through));
     const isEnd = k => isCheckpoint(k) && !k.through && (!lone || onExit || !!k.end);
     let next = doc, point = (atStart ? isStart(edge) : isEnd(edge)) ? edge : null;
