@@ -68,7 +68,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Name and logo
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
-- The logo, `assets/logo.svg`, is on the start screen and top bar, text-colored by a filter in `css/app.css`; its line ends in dots. The tab icon, `assets/favicon.svg`, is an ö with two loops for dots.
+- The logo, `assets/logo.svg`, is on the start screen and top bar, text-colored by a filter in `css/app.css`; its line ends in dots. The tab icon, `assets/favicon.svg`, is a single ö with two loops for dots; its line also ends in a dot at each end.
 - Help ends with the copyright and `LICENSE`.
 
 ### Inside loops

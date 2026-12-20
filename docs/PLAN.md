@@ -11,7 +11,7 @@
 - Owner: there is also a version with a mirrored p, `assets/logo-mirrored.svg`. Where it is used is open.
 - Owner: in the logo, a line that passes below another must look like it crosses, not like it is cut off hard.
 - Owner: and add those dots also to the logo (after "Dots on all ends" of lines). Proposed: both ends of each logo's line get a dot of radius 7, about twice the line width across, which fits the existing margins; the app's 1.6 line widths would stick out of the frame.
-- Proposed: the icon of the browser tab is a single simplified ö, because the whole word is too detailed for it.
+- Proposed: the icon of the browser tab is a single simplified ö, because the whole word is too detailed for it. Like the logo, its line ends in a filled dot at each end (radius 2 in the 32-unit frame, so the dots touch the edges).
 - Proposed: the logo does not draw itself on the start screen. Its crossings would need their own timing.
 - Proposed: new files are still called `workspace.loops.json`, which names the content and not the tool.
 
