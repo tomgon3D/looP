@@ -9,7 +9,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
 - Wheel and pinch zoom at the pointer (only on the canvas; Ctrl+plus/minus still zoom the page). Two fingers also pan and cancel a press. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
 - Sub-loops attach to points spread evenly on the rim (equal stretches on a line, `evenStretches`) and shrink as points are added. Changes animate unless reduced motion is set.
-- Arrows sit halfway between the points beside them (crossing, dot, line end). Names, arrows and line labels appear when there is room. A line label keeps off text (12 px beside), lines and dots, nearer its line than others; it slides or moves in, else hides.
+- Arrows sit halfway between the points beside them. Names, arrows and line labels appear when there is room. A line label keeps off text (12 px beside), lines and dots, nearer its line than others; it slides or moves in, else hides.
 
 ### Lines and color
 
@@ -30,17 +30,17 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A click within 8 px of a line hits it, at every zoom; where a sub-loop's line runs along its parent's rim, it is the parent's. A loop under 8 px is hit 8 px from its center.
 - A click on a line selects its loop, never starts typing, and marks a stretch that can carry a label, with a stronger glow; the bar offers "Label line" or "Edit line label". Rings and the gray part of an any-order line have none.
-- Hovering shows what a click selects: a faint glow, and "+ label" on the stretch. Over a label, the pointer is a text cursor.
+- Hovering shows what a click selects with a faint glow and "+ label". Over a label, the pointer is a text cursor.
 
 ### Checkpoints
 
-- A checkpoint is a filled dot on a line for a moment that is no action, such as a start, a save point or an end. It sits on an open line or a rim, and the line runs through it.
+- A checkpoint is a dot on a line for a moment that is no action, such as a start, a save point or an end; the line runs through it.
 - It has an optional name and a color for the dot. Without a name it is just the dot.
 - Checkpoints cut an open line into stretches. A marked one takes colors alone ("Whole line" for the line), with its arrows and end dots; exits and checkpoints keep theirs. Otherwise it shows the line's color. A new checkpoint keeps the colors; a removed one's part goes to the stretch before.
-- The name sits below the dot, away from its loop: below an open line, outside a circle. Line labels give way to it. Where a sub-loop or another name would cover it, it slides up to half its width along the line, or moves out (`pointSpot`).
-- The dot is 0.1 of its loop's radius, at least 3.2 line widths, and takes 0.75 of a sub-loop's room on the rim. The plain start and end dots of lines stay small.
+- The name sits below the dot, away from its loop. Line labels give way to it. Where a sub-loop or name would cover it, it slides up to half its width along the line, or moves out (`pointSpot`).
+- The dot is 0.1 of its loop's radius, at least 3.2 line widths, taking 0.75 of a sub-loop's room. Plain line ends stay small.
 - On an open line, a first checkpoint is the start dot; a last one is the end unless "Line goes on" (`through`). A lone checkpoint is the start, the end if dragged there (`end`), or mid-line if it goes on. A checkpoint at the start hides the `lead` label.
-- A line dropped on a checkpoint continues its line there: what is on it goes after the checkpoint, the line goes on past it,, the dropped line goes.
+- A line dropped on a checkpoint continues there: its content goes after the checkpoint, which the line now passes.
 - It has no inside, side, branch or order, and is no prefab; its kids are its exits. On an any-order ring it is a moment passed in any order.
 - It comes from the library tile or "Add checkpoint": at the selected or marked line, behind the selected sub-loop or checkpoint, at the end of a selected free-standing loop or exit, or alone with nothing selected. Alone it has no exits; a line dropped on it starts there (`startLine`).
 - It is edited like a loop, also inside prefabs; a marquee catches it from 2 px. The line after it belongs to it.
@@ -97,10 +97,9 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - Labels are edited in the drawing: a line by double-click, Enter or F2 once marked, its label or "+ label", or the bar; a loop's name by double-clicking inside or Enter with no line marked. Enter or clicking elsewhere keeps it; Escape drops it.
 - An unlabeled line shows "+ label" on hover or when its loop is selected.
-- A line label belongs to the loop before the line; the first line of a loop belongs to the parent (`lead`).
-- On a free-standing circle, the last and first line are one, with the last sub-loop's label; with a `lead` too, each half has one.
-- The name of an open line is below its start, and below any inside loops that hang there.
-- The label after a loop is kept, but not shown, while the loop is free-standing.
+- A line label belongs to the loop before the line; a loop's first line to the parent (`lead`). On a free-standing circle, last and first line are one, with the last sub-loop's label; with a `lead` too, each half has one. The label after a free-standing loop is kept, not shown.
+- An open line's name is below its start and any inside loops there.
+- Labels have no length limit. A loop's name takes up to three lines as large as fits (11 px at least), else wraps to the circle, breaking long words, ending in "…" (`wrapName`); under 24 px radius it hides. Other labels wrap at `LABEL_WRAP`, away from their line or dot, up to four lines.
 
 ### Selecting several loops
 

@@ -57,10 +57,99 @@
         if (ok) { best = { px, lines }; break; }
       }
     }
+    // A name that needs more lines, or has a word too long for any line,
+    // wraps to the circle's shape, and ends in an ellipsis if even that is too
+    // little. Small circles keep hiding it, as before.
+    if (!best && radius >= 24) best = wrapName(words.filter(Boolean), radius, top);
     if (fits.size > 5000) fits.clear();
     fits.set(id, best);
     return best;
   }
+
+  // Fills the rows of a circle, from the largest font size down. The fewest
+  // rows that hold the name keep it in the middle.
+  function wrapName(words, radius, top) {
+    for (let px = top; px >= 11; px--) {
+      const step = px * 1.15, rows = count => Array.from({ length: count }, (_, i) => {
+        const y = (Math.abs(i - (count - 1) / 2) + 0.4) * step;
+        return y < radius ? 1.75 * Math.sqrt(radius * radius - y * y) / px : 0;
+      });
+      // A row narrower than a few letters would only hold scraps.
+      let most = 0;
+      while (rows(most + 1).every(width => width >= 4)) most++;
+      for (let count = 1; count <= most; count++) {
+        const fit = wrapRows(words, rows(count), false);
+        if (fit.done) return { px, lines: fit.rows };
+      }
+      if (px === 11 && most) return { px, lines: wrapRows(words, rows(most), true).rows };
+    }
+    return null;
+  }
+
+  /*
+   * Puts words into rows of the given widths, at a font size of one pixel. A
+   * word wider than its row breaks where the row ends, so that a long string
+   * without spaces wraps too. With `ellipsis`, text that does not fit ends the
+   * last row in an ellipsis. `done` tells whether all of it fit.
+   */
+  function wrapRows(words, widths, ellipsis) {
+    const space = textWidth(' '), rows = [], queue = words.slice();
+    let row = '';
+    for (let r = 0; r < widths.length && queue.length; r++) {
+      const room = widths[r];
+      let used = 0;
+      row = '';
+      while (queue.length) {
+        const word = queue[0], gap = row ? space : 0, width = textWidth(word);
+        if (used + gap + width <= room) {
+          row += (row ? ' ' : '') + word;
+          used += gap + width;
+          queue.shift();
+          continue;
+        }
+        if (width <= room) break;
+        // Only a word too wide for a whole row is split.
+        let cut = 0, part = 0;
+        while (cut < word.length && used + gap + part + textWidth(word[cut]) <= room) part += textWidth(word[cut++]);
+        if (!cut && row) break;
+        cut = Math.max(cut, 1);
+        row += (row ? ' ' : '') + word.slice(0, cut);
+        queue[0] = word.slice(cut);
+        break;
+      }
+      rows.push(row);
+    }
+    const done = !queue.length;
+    if (!done && ellipsis && rows.length) {
+      // The last row takes as much of the rest as fits before the ellipsis.
+      const room = widths[rows.length - 1] - textWidth('\u2026');
+      let last = (rows[rows.length - 1] + ' ' + queue.join(' ').slice(0, 400)).trim(), used = 0, cut = 0;
+      while (cut < last.length && used + textWidth(last[cut]) <= room) used += textWidth(last[cut++]);
+      rows[rows.length - 1] = last.slice(0, cut).trimEnd() + '\u2026';
+    }
+    return { rows, done };
+  }
+
+  // Text beside a line or a dot wraps at a width of its own, on at most
+  // WRAP_LINES lines. Returns the lines, the width and height in pixels, and
+  // the distance between lines.
+  const WRAP_LINES = 4, LEADING = 1.2;
+  const blocks = new Map();
+  function block(text, px, most) {
+    const id = px + ' ' + most + ' ' + text;
+    if (!blocks.has(id)) {
+      const words = text.split(/\s+/).filter(Boolean);
+      const lines = words.length ? wrapRows(words, Array(WRAP_LINES).fill(most / px), true).rows : [''];
+      if (blocks.size > 2000) blocks.clear();
+      blocks.set(id, { lines, w: Math.max(...lines.map(textWidth)) * px, h: (lines.length - 1) * px * LEADING + px, lh: px * LEADING });
+    }
+    return blocks.get(id);
+  }
+  // Where the first line of a block goes: lines are added away from what the
+  // text belongs to, downward for 1, upward for -1, or around y for 0.
+  const firstLine = (y, b, stack) => y - (stack > 0 ? 0 : stack < 0 ? 1 : 0.5) * (b.lines.length - 1) * b.lh;
+  // How wide line labels, checkpoint and exit names, and line names get.
+  const LABEL_WRAP = 180, POINT_WRAP = 160, NAME_WRAP = 260;
 
   // Splits words into lines of about equal width.
   function breakLines(words, count) {
@@ -424,35 +513,37 @@
         if (!label || (rec.parent && !hasRoom(rec.parent))) return;
         // Another checkpoint's name close by counts as in the way.
         const busy = box => this.taken.some(t => box.x < t.x + t.w + 4 && t.x < box.x + box.w + 4 && box.y < t.y + t.h && t.y < box.y + box.h);
-        const { x, y, anchor } = pointSpot(rec, busy), w = textWidth(label) * POINT_TEXT;
-        rec.nameAt = { x, y, anchor };
-        const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
-        this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: w + 6, h: POINT_TEXT * 2, rec });
-        this.taken.push({ x: left, y: y - POINT_TEXT / 2, w, h: POINT_TEXT });
-        if (!editing) this.text(group, 'n' + rec.key, label, x, y, POINT_TEXT, 'name ink-' + hue(rec.body.color), anchor);
+        const { x, y, anchor, stack } = pointSpot(rec, busy), b = block(label, POINT_TEXT, POINT_WRAP), w = b.w;
+        rec.nameAt = { x, y, anchor, stack };
+        const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x, top = firstLine(y, b, stack) - POINT_TEXT / 2;
+        this.boxes.push({ x: left - 3, y: top - POINT_TEXT / 2, w: w + 6, h: b.h + POINT_TEXT, rec });
+        this.taken.push({ x: left, y: top, w, h: b.h });
+        if (!editing) this.textBlock(group, 'n' + rec.key, b, x, y, POINT_TEXT, 'name ink-' + hue(rec.body.color), anchor, stack);
         return;
       }
       const { x, y, clear, fit, w, h } = this.placeName(rec);
       if (rec.exit) {
         // An exit needs no name. If it has one, it stands at its start.
         if ((!label && !editing) || !hasRoom(rec)) return;
-        const anchor = nameSpot(rec).anchor, tw = textWidth(label || 'Name') * POINT_TEXT, left = anchor === 'end' ? x - tw : x;
-        this.boxes.push({ x: left - 3, y: y - POINT_TEXT, w: tw + 6, h: POINT_TEXT * 2, rec });
-        this.taken.push({ x: left, y: y - POINT_TEXT / 2, w: tw, h: POINT_TEXT });
-        if (!editing) this.text(group, 'n' + rec.key, label, x, y, POINT_TEXT, 'name', anchor);
+        const { anchor, stack } = nameSpot(rec), b = block(label || 'Name', POINT_TEXT, POINT_WRAP), tw = b.w, left = anchor === 'end' ? x - tw : x;
+        const top = firstLine(y, b, stack) - POINT_TEXT / 2;
+        this.boxes.push({ x: left - 3, y: top - POINT_TEXT / 2, w: tw + 6, h: b.h + POINT_TEXT, rec });
+        this.taken.push({ x: left, y: top, w: tw, h: b.h });
+        if (!editing) this.textBlock(group, 'n' + rec.key, b, x, y, POINT_TEXT, 'name', anchor, stack);
         return;
       }
       if (rec.flat) {
         if (rec.rim.L < 90) return;
         const px = tagSize(rec);
-        const text = label || 'Unnamed line', w = textWidth(text) * px, anchor = nameSpot(rec).anchor;
-        const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
-        this.boxes.push({ x: left - 4, y: y - px, w: w + 8, h: px * 2, rec });
-        this.taken.push({ x: left, y: y - px / 2, w, h: px });
+        const text = label || 'Unnamed line', b = block(text, px, NAME_WRAP), w = b.w, { anchor, stack } = nameSpot(rec);
+        const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x, top = firstLine(y, b, stack) - px / 2;
+        this.boxes.push({ x: left - 4, y: top - px / 2, w: w + 8, h: b.h + px, rec });
+        this.taken.push({ x: left, y: top, w, h: b.h });
         if (editing) return;
         const tone = label && rec.body.color ? ' ink-' + hue(rec.body.color) : '';
-        this.text(group, 'n' + rec.key, text, x, y, px, (label ? 'name' : 'name unnamed') + tone, anchor);
-        let end = left + w;
+        this.textBlock(group, 'n' + rec.key, b, x, y, px, (label ? 'name' : 'name unnamed') + tone, anchor, stack);
+        // What follows the name stands after its first line.
+        let end = anchor === 'end' ? x : left + textWidth(b.lines[0]) * px;
         // An open line has no ring that would lead back to the start.
         if (rec.body.anyOrder) {
           this.text(group, 'o' + rec.key, ANY, end + 8, y, 11, 'note', 'start');
@@ -500,27 +591,27 @@
       // and when its loop is selected.
       const hint = !s.text && (active || hover || (ui.selected && ui.selected.size === 1 && ui.selected.has(rec.key) && s.b - s.a > 50 && !ui.ghost));
       if (!s.text && !hint) return;
-      const text = s.text || '+ label', w = textWidth(text) * 12;
+      const text = s.text || '+ label', b = block(text, 12, LABEL_WRAP), w = b.w;
       // A label that would cover other text slides along its line or moves
       // further away from it before it is given up.
       let spot, box, crowded = true;
       for (let i = 0; crowded && i < SPOTS.length; i++) {
         const next = labelSpot(rec, s, ...SPOTS[i]);
-        const left = next.x - (next.anchor === 'middle' ? w / 2 : next.anchor === 'end' ? w : 0), top = next.y - 8;
+        const left = next.x - (next.anchor === 'middle' ? w / 2 : next.anchor === 'end' ? w : 0), top = firstLine(next.y, b, next.stack) - 8, h = b.h + 4;
         // A label keeps a word's width from other text beside it, so that the
         // two are not read as one phrase.
-        const free = !this.taken.some(t => left < t.x + t.w + 12 && t.x < left + w + 12 && top < t.y + t.h + 2 && t.y < top + 18)
-          && !rec.subs.some(sub => covers(sub, left, top, w, 16)) && !this.onLine(left - 2, top, w + 4, 16)
+        const free = !this.taken.some(t => left < t.x + t.w + 12 && t.x < left + w + 12 && top < t.y + t.h + 2 && t.y < top + h + 2)
+          && !rec.subs.some(sub => covers(sub, left, top, w, h)) && !this.onLine(left - 2, top, w + 4, h)
           && this.ownLine(rec, [left + w / 2, top + 8]);
         if (i && !free) continue;
         spot = next;
-        box = { x: left, y: top, w, h: 16 };
+        box = { x: left, y: top, w, h };
         crowded = !free;
       }
       if (crowded && !hover && !active) return;
       this.taken.push(box);
       this.boxes.push({ x: box.x - 3, y: box.y, w: box.w + 6, h: box.h, stretch: s });
-      this.text(group, 'w' + s.id, text, spot.x, spot.y, 12, hint ? 'note hint' : crowded ? 'note over' : 'note', spot.anchor);
+      this.textBlock(group, 'w' + s.id, b, spot.x, spot.y, 12, hint ? 'note hint' : crowded ? 'note over' : 'note', spot.anchor, spot.stack);
     }
 
     // Whether a line or a checkpoint dot passes through the box.
@@ -548,6 +639,12 @@
         });
       }
       if (ghost.blocked) this.text(this.overlay, 'gb', ghost.blocked, x, y + ghost.r + 16, 12, 'note over', 'middle');
+    }
+
+    // The lines of a block from block(), the first at y moved by `stack`.
+    textBlock(group, id, b, x, y, px, cls, anchor, stack) {
+      const first = firstLine(y, b, stack);
+      b.lines.forEach((line, i) => this.text(group, i ? id + ':' + i : id, line, x, first + i * b.lh, px, cls, anchor));
     }
 
     text(group, id, text, x, y, px, cls, anchor) {
@@ -597,17 +694,18 @@
   // name is below its start, and stays in view while any part of the line does.
   function nameSpot(rec) {
     if (rec.point) return rec.nameAt || pointSpot(rec);
-    if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle' };
+    if (!rec.flat) return { x: rec.C[0], y: rec.C[1], anchor: 'middle', stack: 0 };
     // A line has its name at its start: under it where it runs across the
     // screen, beside it where it runs up or down, on the side away from its
     // outside loops. An exit's name thus stands where it leaves, apart from
     // the name of the checkpoint it ends at.
     const first = rec.rim.at(0), t = first.t, o = first.o, px = rec.exit ? POINT_TEXT : tagSize(rec);
-    const text = rec.body.label || 'Unnamed line', w = textWidth(text) * px + (rec.body.anyOrder && !rec.exit ? 60 : 0);
+    const b = block(rec.body.label || (rec.exit ? 'Name' : 'Unnamed line'), px, rec.exit ? POINT_WRAP : NAME_WRAP);
+    const w = b.w + (rec.body.anyOrder && !rec.exit ? 60 : 0);
     if (Math.abs(t[0]) < 0.5) {
       // Beside it, a little way along from its start.
       const side = o[0] > 0 ? -1 : 1, gap = rec.exit ? 8 : 12, along = rec.started && !rec.exit ? 30 : 20;
-      return { x: first.p[0] + side * gap, y: first.p[1] + t[1] * along, anchor: side > 0 ? 'start' : 'end' };
+      return { x: first.p[0] + side * gap, y: first.p[1] + t[1] * along, anchor: side > 0 ? 'start' : 'end', stack: 0 };
     }
     // Under it, from its start on. A line that runs left starts on the right.
     const right = t[0] > 0, from = first.p[0], line = first.p[1];
@@ -618,8 +716,8 @@
     let y = line + (rec.exit ? px + 8 : clamp(rec.r * 0.6, 42, 50));
     rec.group.loops.filter(l => l !== rec && !l.point && l.C[1] > line && l.C[0] + l.r > left - 6 && l.C[0] - l.r < left + w + 6)
       .sort((a, b) => a.C[1] - b.C[1])
-      .forEach(l => { if (covers(l, left - 6, y - px, w + 12, 2 * px)) y = l.C[1] + l.r + px + 2; });
-    return { x, y, anchor: right ? 'start' : 'end' };
+      .forEach(l => { if (covers(l, left - 6, y - px, w + 12, b.h + px)) y = l.C[1] + l.r + px + 2; });
+    return { x, y, anchor: right ? 'start' : 'end', stack: 1 };
   }
 
   // The label of a checkpoint sits below the dot, on the side away from the
@@ -633,7 +731,10 @@
     // An exit's outside is away from the line it leaves, and so are the names
     // on it.
     const o = rec.parent && rec.parent.flat && !rec.parent.exit ? [-rec.out[0], -rec.out[1]] : rec.out, t = [-o[1], o[0]], side = Math.abs(o[0]) <= 0.35;
-    const anchor = side ? 'middle' : o[0] > 0 ? 'start' : 'end', w = textWidth(rec.body.label || '') * POINT_TEXT;
+    const anchor = side ? 'middle' : o[0] > 0 ? 'start' : 'end', b = block(rec.body.label || '', POINT_TEXT, POINT_WRAP), w = b.w;
+    // Below or above the dot, more lines go further away from it; beside it,
+    // they stand around the dot's height.
+    const stack = side ? (o[1] < 0 ? -1 : 1) : 0, topOf = at => firstLine(at.y, b, stack) - POINT_TEXT / 2;
     const spot = (d, slide) => {
       const x = rec.C[0] + o[0] * d + t[0] * slide, y = rec.C[1] + o[1] * d + t[1] * slide + (side ? Math.sign(o[1]) * POINT_TEXT / 2 : 0);
       return { x, y, left: anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x };
@@ -644,27 +745,27 @@
     const inBox = (q, x, y, w, h) => q[0] > x && q[0] < x + w && q[1] > y && q[1] < y + h;
     const crosses = (x, y, w, h) => switches.some(pts => pts.some((q, i) => i > 0 && [0.2, 0.4, 0.6, 0.8, 1].some(k =>
       inBox([pts[i - 1][0] + (q[0] - pts[i - 1][0]) * k, pts[i - 1][1] + (q[1] - pts[i - 1][1]) * k], x, y, w, h))));
-    const blocker = at => loops.find(l => covers(l, at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4))
-      || ((crosses(at.left - 2, at.y - POINT_TEXT / 2 - 2, w + 4, POINT_TEXT + 4) || (busy && busy({ x: at.left, y: at.y - POINT_TEXT / 2, w, h: POINT_TEXT }))) && rec);
+    const blocker = at => loops.find(l => covers(l, at.left - 2, topOf(at) - 2, w + 4, b.h + 4))
+      || ((crosses(at.left - 2, topOf(at) - 2, w + 4, b.h + 4) || (busy && busy({ x: at.left, y: topOf(at), w, h: b.h }))) && rec);
     let d = rec.r + 6;
     const first = spot(d, 0);
-    if (!blocker(first)) return { x: first.x, y: first.y, anchor };
+    if (!blocker(first)) return { x: first.x, y: first.y, anchor, stack };
     // Sliding along the line goes as far as half the label, or a little more
     // when the label stands beside the dot.
     const reach = side ? w / 2 + 4 : POINT_TEXT + 4;
     for (const slide of [reach / 2, -reach / 2, reach, -reach]) {
       const at = spot(d, slide);
-      if (!blocker(at)) return { x: at.x, y: at.y, anchor };
+      if (!blocker(at)) return { x: at.x, y: at.y, anchor, stack };
     }
     let at = first;
     for (let i = 0; i < 4; i++) {
       const l = blocker(at);
       if (!l) break;
       // Text in the way is passed by a line of text; a loop by its far side.
-      d = l === rec ? d + POINT_TEXT + 2 : Math.max(d + 4, (l.C[0] - rec.C[0]) * o[0] + (l.C[1] - rec.C[1]) * o[1] + l.r + POINT_TEXT / 2 + 4);
+      d = l === rec ? d + b.h + 2 : Math.max(d + 4, (l.C[0] - rec.C[0]) * o[0] + (l.C[1] - rec.C[1]) * o[1] + l.r + POINT_TEXT / 2 + 4);
       at = spot(d, 0);
     }
-    return { x: at.x, y: at.y, anchor };
+    return { x: at.x, y: at.y, anchor, stack };
   }
 
   // Line labels sit on the inner side of a circle, and below an open line.
@@ -674,6 +775,8 @@
     const d = ((rec.flat ? 22 : 16) + (further || 0)) * (across ? -1 : 1);
     return {
       x: p[0] - o[0] * d, y: p[1] - o[1] * d,
+      // More lines go away from the line, or around the spot beside it.
+      stack: Math.abs(o[1]) < 0.35 ? 0 : -o[1] * d > 0 ? 1 : -1,
       // Lines that run across, such as exits off the side of a circle, have
       // their labels beside them.
       anchor: Math.abs(o[0]) <= 0.35 ? 'middle' : (o[0] > 0) !== !!across ? 'end' : 'start'

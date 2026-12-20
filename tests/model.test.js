@@ -1247,6 +1247,18 @@
     equal(M.findBody(M.parse(M.serialize(prefabbed)).doc, id).leadColor, 'yellow');
   });
 
+  test('labels of any length save and load', () => {
+    const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
+    let doc = M.startDoc();
+    const line = doc.roots[0].loop, first = line.kids[0];
+    doc = M.setBody(doc, line.id, { label: long });
+    doc = M.setAfter(doc, first.id, long);
+    doc = M.setBody(doc, first.id, { label: long });
+    const read = M.parse(M.serialize(doc)).doc;
+    equal([M.findLoop(read, line.id).loop.label, M.findLoop(read, first.id).loop.after, M.findLoop(read, first.id).loop.label].map(text => text.length), [long.length, long.length, long.length]);
+    ok(M.findLoop(read, line.id).loop.label === long, 'nothing is cut off');
+  });
+
   const failed = results.filter(r => !r.ok);
   document.getElementById('summary').textContent = failed.length
     ? failed.length + ' of ' + results.length + ' tests failed' : 'All ' + results.length + ' tests passed';

@@ -334,7 +334,7 @@
     const row = make('div', { className: 'row' });
     if (s.type === 'prefab') {
       const prefab = M.findPrefab(app.doc, s.id);
-      const name = make('input', { type: 'text', value: prefab.label, maxLength: 40, placeholder: 'Name this prefab' });
+      const name = make('input', { type: 'text', value: prefab.label, placeholder: 'Name this prefab' });
       name.setAttribute('aria-label', 'Prefab name');
       name.dataset.key = 'prefab-name';
       name.onchange = () => app.commit(M.setBody(app.doc, s.id, { label: name.value.trim() }));

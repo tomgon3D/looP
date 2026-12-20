@@ -34,7 +34,7 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 - No pinch zoom on touch screens, and the view does not scroll while dragging at the edge. Zooming with the wheel during a drag works.
 - A line that was nested and is taken out later is a circle until the user opens it again. Placements of open prefabs are an exception.
 - On rings with more than about ten sub-loops, names and arrows of the sub-loops show only after zooming in.
-- A label is limited to 40 characters.
+- A label longer than its room ends in “…” on the canvas; the whole text shows only in its editor.
 - Copies of the app from before file version 2 refuse files saved now.
 - In a small loop with several inside loops, the name shows only after zooming in.
 
