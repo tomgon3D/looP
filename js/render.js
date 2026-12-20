@@ -486,7 +486,9 @@
       const { p, o, t } = arrow.at;
       if (s < 2.5 || arrow.len < s * 2.2) return;
       const at = (along, out) => [p[0] + t[0] * along + o[0] * out, p[1] + t[1] * along + o[1] * out];
-      this.put(group, layer, id, 'path', { d: pathOf([at(s, 0), at(-0.8 * s, 0.8 * s), at(-0.8 * s, -0.8 * s)]) + 'Z', class: cls });
+      // The middle of the triangle, not its tip, sits on the point, so that
+      // arrows pointing opposite ways look level and evenly spaced.
+      this.put(group, layer, id, 'path', { d: pathOf([at(1.2 * s, 0), at(-0.6 * s, 0.8 * s), at(-0.6 * s, -0.8 * s)]) + 'Z', class: cls });
     }
 
     // Finds the size and place of a loop's name: in the middle, or beside a

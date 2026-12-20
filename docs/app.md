@@ -6,17 +6,17 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Canvas
 
-- Free-standing loops, each open (a line) or closed (a circle). They share one base size. The selection bar switches between open and closed.
-- Wheel and pinch zoom at the pointer (only on the canvas; Ctrl+plus/minus still zoom the page). Two fingers also pan and cancel a press. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
-- Sub-loops attach to points spread evenly on the rim (equal stretches on a line, `evenStretches`) and shrink as points are added. Changes animate unless reduced motion is set.
-- Arrows sit halfway between the points beside them. Names, arrows and line labels appear when there is room. A line label keeps off text (12 px beside), lines and dots, nearer its line than others; it slides or moves in, else hides.
+- Free-standing loops, each open (a line) or closed (a circle), share one base size. The bar switches between them.
+- Wheel and pinch zoom at the pointer (canvas only; Ctrl+plus/minus zoom the page). Two fingers also pan. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
+- Sub-loops attach to points spread evenly on the rim (`evenStretches` on a line) and shrink as points are added. Changes animate unless reduced motion is set.
+- An arrow's middle sits halfway between the points beside them, so a loop's side arrows are level; an exit's stretch counts from where its switch looks straight (`EXIT_LEVEL`). Names, arrows and line labels show when there is room. A line label keeps off text (12 px beside), lines and dots, nearest its line; it slides, moves in or hides.
 
 ### Lines and color
 
-- Curves join without visible corners (position, direction and curvature match).
+- Curves join without visible corners.
 - At a sub-loop's foot, the way in passes below the way out with a 0.8 line-width gap (not under 12 px radius); highlights too.
 - The color of a loop reaches its line everywhere, up to the crossings; at a branch, up to the outside loop's line. A ring's covers the disc and the areas out to the crossings. An open line takes it on its line, arrows, dots and name.
-- Clicking or dragging on that area takes the loop.
+- Clicking or dragging there takes the loop.
 
 ### Fills
 

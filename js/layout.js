@@ -69,6 +69,10 @@
   // An exit alongside an open line grows or shrinks by up to this factor so
   // that its first arrow lines up with something on that line.
   const EXIT_ALIGN = 2;
+  // The last part of an exit's switch, this share of its length along the
+  // exit, already looks straight. The exit's first stretch, and so the place
+  // of its first arrow, counts from there.
+  const EXIT_LEVEL = 0.15;
   // Below this many pixels a loop is not worth drawing. This is also what ends
   // the recursion in very deep trees.
   const TINY = 0.6;
@@ -324,13 +328,14 @@
     // Where the first arrow is on a line of length L: halfway to the middle
     // of the first point, unless the foot of that point pushes it back, as
     // the drawing does.
+    const level = EXIT_LEVEL * a;
     const arrowAt = L => {
       const { points, goals } = arrange(doc, kids, 'line', ring, L / r, true);
-      if (!points.length) return L / 2;
+      if (!points.length) return (L - level) / 2;
       const first = points[0].loops, c = goals.get(first[0].id).f * L;
       const reach = M.isCheckpoint(first[0]) ? 1.6 * dotRadius(r, DOT) : r * Math.max(...first.map(k => goals.get(k.id).n));
       const b = c - reach, room = Math.min(b / 2, 1.2 * Math.min(8, 0.17 * r));
-      return b > 0 ? clamp(c / 2, room, b - room) : c / 2;
+      return b > 0 ? clamp((c - level) / 2, room, b - room) : (c - level) / 2;
     };
     const base = r * exitPlan(doc, exit, r).span;
     let best = base;
@@ -1002,7 +1007,9 @@
           text: key === 'after' ? owner.after : body.lead
         });
       };
-      if (count && !whole) stretch(0, gaps[0][0], 'lead', 0, 0, mids[0]);
+      // An exit's first stretch begins where its switch looks straight.
+      const start = rec.exit ? -(rec.level || 0) : 0;
+      if (count && !whole) stretch(0, gaps[0][0], 'lead', 0, start, mids[0]);
       // Between sub-loops in any order there is no line to label.
       if (!rec.ring) for (let i = 1; i < count; i++) stretch(gaps[i - 1][1], gaps[i][0], 'after', i - 1, mids[i - 1], mids[i]);
       if (whole) {
@@ -1017,7 +1024,7 @@
       } else if (count) {
         stretch(gaps[count - 1][1], L, 'after', count - 1, mids[count - 1], L);
       } else if (rec.flat || body.lead) {
-        stretch(0, L, 'lead');
+        stretch(0, L, 'lead', 0, start, L);
       }
       rec.arrows = rec.stretches.length
         ? rec.stretches.map(s => ({ at: rim.at(s.arrowQ), len: s.b - s.a, color: toneAt(rec, s.arrowQ) })) : [{ at: rim.at(L / 2), len: L, color: toneAt(rec, L / 2) }];
@@ -1117,6 +1124,8 @@
           keepClear(side, plan);
           const made = (own, curve) => {
             const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
+            const t0 = own.at(0).t;
+            line.level = EXIT_LEVEL * Math.abs(dot([curve[5][0] - curve[0][0], curve[5][1] - curve[0][1]], t0));
             stroke(line, bezierPoints(curve, size));
             walk(line);
           };

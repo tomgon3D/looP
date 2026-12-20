@@ -1151,6 +1151,23 @@
     arrows.forEach((x, i) => ok(Math.abs(x - (xs[i] + xs[i + 1]) / 2) < 1e-6, 'arrow ' + i + ' at ' + x + ', not halfway between ' + xs[i] + ' and ' + xs[i + 1]));
     const exit = scene.loops.find(r => r.exit), end = scene.loops.find(r => r.loop.label === 'End');
     ok(Math.abs(exit.arrows[0].at.p[0] - line.rim.at(end.q).p[0]) < 1e-6, 'the exit\'s arrow is straight below End');
+    // Its arrow is in the middle of the run, counted from where its switch
+    // looks straight, to its end.
+    const from = exit.rim.at(-exit.level).p[0], to = exit.rim.at(exit.rim.L).p[0], at = exit.arrows[0].at.p[0];
+    ok(exit.level > 0 && Math.abs((at - from) - (to - at)) < 1e-6, (at - from) + ' before the exit\'s arrow, ' + (to - at) + ' after it');
+  });
+
+  test('the arrows on the two sides of a loop are level', () => {
+    let doc = M.insert(M.createDoc(), M.createLoop({ label: 'Two' }), { x: 0, y: 0, open: false });
+    const id = doc.roots[0].loop.id;
+    ['a', 'b'].forEach(label => { doc = M.insert(doc, M.createLoop({ label }), { parent: id }); });
+    const scenes = [draw(M.startDoc()), draw(doc)];
+    const loops = [scenes[0].loops.find(r => r.loop.label === 'Loop'), scenes[1].loops.find(r => r.loop.label === 'Two')];
+    loops.forEach(rec => {
+      equal(rec.arrows.length, 2);
+      const [p, q] = rec.arrows.map(a => a.at.p);
+      ok(Math.abs(p[1] - q[1]) < 1e-6 && Math.abs(p[0] + q[0] - 2 * rec.C[0]) < 1e-6, rec.loop.label + ': ' + p + ' and ' + q + ' mirror each other');
+    });
   });
 
   test('comments save, load, copy, paste and undo, and older files still open', () => {
