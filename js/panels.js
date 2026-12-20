@@ -554,7 +554,10 @@
     const kind = element.dataset.new, open = kind === 'line';
     if (kind === 'comment') {
       // Dragged out, the new comment is held by its middle.
-      const make = at => M.createNote({ x: Math.round(at[0] - M.NOTE_SIZE.w / 2), y: Math.round(at[1] - M.NOTE_SIZE.h / 2) });
+      const make = at => {
+        const scale = app.newScale(), w = M.NOTE_SIZE.w * scale, h = M.NOTE_SIZE.h * scale;
+        return M.withScale(M.createNote({ x: at[0] - w / 2, y: at[1] - h / 2, w, h }), scale);
+      };
       element.addEventListener('pointerdown', event => canvas.pressNote(event, make, () => app.addNote()));
       element.addEventListener('click', event => { if (event.detail === 0) app.addNote(); });
       return;

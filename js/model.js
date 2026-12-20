@@ -26,11 +26,13 @@
   // drop, version 5 exit lines, which they would lose with their content, and
   // version 6 the direction of lines and lines that go on past a checkpoint,
   // which they would draw differently, version 7 comments, which they would
-  // lose, and version 8 colors of their own for the stretches of a line,
-  // which they would drop. A file gets the lowest version that can hold it, so
-  // that older copies can still open what they can show.
-  const VERSION = 8;
-  const FILES = [2, 3, 4, 5, 6, 7, 8];
+  // lose, version 8 colors of their own for the stretches of a line, which
+  // they would drop, and version 9 the size of free-standing loops and
+  // comments, which they would show at the usual size. A file gets the lowest
+  // version that can hold it, so that older copies can still open what they
+  // can show.
+  const VERSION = 9;
+  const FILES = [2, 3, 4, 5, 6, 7, 8, 9];
   // Clips have versions of their own. A clip with several loops has a higher
   // version, so that older copies of the app refuse it instead of pasting only
   // a part. Versions 1 and 2 are single loops and 3 is a group, all plain; 4
@@ -41,6 +43,29 @@
   const CLIP_GROUPS = [3, 5, 7, 9, 11, 13, 15];
   // What comments need of the content: the level of `needs` below.
   const NOTES = 5;
+  // What a size of their own for free-standing loops and comments needs. Clips
+  // carry no size: a paste takes the size that suits the view.
+  const SCALED = 7;
+
+  /*
+   * Free-standing loops and comments can have a `scale`: the share of the usual
+   * size they have in the drawing's units. Things made while zoomed out get a
+   * larger one and things made while zoomed in a smaller one, so that they look
+   * the same size on the screen when they are made. Without it, it is 1.
+   */
+  const scaleOf = item => item.scale || 1;
+  // A scale worth keeping: a positive number, with three digits, and none for 1.
+  const readScale = value => {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const kept = Number(Math.min(1e12, Math.max(1e-12, value)).toPrecision(3));
+    return kept === 1 ? null : kept;
+  };
+  const withScale = (item, scale) => {
+    const next = Object.assign({}, item), kept = readScale(scale);
+    delete next.scale;
+    if (kept) next.scale = kept;
+    return next;
+  };
   // The ways an open line can run. Without one, a line on the canvas runs to
   // the right and an exit runs along the line it leaves, or to the right of a
   // circle.
@@ -129,8 +154,8 @@
     const notes = notesOf(doc).map(note => {
       if (!wanted.has(note.id)) return note;
       const patch = Object.assign({}, change(note));
-      if ('w' in patch) patch.w = Math.max(NOTE_MIN.w, patch.w);
-      if ('h' in patch) patch.h = Math.max(NOTE_MIN.h, patch.h);
+      if ('w' in patch) patch.w = Math.max(NOTE_MIN.w * scaleOf(note), patch.w);
+      if ('h' in patch) patch.h = Math.max(NOTE_MIN.h * scaleOf(note), patch.h);
       if (!changes(note, patch)) return note;
       changed = true;
       return Object.assign({}, note, patch);
@@ -402,7 +427,7 @@
     if (exit && target.pair) throw new Error('An exit cannot be part of a branch.');
     if (isCheckpoint(loop)) loop = Object.assign({}, loop, { inside: false });
     if (!target.parent) {
-      const root = { x: target.x, y: target.y, open: !!target.open, loop: Object.assign({}, loop, { inside: false, fork: false }) };
+      const root = withScale({ x: target.x, y: target.y, open: !!target.open, loop: Object.assign({}, loop, { inside: false, fork: false }) }, target.scale);
       return Object.assign({}, doc, { roots: doc.roots.concat(root) });
     }
     const body = findBody(doc, target.parent), kids = body.kids.slice();
@@ -444,9 +469,16 @@
       if (partner && !loop.fork) loop = Object.assign({}, loop, { after: '' });
     } else if (!target.parent) {
       const root = findRoot(doc, loopId);
-      if (root.x === target.x && root.y === target.y && root.open === !!target.open) return doc;
+      if (root.x === target.x && root.y === target.y && root.open === !!target.open && (target.scale === undefined || readScale(target.scale) === (root.scale || null))) return doc;
     }
-    return insert(remove(doc, loopId), loop, target);
+    return insert(remove(doc, loopId), loop, keepScale(doc, loopId, target));
+  }
+
+  // A free-standing loop moved on the canvas keeps its size, unless the move
+  // gives it another.
+  function keepScale(doc, loopId, target) {
+    const root = !target.parent && target.scale === undefined && findRoot(doc, loopId);
+    return root && root.scale ? Object.assign({}, target, { scale: root.scale }) : target;
   }
 
   // --------------------------------------------------------------- groups
@@ -515,7 +547,7 @@
         const root = findRoot(doc, id), spot = target.spots.get(id);
         return root && root.x === spot.x && root.y === spot.y && root.open === !!spot.open;
       });
-      return same ? doc : loops.reduce((next, loop) => insert(next, loop, target.spots.get(loop.id)), rest);
+      return same ? doc : loops.reduce((next, loop) => insert(next, loop, keepScale(doc, loop.id, target.spots.get(loop.id))), rest);
     }
     const next = insertGroup(rest, loops, target), kids = findBody(doc, target.parent).kids, now = findBody(next, target.parent).kids;
     const same = kids.length === now.length && kids.every((kid, i) => kid.id === now[i].id && !changes(kid, { inside: now[i].inside, fork: now[i].fork, after: now[i].after }));
@@ -590,7 +622,8 @@
     const first = Object.assign({}, point, { inside: false, fork: false });
     delete first.end;
     delete first.through;
-    return insert(next, Object.assign({}, own, { kids: [first].concat(kids) }), { x: at.x, y: at.y, open: true });
+    // The line has the size of the checkpoint it starts at.
+    return insert(next, Object.assign({}, own, { kids: [first].concat(kids) }), { x: at.x, y: at.y, open: true, scale: findRoot(doc, pointId).scale });
   }
 
   function continueLine(doc, pointId, line, fresh) {
@@ -866,7 +899,8 @@
   function serialize(doc, view) {
     // Older versions turn a checkpoint on its own into a loop.
     const notes = notesOf(doc);
-    const version = FILES[Math.max(needs(doc.roots.map(root => root.loop), doc.prefabs), doc.roots.some(root => isCheckpoint(root.loop)) ? 4 : 0, notes.length ? NOTES : 0)];
+    const scaled = doc.roots.concat(notes).some(item => item.scale);
+    const version = FILES[Math.max(needs(doc.roots.map(root => root.loop), doc.prefabs), doc.roots.some(root => isCheckpoint(root.loop)) ? 4 : 0, notes.length ? NOTES : 0, scaled ? SCALED : 0)];
     const data = { format: FILE_FORMAT, version, roots: doc.roots, prefabs: doc.prefabs };
     // Without comments, the file is the same as before there were any.
     if (notes.length) data.notes = notes;
@@ -946,7 +980,7 @@
       // A checkpoint with exits only goes on a line, so on its own in a file it
       // becomes a loop.
       if (isCheckpoint(loop) && loop.kids.length && !clip) delete loop.checkpoint;
-      return { x: number(r.x), y: number(r.y), open: !!r.open, loop };
+      return withScale({ x: number(r.x), y: number(r.y), open: !!r.open, loop }, r.scale);
     });
     const byId = new Map(prefabs.map(p => [p.id, p]));
     prefabs.forEach(p => {
@@ -954,11 +988,15 @@
     });
     // Comments are optional, and a damaged one is dropped rather than
     // refusing the whole file.
-    const notes = (Array.isArray(data.notes) ? data.notes : []).filter(raw => raw && typeof raw === 'object').map(raw => createNote({
-      id: claim(raw.id, 'n'), x: number(raw.x), y: number(raw.y),
-      w: Math.max(NOTE_MIN.w, Number.isFinite(raw.w) ? raw.w : NOTE_SIZE.w), h: Math.max(NOTE_MIN.h, Number.isFinite(raw.h) ? raw.h : NOTE_SIZE.h),
-      title: text(raw.title), text: text(raw.text), color: readColor(raw.color)
-    }));
+    const notes = (Array.isArray(data.notes) ? data.notes : []).filter(raw => raw && typeof raw === 'object').map(raw => {
+      const scale = readScale(raw.scale) || 1;
+      return withScale(createNote({
+        id: claim(raw.id, 'n'), x: number(raw.x), y: number(raw.y),
+        w: Math.max(NOTE_MIN.w * scale, Number.isFinite(raw.w) ? raw.w : NOTE_SIZE.w * scale),
+        h: Math.max(NOTE_MIN.h * scale, Number.isFinite(raw.h) ? raw.h : NOTE_SIZE.h * scale),
+        title: text(raw.title), text: text(raw.text), color: readColor(raw.color)
+      }), scale);
+    });
     return { roots, prefabs, notes };
   }
 
@@ -1094,7 +1132,7 @@
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,
     topLoops, insertGroup, removeGroup, moveGroup, canMoveGroup, lift, copyGroup,
     copyLoop, unpackClip, parseClip, serialize, parse,
-    ownStretchColor, setStretchColor,
+    ownStretchColor, setStretchColor, scaleOf, readScale, withScale,
     NOTE_MIN, NOTE_SIZE, createNote, notesOf, findNote, addNotes, setNote, setNotes, moveNotes, removeNotes
   };
 })(window);

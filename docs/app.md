@@ -6,7 +6,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Canvas
 
-- Free-standing loops, open (a line) or closed (a circle), share one size; an empty circle is `EMPTY_RING` of it until its first loop. The bar opens and closes them.
+- Free-standing loops are open (a line) or closed (a circle); the bar switches. Each has a `scale`: new loops, checkpoints and comments get 1/zoom (`newScale`), so they look as at zoom 1; moves keep it, pastes use 1. An empty circle is `EMPTY_RING` of its size until its first loop.
 - Wheel and pinch zoom at the pointer (canvas only; Ctrl+plus/minus zoom the page). Two fingers also pan. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
 - Sub-loops attach to points spread evenly on the rim (`evenStretches` on a line) and shrink as points are added. Changes animate unless reduced motion is set.
 - An arrow's middle sits halfway between the points beside it; a sub-loop's lines count from its crossing, so side arrows are at its widest; an exit's where its switch looks straight (`EXIT_LEVEL`). Names, arrows and line labels show when there is room. A line label keeps off text (12 px beside), lines and dots, nearest its line; it slides, moves in or hides.
@@ -68,14 +68,13 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Name and logo
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
-- The logo, `assets/logo.svg`, is on the start screen and in the top bar. A filter in `css/app.css` gives it the text color in both modes; in the top bar a tight shadow strengthens its line.
-- The icon of the browser tab is a simplified ö with two loops for dots, in `assets/favicon.svg`.
+- The logo, `assets/logo.svg`, is on the start screen and top bar, text-colored by a filter in `css/app.css`. The tab icon, `assets/favicon.svg`, is an ö with two loops for dots.
 - The help ends with the copyright and `LICENSE`.
 
 ### Inside loops
 
 - A sub-loop sits outside or inside its parent's rim. On an open line, inside means below. An inside loop turns the same way as its parent, an outside one the opposite way.
-- Loops inside and outside a rim are the same size. Where a rim has inside loops, all its loops are at most 0.28 of its radius, so its name fits in the middle, or 0.15 if an inside one has outside sub-loops (`INSIDE` in `js/layout.js`).
+- Loops inside and outside a rim are the same size; with inside loops, at most 0.28 of its radius so its name fits, or 0.15 if an inside one has outside sub-loops (`INSIDE`).
 - A name that does not fit beside one inside loop moves to the free side.
 
 ### Branches
@@ -114,11 +113,10 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Dragging
 
-- Any loop can be dragged, also by its line. Held over another loop for about a third of a second, it nests there; moved well away, it goes out, up to the canvas.
+- Any loop can be dragged, also by its line. Held over another loop (radius 14 px or more) for about a third of a second, it nests there, free-standing ones too, with their content; moved well away, it goes out, up to the canvas.
 - The pointer decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop held just outside its rim.
 - Directly opposite a single sub-loop, the dragged loop pairs with it.
-- A quick drop on a loop nests too, once the pointer has clearly left the old parent.
-- An open line nested in a loop becomes a sub-loop, and a circle when taken out again, unless it is a placement of an open prefab.
+- A quick drop on a loop nests too, once the pointer has clearly left the old parent. An open line nested there closes, and is a circle when taken out, unless it is a placement of an open prefab.
 - Escape cancels a drag. A drag is one undo step.
 
 ### Without dragging
@@ -155,8 +153,8 @@ A document is immutable. Every operation in `js/model.js` returns a new document
 
 ```
 document   { roots: [root], prefabs: [prefab], notes: [note] }
-note       { id, x, y, w, h, title, text, color }      a comment; x, y is its upper left corner
-root       { x, y, open, loop }                        a free-standing loop; x, y is its center
+note       { id, x, y, w, h, title, text, color, scale } a comment; x, y is its upper left corner
+root       { x, y, open, loop, scale }                 a free-standing loop; x, y is its center
 loop       { id, label, color, pattern, gradient, lead, leadColor, anyOrder, kids: [loop], after, inside, fork, checkpoint, through, end, dir, lineColor }
 placement  { id, prefab, after, inside, fork, dir }    a loop that takes its content from a prefab
 prefab     { id, open, label, color, pattern, gradient, lead, leadColor, anyOrder, kids: [loop] }
@@ -176,10 +174,10 @@ prefab     { id, open, label, color, pattern, gradient, lead, leadColor, anyOrde
 JSON, by default named `*.loops.json`:
 
 ```
-{ "format": "loop-tool", "version": 8, "roots": [...], "prefabs": [...], "notes": [...], "view": { "x", "y", "z" } }
+{ "format": "loop-tool", "version": 9, "roots": [...], "prefabs": [...], "notes": [...], "view": { "x", "y", "z" } }
 ```
 
-A file gets the lowest version that holds it, so older copies open what they can show and refuse the rest: 2 plain, 3 checkpoints, 4 newer or custom colors, patterns or gradients, 5 exits, 6 directions or `through`, 7 comments (`notes`, left out when empty), 8 stretch colors. Clips (`loop-tool-clip`): 2 to 14, even, for one loop; 3 to 15, odd, for several or with comments.
+A file gets the lowest version that holds it, so older copies open what they can show and refuse the rest: 2 plain, 3 checkpoints, 4 newer or custom colors, patterns or gradients, 5 exits, 6 directions or `through`, 7 comments (`notes`, left out when empty), 8 stretch colors, 9 `scale` (left out for 1; text scales with a comment). Clips (`loop-tool-clip`): 2 to 14, even, for one loop; 3 to 15, odd, for several or with comments.
 
 `view` is optional. Version 1 opens with loops outside, in order, unpaired. A prefab without `open` is open if a canvas placement is. Loading fills missing fields, replaces duplicate IDs, drops unknown fills and damaged comments, makes impossible branches single loops, takes order, side, branch and checkpoints off checkpoints and their exits, and makes a free-standing one with exits a loop. Newer files, missing and self-containing prefabs are refused.
 
@@ -198,7 +196,7 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/canvas.js` | View, frame loop, hit testing, dragging |
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
-- The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
+- Any-order proportions: `RING_LOOK` in `js/layout.js`, used by `arrange`; `walkRim` builds both kinds of rims, `drawRing` draws the ring.
 - `arrange` in `js/layout.js` sizes checkpoints by `DOT_ROOM` and pins them to open lines' ends; they become records of kind `point`. Dragging assumes even slots, so the preview may differ a little.
 - `exits` in `buildScene` puts exit lines on a `straightRim` (`exitSide`, `turnExit`, `circleExit`); `cutExits` cuts their crossings. Exits are records with `exit` set, children of their checkpoint. `WAYS` holds the directions.
 - `drawFill` in `js/render.js` draws fill, gradient and pattern, with IDs prefixed per renderer. `hue` names a color's classes and adds a custom color's rules.

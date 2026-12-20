@@ -195,7 +195,7 @@
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":9,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":10,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -1278,6 +1278,52 @@
     doc = M.insert(doc, M.createLoop({}), { parent: id });
     equal(radius(doc), L.RING * 2);
     equal(draw(M.insert(M.createDoc(), M.createLoop({}), { x: 0, y: 0, open: true })).loops[0].rim.L, L.LINE, 'a new line keeps its length');
+  });
+
+  test('free-standing loops and comments keep the size they were made at', () => {
+    let doc = M.insert(M.startDoc(), M.createLoop({ label: 'Small' }), { x: 200, y: -300, open: false, scale: 0.25 });
+    const id = doc.roots[1].loop.id;
+    doc = M.addNotes(doc, [M.withScale(M.createNote({ w: 55, h: 35 }), 0.25)]);
+    equal(doc.roots[1].scale, 0.25);
+    equal(M.findRoot(M.insert(doc, M.createLoop(), { x: 0, y: 0, scale: 1 }), doc.roots[0].loop.id).scale, undefined, 'the usual size is not stored');
+    // The size draws, and an empty circle grows by the same amount as one of
+    // the usual size when its first loop goes in.
+    const radius = d => draw(d).loops.find(r => r.loop.id === id).r;
+    equal(radius(doc), L.RING * L.EMPTY_RING * 0.25);
+    equal(radius(M.insert(doc, M.createLoop(), { parent: id })), L.RING * 0.25);
+    ok(Math.abs(L.rootBounds(doc, doc.roots[1]).right - 200 - L.RING * L.EMPTY_RING * 1.1 * 0.25) < 1e-9, 'bounds follow the size');
+    // Moving keeps it; a move to the canvas may give another.
+    equal(M.findRoot(M.move(doc, id, { x: 1000, y: 10, open: false }), id).scale, 0.25);
+    equal(M.findRoot(M.moveGroup(doc, [id], { spots: new Map([[id, { x: 5, y: 5, open: false }]]) }), id).scale, 0.25);
+    // Files keep it, with a higher version, and drop nonsense.
+    const file = M.serialize(doc), read = M.parse(file).doc;
+    ok(JSON.parse(file).version === 9 && JSON.parse(M.serialize(M.startDoc())).version < 9, 'a file with sizes is version 9');
+    equal([M.findRoot(read, id).scale, M.notesOf(read)[0].scale, M.notesOf(read)[0].w], [0.25, 0.25, 55]);
+    equal(M.serialize(read), file, 'saving again writes the same file');
+    const hand = JSON.parse(file);
+    hand.roots[1].scale = -3;
+    equal(M.findRoot(M.parse(JSON.stringify(hand)).doc, id).scale, undefined);
+    // A small comment can be resized down to its own minimum.
+    equal(M.findNote(M.setNote(read, M.notesOf(read)[0].id, { w: 1 }), M.notesOf(read)[0].id).w, M.NOTE_MIN.w * 0.25);
+  });
+
+  test('a free-standing circle dropped on a loop becomes its sub-loop, with its content', () => {
+    let doc = M.insert(M.startDoc(), M.createLoop({ label: 'Free' }), { x: 900, y: -300, open: false, scale: 0.5 });
+    const free = doc.roots[1].loop.id, inner = M.createLoop({ label: 'Inner' });
+    doc = M.insert(doc, inner, { parent: free });
+    const loop = M.bodyOf(doc, doc.roots[0].loop).kids.find(k => k.label === 'Loop');
+    ok(M.canMove(doc, free, loop.id), 'it may go there');
+    const history = new M.History(doc);
+    history.commit(M.move(history.doc, free, { parent: loop.id, index: 0, inside: false }));
+    ok(!M.findRoot(history.doc, free) && M.findLoop(history.doc, free).parent === loop.id, 'it is a sub-loop now');
+    equal(M.bodyOf(history.doc, M.findLoop(history.doc, free).loop).kids.map(k => k.label), ['Inner'], 'its content comes along');
+    history.undo();
+    equal(M.findRoot(history.doc, free), doc.roots[1], 'undo puts it back where it was, at its size');
+    // An open line dropped on a loop closes there, like any sub-loop.
+    let lines = M.insert(M.startDoc(), M.createLoop({ label: 'Path' }), { x: 900, y: -300, open: true });
+    const path = lines.roots[1].loop.id, line = lines.roots[0].loop.id;
+    lines = M.move(lines, path, { parent: line, index: 1 });
+    equal(M.opensFree(lines, M.findLoop(lines, path).loop), false);
   });
 
   test('labels of any length save and load', () => {

@@ -155,7 +155,8 @@
     if (several.length > 1) {
       // Fit the box around all of them, with some room for their sub-loops.
       const size = canvas.size(), spots = several.map(path => layout.locate(app.doc, path));
-      const reach = (spot, axis) => (spot.flat ? (axis === 'x' ? layout.LINE / 2 : layout.LINE_SCALE) : spot.r) * 1.2;
+      // A line's radius stands for its scale.
+      const reach = (spot, axis) => (spot.flat ? (axis === 'x' ? layout.LINE / 2 / layout.LINE_SCALE : 1) * spot.r : spot.r) * 1.2;
       const low = axis => Math.min(...spots.map(spot => spot[axis] - reach(spot, axis))), high = axis => Math.max(...spots.map(spot => spot[axis] + reach(spot, axis)));
       const z = Math.min(size.w / (high('x') - low('x')), (size.h - BAR) / (high('y') - low('y'))) * 0.85;
       flyTo({ x: (low('x') + high('x')) / 2, y: (low('y') + high('y')) / 2 + BAR / 2 / z, z });
@@ -177,7 +178,7 @@
     const size = canvas.size(), spot = layout.locate(app.doc, path), view = flight ? flight.to : canvas.view;
     if (!spot) return;
     const [x, y] = layout.toScreen(view, size, spot.x, spot.y), r = spot.r * view.z;
-    const half = spot.flat ? layout.LINE / 2 * view.z : Math.min(r, size.w / 2);
+    const half = spot.flat ? layout.LINE / 2 / layout.LINE_SCALE * r : Math.min(r, size.w / 2);
     const inside = x - half > -2 && x + half < size.w + 2 && y > 20 && y < size.h - BAR;
     if (r < 5) flyTo({ x: spot.x, y: spot.y, z: 20 / spot.r });
     else if (!inside) {
@@ -665,7 +666,8 @@
           // A line dropped on a checkpoint on its own starts there.
           const t = layout.WAYS[loop.dir] || layout.WAYS.right;
           drag.starts = loop.id;
-          app.preview = M.startLine(base, point.id, loop, drag.fresh, { x: root.x + t[0] * layout.LINE / 2, y: root.y + t[1] * layout.LINE / 2 });
+          const half = layout.LINE / 2 * M.scaleOf(root);
+          app.preview = M.startLine(base, point.id, loop, drag.fresh, { x: root.x + t[0] * half, y: root.y + t[1] * half });
         } else app.preview = M.continueLine(base, point.id, loop, drag.fresh);
         return;
       }
@@ -674,7 +676,10 @@
         : { parent: body.id, index: point ? point.index : kids.length, inside: drag.spot.inside };
     } else {
       const w = layout.toWorld(canvas.view, canvas.size(), drag.at);
+      // Something new, or a sub-loop taken out, gets the size that suits the
+      // view; a free-standing loop keeps its own.
       target = { x: w[0] - drag.grab[0], y: w[1] - drag.grab[1], open: drag.open };
+      if (drag.fresh || !M.findRoot(base, loop.id)) target.scale = app.newScale();
     }
     app.preview = drag.fresh ? M.insert(base, loop, target) : M.move(base, loop.id, target);
     if (drag.parentPath && drag.spot && drag.spot.end !== undefined) app.preview = M.setEnd(app.preview, loop.id, drag.spot.end);

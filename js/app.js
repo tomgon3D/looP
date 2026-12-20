@@ -157,17 +157,24 @@
     const others = doc.roots.map(root => layout.rootBounds(doc, root));
     const free = (x, y) => others.every(o =>
       x + box.left > o.right || x + box.right < o.left || y + box.top > o.bottom || y + box.bottom < o.top);
+    // The steps follow the size of the box, which is small for things made
+    // while zoomed in. Whole numbers keep files tidy where that is fine.
+    const step = Math.min(40, Math.max(box.right - box.left, box.bottom - box.top) / 3), round = v => (step >= 20 ? Math.round(v) : v);
     for (let ring = 0; ring < 200; ring++) {
       for (let i = 0; i < (ring ? 16 : 1); i++) {
-        const a = i * Math.PI / 8, x = near.x + ring * 40 * Math.cos(a), y = near.y + ring * 40 * Math.sin(a);
-        if (free(x, y)) return { x: Math.round(x), y: Math.round(y) };
+        const a = i * Math.PI / 8, x = near.x + ring * step * Math.cos(a), y = near.y + ring * step * Math.sin(a);
+        if (free(x, y)) return { x: round(x), y: round(y) };
       }
     }
     return { x: near.x, y: near.y };
   }
 
-  const freeSpot = (doc, loop, open, near) =>
-    Object.assign(freePlace(doc, layout.rootBounds(doc, { x: 0, y: 0, open, loop }), near), { open });
+  const freeSpot = (doc, loop, open, near, scale) =>
+    Object.assign(freePlace(doc, layout.rootBounds(doc, M.withScale({ x: 0, y: 0, open, loop }, scale)), near), { open, scale });
+
+  // The scale of something new on the canvas, so that it looks the same size
+  // on the screen at any zoom: 1 at the usual zoom of 1.
+  app.newScale = () => M.readScale(1 / Loops.canvas.view.z) || 1;
 
   // Gives every loop of a group a position. Those that have one keep it; the
   // others, which were sub-loops, find room next to them.
@@ -233,8 +240,8 @@
       return paths;
     }
     if (items.length === 1) {
-      const [{ loop, open }] = items;
-      app.commit(withNotes(M.insert(doc, loop, freeSpot(doc, loop, open, near))), selectionOf(paths, ids));
+      const [{ loop, open, scale }] = items;
+      app.commit(withNotes(M.insert(doc, loop, freeSpot(doc, loop, open, near, scale))), selectionOf(paths, ids));
     } else {
       const group = app.spreadOut(doc, items), all = group.map(item => layout.rootBounds(doc, item));
       const box = { left: Math.min(...all.map(b => b.left)), right: Math.max(...all.map(b => b.right)), top: Math.min(...all.map(b => b.top)), bottom: Math.max(...all.map(b => b.bottom)) };
@@ -249,8 +256,8 @@
   // ---------------------------------------------------------------- adding
 
   app.addFree = (open, at) => {
-    const loop = M.createLoop();
-    const target = at ? { x: at.x, y: at.y, open } : freeSpot(app.doc, loop, open, Loops.canvas.center());
+    const loop = M.createLoop(), scale = app.newScale();
+    const target = at ? { x: at.x, y: at.y, open, scale } : freeSpot(app.doc, loop, open, Loops.canvas.center(), scale);
     app.commit(M.insert(app.doc, loop, target), { type: 'loop', path: [loop.id] });
     Loops.canvas.reveal([loop.id]);
     Loops.editor.open(app.selection);
@@ -259,10 +266,10 @@
   // Adds a comment, centered at a point, or else near the middle of the view
   // where it covers no loop, and opens it for typing.
   app.addNote = at => {
-    const note = M.createNote(), half = { w: note.w / 2, h: note.h / 2 };
+    const scale = app.newScale(), note = M.withScale(M.createNote({ w: M.NOTE_SIZE.w * scale, h: M.NOTE_SIZE.h * scale }), scale), half = { w: note.w / 2, h: note.h / 2 };
     const center = at || freePlace(app.doc, { left: -half.w, right: half.w, top: -half.h, bottom: half.h }, Loops.canvas.center());
-    note.x = Math.round(center.x - half.w);
-    note.y = Math.round(center.y - half.h);
+    note.x = center.x - half.w;
+    note.y = center.y - half.h;
     app.commit(M.addNotes(app.doc, [note]), selectionOf([], [note.id]));
     Loops.noteEditor.open(note.id);
   };
@@ -313,7 +320,7 @@
     const before = app.selection;
     // On a selected exit it goes at its end, as on a line on the canvas.
     const into = !here || here.root || M.isExit(app.doc, here.loop.id);
-    if (place(app.doc, [{ loop: M.createCheckpoint() }], !into)) Loops.editor.open(app.selection, before && before.type === 'loop' ? before : null);
+    if (place(app.doc, [{ loop: M.createCheckpoint(), scale: app.newScale() }], !into)) Loops.editor.open(app.selection, before && before.type === 'loop' ? before : null);
   };
 
   // Adds an exit line to the selected checkpoint: a way that leaves here and

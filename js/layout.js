@@ -482,10 +482,12 @@
     return out;
   };
 
-  // How much of its usual size a free-standing loop has.
+  // How much of its usual size a free-standing loop has: its own scale, and an
+  // empty circle EMPTY_RING of that. Its first loop makes it grow by the same
+  // amount at any scale.
   function rootScale(doc, root) {
-    const M = Loops.model;
-    return !root.open && !M.isCheckpoint(root.loop) && !M.bodyOf(doc, root.loop).kids.length ? EMPTY_RING : 1;
+    const M = Loops.model, own = M.scaleOf(root);
+    return !root.open && !M.isCheckpoint(root.loop) && !M.bodyOf(doc, root.loop).kids.length ? EMPTY_RING * own : own;
   }
 
   function rootRim(C, z, open, angle, dir) {
@@ -1269,7 +1271,8 @@
     // ones lie on top.
     scene.notes = M.notesOf(doc).map(note => {
       const [x, y] = toScreen(view, size, note.x, note.y);
-      return { note, key: note.id, x, y, w: note.w * view.z, h: note.h * view.z, z: view.z };
+      // `z` sizes the text, which keeps its size within the box at any scale.
+      return { note, key: note.id, x, y, w: note.w * view.z, h: note.h * view.z, z: view.z * M.scaleOf(note) };
     });
     if (motion) { motion.end(); scene.moving = motion.moving; }
     return scene;
@@ -1282,7 +1285,7 @@
     const M = Loops.model, chain = M.resolvePath(doc, path);
     if (!chain) return null;
     const root = M.findRoot(doc, path[0]);
-    if (M.isCheckpoint(root.loop)) return { x: root.x, y: root.y, r: dotRadius(LINE_SCALE, DOT), flat: false };
+    if (M.isCheckpoint(root.loop)) return { x: root.x, y: root.y, r: dotRadius(LINE_SCALE * rootScale(doc, root), DOT), flat: false };
     let kind = root.open ? 'line' : 'ring';
     let rim = rootRim([root.x, root.y], rootScale(doc, root), root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir), span;
     // The rims so far, which exits stay clear of.
@@ -1325,7 +1328,14 @@
   }
 
   // The world rectangle that a free-standing loop takes up.
+  // The bounds of a free-standing loop: those at its usual size, around its
+  // place, times its own scale.
   function rootBounds(doc, root) {
+    const own = Loops.model.scaleOf(root), b = usualBounds(doc, Object.assign({}, root, { x: 0, y: 0, scale: 1 }));
+    return { left: root.x + b.left * own, right: root.x + b.right * own, top: root.y + b.top * own, bottom: root.y + b.bottom * own };
+  }
+
+  function usualBounds(doc, root) {
     if (Loops.model.isCheckpoint(root.loop)) return { left: root.x - 60, right: root.x + 60, top: root.y - 40, bottom: root.y + 60 };
     const kids = Loops.model.bodyOf(doc, root.loop).kids, full = kids.some(k => !k.inside);
     const M = Loops.model, exitList = kids.filter(M.isCheckpoint).flatMap(k => k.kids), turning = exitList.some(e => e.dir);
