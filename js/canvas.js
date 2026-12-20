@@ -588,8 +588,9 @@
     // A checkpoint alone on a line goes to the end nearer the pointer.
     if (M.isCheckpoint(drag.loop) && rec.flat && !rec.exit && drag.spot && !drag.spot.pair) {
       const alone = !M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)).length;
-      if (alone) drag.spot.end = layout.pointerOn(rec, p).v >= 0.5;
-      else delete drag.spot.end;
+      // Among other points, a first checkpoint is the start, so a mark from
+      // when it stood alone at the end is cleared.
+      drag.spot.end = alone && layout.pointerOn(rec, p).v >= 0.5;
     }
   }
 

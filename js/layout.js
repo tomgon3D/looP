@@ -134,11 +134,11 @@
     // Checkpoints take less room than loops. On an open line, a checkpoint at
     // the start or the end sits right there and takes no room in between.
     const dot = point => M.isCheckpoint(point.loops[0]);
-    // A checkpoint alone on a line is its start, or else its end if it says
-    // so. One at the end that the line goes on past stays on the line, with
-    // line after it, instead of jumping to the start.
+    // A first checkpoint is the line's start, unless it says it is the end:
+    // alone, it then sits at the end, and once the line goes on past it, it
+    // stays on the line, with line before it, instead of jumping to the start.
     const first = points[0] && points[0].loops[0];
-    const atStart = i => kind === 'line' && dot(points[i]) && i === 0 && !exit && !(count === 1 && first.end);
+    const atStart = i => kind === 'line' && dot(points[i]) && i === 0 && !exit && !first.end;
     const atEnd = i => kind === 'line' && dot(points[i]) && i === count - 1 && !points[i].loops[0].through && !atStart(i);
     const pinned = i => atStart(i) || atEnd(i);
     const weights = points.map((point, i) => (pinned(i) ? 0 : dot(point) ? DOT_ROOM : 1));

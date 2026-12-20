@@ -1140,7 +1140,7 @@
     same(lengths([point('s'), loop('B'), loop('C', [], { inside: true, fork: true }), loop('D'), point('e')]), 'with a branch');
   });
 
-  test('a checkpoint alone on a line sits at its start or, when told, its end', () => {
+  test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
     equal(q(doc), 0, 'start');
@@ -1150,8 +1150,12 @@
     const on = q(M.setThrough(end, 'p', true));
     ok(on > 0 && on < L, 'a line that goes on past it keeps it on the line, with line after it');
     equal(M.parse(M.serialize(end)).doc.roots[0].loop.kids[0].end, true, 'saved');
-    // With other loops on the line, its place decides.
-    equal(q(M.insert(end, loop('B'), { parent: 'A', index: 1 })), 0, 'first of two');
+    // With other loops after it, it is still not the start: it keeps line
+    // before it. A last one is the end as usual.
+    const first = q(M.insert(end, loop('B'), { parent: 'A', index: 1 }));
+    ok(first > 0 && first < L, 'first of two stays on the line');
+    equal(q(M.insert(doc, loop('B'), { parent: 'A', index: 1 })), 0, 'without the mark, a first checkpoint is the start');
+    equal(q(M.insert(end, loop('B'), { parent: 'A', index: 0 })), L, 'last of two');
   });
 
   test('a checkpoint stands on its own, and a line dropped on it starts there', () => {
@@ -1508,6 +1512,25 @@
     equal(M.findPrefab(joined.doc, prefab).kids.map(k => k.label), ['Alternate End', 'C']);
     // The free placement of the same prefab starts at that checkpoint.
     equal(M.joinLine(doc, prefab, M.createLoop(), true, true, 'new', false).point, 'xend');
+  });
+
+  test('a line dropped past the end of an empty line extends it at its end', () => {
+    const empty = M.insert(M.createDoc(), loop('A'), { x: 0, y: 0, open: true });
+    let joined = M.joinLine(empty, 'A', M.createLoop(), true, false, 'p1');
+    let scene = draw(joined.doc), rec = scene.byKey.get('A'), dot = scene.byKey.get('A/p1');
+    ok(dot.C[0] > rec.rim.at(0).p[0] + 1, 'the checkpoint is not at the start');
+    ok(dot.C[0] < rec.rim.at(rec.rim.L).p[0] - 1, 'the line goes on past it');
+    // The next drop goes on past the end again, after the first checkpoint.
+    joined = M.joinLine(joined.doc, 'A', M.createLoop(), true, false, 'p2');
+    equal(M.findLoop(joined.doc, 'A').loop.kids.map(k => k.id), ['p1', 'p2']);
+    scene = draw(joined.doc);
+    ok(scene.byKey.get('A/p1').C[0] > scene.byKey.get('A').rim.at(0).p[0] + 1, 'the first checkpoint still is not the start');
+    ok(scene.byKey.get('A/p1').C[0] < scene.byKey.get('A/p2').C[0], 'in that order');
+    equal(M.joinLine(joined.doc, 'A', M.createLoop(), true, true, 'b').point, 'b', 'a branch does not leave from it');
+    // A branch from an empty line still leaves from its start.
+    joined = M.joinLine(empty, 'A', M.createLoop({ id: 'x' }), true, true, 'b');
+    scene = draw(joined.doc);
+    equal(scene.byKey.get('A/b').C, scene.byKey.get('A').rim.at(0).p);
   });
 
   test('labels of any length save and load', () => {
