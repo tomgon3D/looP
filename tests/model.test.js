@@ -1158,6 +1158,10 @@
   });
 
   test('the arrows on the two sides of a loop are level', () => {
+    // On a sub-loop they sit halfway between its crossing and its own
+    // sub-loops at the top: at its widest, level with its center.
+    const own = draw(M.startDoc()).loops.find(r => r.loop.label === 'Loop');
+    own.arrows.forEach(a => ok(Math.abs(a.at.p[1] - own.C[1]) < 1e-6 && Math.abs(Math.abs(a.at.p[0] - own.C[0]) - own.r) < 1e-6, a.at.p + ' is not at the widest point of the loop'));
     let doc = M.insert(M.createDoc(), M.createLoop({ label: 'Two' }), { x: 0, y: 0, open: false });
     const id = doc.roots[0].loop.id;
     ['a', 'b'].forEach(label => { doc = M.insert(doc, M.createLoop({ label }), { parent: id }); });

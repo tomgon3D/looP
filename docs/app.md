@@ -9,7 +9,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Free-standing loops, open (a line) or closed (a circle), share one size; an empty circle is `EMPTY_RING` of it until its first loop. The bar opens and closes them.
 - Wheel and pinch zoom at the pointer (canvas only; Ctrl+plus/minus zoom the page). Two fingers also pan. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
 - Sub-loops attach to points spread evenly on the rim (`evenStretches` on a line) and shrink as points are added. Changes animate unless reduced motion is set.
-- An arrow's middle sits halfway between the points beside them, so a loop's side arrows are level; an exit's stretch counts from where its switch looks straight (`EXIT_LEVEL`). Names, arrows and line labels show when there is room. A line label keeps off text (12 px beside), lines and dots, nearest its line; it slides, moves in or hides.
+- An arrow's middle sits halfway between the points beside it; a sub-loop's lines count from its crossing, so its side arrows are at its widest; an exit's from where its switch looks straight (`EXIT_LEVEL`). Names, arrows and line labels show when there is room. A line label keeps off text (12 px beside), lines and dots, nearest its line; it slides, moves in or hides.
 
 ### Lines and color
 

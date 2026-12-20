@@ -1016,8 +1016,11 @@
           text: key === 'after' ? owner.after : body.lead
         });
       };
-      // An exit's first stretch begins where its switch looks straight.
-      const start = rec.exit ? -(rec.level || 0) : 0;
+      // An exit's first stretch begins where its switch looks straight. A
+      // sub-loop's line begins and ends at its crossing, below the gap in its
+      // rim, so that its arrows sit halfway between the crossing and its own
+      // sub-loops: on a round loop, at its widest.
+      const foot = rec.kind === 'curl' ? FOOT * rec.r : 0, start = rec.exit ? -(rec.level || 0) : -foot;
       if (count && !whole) stretch(0, gaps[0][0], 'lead', 0, start, mids[0]);
       // Between sub-loops in any order there is no line to label.
       if (!rec.ring) for (let i = 1; i < count; i++) stretch(gaps[i - 1][1], gaps[i][0], 'after', i - 1, mids[i - 1], mids[i]);
@@ -1031,7 +1034,7 @@
           stretch((a + b) / 2, b, 'lead');
         } else stretch(a, b, 'after', count - 1, mids[count - 1], L + mids[0]);
       } else if (count) {
-        stretch(gaps[count - 1][1], L, 'after', count - 1, mids[count - 1], L);
+        stretch(gaps[count - 1][1], L, 'after', count - 1, mids[count - 1], L + foot);
       } else if (rec.flat || body.lead) {
         stretch(0, L, 'lead', 0, start, L);
       }
