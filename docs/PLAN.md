@@ -129,6 +129,8 @@
 - Proposed: labels and prefab names have no length limit. A loop's name keeps its fitting (up to three balanced lines, shrinking to 11 px); what still does not fit wraps to the circle's shape, breaks long words and ends in an ellipsis, so it never spills out, and the loop does not grow, because sizes come from the structure, not the text. Line labels and checkpoint, exit and line names wrap at a fixed width on up to four lines. The selection bar cuts long names with an ellipsis.
 - Owner: those arrows should align horizontally / those should be the same length
 - Proposed: an arrow's middle, not its tip, sits on its place, so arrows pointing opposite ways look level and evenly spaced. An exit's first stretch counts from where its switch already looks straight (the last `EXIT_LEVEL` of it), so the part before its arrow equals the part after it, and the exit grows to keep the arrow below the mark on the line beside it.
+- Owner: circles are much too big when dragging them onto the canvas
+- Proposed: an empty circle on the canvas is `EMPTY_RING` (0.4) of the usual size, about a loop on a line, and grows to full size with its first loop, which needs the room. Circles that hold loops, lines and checkpoints keep their sizes; empty circles in older files shrink the same way.
 - Owner: the first start should also show the splash screen.
 - Proposed: with nothing stored, the tool starts on the empty canvas and its splash.
 - Owner: New should (show) the splash screen, but remove the circle and new line buttons and instead add a Basic Scene button which will be this scene.

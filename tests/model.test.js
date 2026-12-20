@@ -1264,6 +1264,18 @@
     equal(M.findBody(M.parse(M.serialize(prefabbed)).doc, id).leadColor, 'yellow');
   });
 
+  test('an empty circle on the canvas is the size of a loop on a line, and grows once it holds one', () => {
+    let doc = M.insert(M.createDoc(), M.createLoop({}), { x: 0, y: 0, open: false });
+    const id = doc.roots[0].loop.id, radius = d => draw(d, { x: 0, y: 0, z: 2 }).loops.find(r => r.loop.id === id).r;
+    equal(radius(doc), L.RING * L.EMPTY_RING * 2);
+    equal(L.locate(doc, [id]).r, L.RING * L.EMPTY_RING);
+    const line = draw(M.startDoc(), { x: 0, y: 0, z: 2 }).loops.find(r => r.loop.label === 'Loop');
+    ok(radius(doc) < line.r * 1.1, 'not larger than the loop on the start-up line');
+    doc = M.insert(doc, M.createLoop({}), { parent: id });
+    equal(radius(doc), L.RING * 2);
+    equal(draw(M.insert(M.createDoc(), M.createLoop({}), { x: 0, y: 0, open: true })).loops[0].rim.L, L.LINE, 'a new line keeps its length');
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

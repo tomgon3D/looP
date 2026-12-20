@@ -6,7 +6,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Canvas
 
-- Free-standing loops, each open (a line) or closed (a circle), share one base size. The bar switches between them.
+- Free-standing loops, open (a line) or closed (a circle), share one size; an empty circle is `EMPTY_RING` of it until its first loop. The bar opens and closes them.
 - Wheel and pinch zoom at the pointer (canvas only; Ctrl+plus/minus zoom the page). Two fingers also pan. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
 - Sub-loops attach to points spread evenly on the rim (`evenStretches` on a line) and shrink as points are added. Changes animate unless reduced motion is set.
 - An arrow's middle sits halfway between the points beside them, so a loop's side arrows are level; an exit's stretch counts from where its switch looks straight (`EXIT_LEVEL`). Names, arrows and line labels show when there is room. A line label keeps off text (12 px beside), lines and dots, nearest its line; it slides, moves in or hides.
@@ -14,9 +14,9 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Lines and color
 
 - Curves join without visible corners.
-- At a sub-loop's foot, the way in passes below the way out with a 0.8 line-width gap (not under 12 px radius); highlights too.
+- At a sub-loop's foot, the way in passes below the way out (gap 0.8 line widths, not under 12 px radius).
 - The color of a loop reaches its line everywhere, up to the crossings; at a branch, up to the outside loop's line. A ring's covers the disc and the areas out to the crossings. An open line takes it on its line, arrows, dots and name.
-- Clicking or dragging there takes the loop.
+- Clicking there takes the loop.
 
 ### Fills
 
@@ -98,7 +98,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Labels are edited in the drawing: a line by double-click, Enter or F2 once marked, its label or "+ label", or the bar; a loop's name by double-clicking inside or Enter with no line marked. Enter or clicking elsewhere keeps it; Escape drops it.
 - An unlabeled line shows "+ label" on hover or when its loop is selected.
 - A line label belongs to the loop before the line; a loop's first line to the parent (`lead`). On a free-standing circle, last and first line are one, with the last sub-loop's label; with a `lead` too, each half has one. The label after a free-standing loop is kept, not shown.
-- An open line's name is below its start and any inside loops there.
+- An open line's name is below its start and its inside loops.
 - Labels have no length limit. A loop's name takes up to three lines as large as fits (11 px at least), else wraps to the circle, breaking long words, ending in "…" (`wrapName`); under 24 px radius it hides. Other labels wrap at `LABEL_WRAP`, away from their line or dot, up to four lines.
 
 ### Selecting several loops
@@ -170,7 +170,6 @@ prefab     { id, open, label, color, pattern, gradient, lead, leadColor, anyOrde
 - `inside` is the side of the rim. `fork` marks a branch's second half, right after the first in `kids`, on the other side; the label after it is the first half's `after`. `pointsOf` groups kids into points. Only `insert`, `without`, `flipSide`, `pairWithNext`, `splitPair` change these, keeping branches valid.
 - `after`, `inside`, `fork` and `dir` belong to the place of a loop, so placements of a prefab have their own.
 - A loop in a prefab appears once per placement, so on screen a loop is identified by its **path** of loop IDs from the free-standing loop down.
-- Undo keeps earlier documents.
 
 ## File format
 

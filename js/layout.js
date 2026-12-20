@@ -17,8 +17,11 @@
   const Loops = global.Loops = global.Loops || {};
   const PI = Math.PI;
 
-  // World sizes of free-standing loops.
+  // World sizes of free-standing loops. An empty circle is EMPTY_RING of the
+  // size, like a loop on a line, and grows to RING with the first loop in it,
+  // which needs the room.
   const RING = 122;
+  const EMPTY_RING = 0.4;
   const LINE = 620;
   // An open line has no radius. This stands in for one when sizing its sub-loops.
   const LINE_SCALE = 100;
@@ -478,6 +481,12 @@
     for (let r = rec; r; r = r.parent) if (r.rim) out.push(r.rim);
     return out;
   };
+
+  // How much of its usual size a free-standing loop has.
+  function rootScale(doc, root) {
+    const M = Loops.model;
+    return !root.open && !M.isCheckpoint(root.loop) && !M.bodyOf(doc, root.loop).kids.length ? EMPTY_RING : 1;
+  }
 
   function rootRim(C, z, open, angle, dir) {
     return open ? lineRim(C, z, dir) : circleRim(C, RING * z, angle, 1, 2 * PI * RING * z);
@@ -1216,15 +1225,16 @@
     const first = motion && !motion.states.size;
     doc.roots.forEach(root => {
       const id = root.loop.id, count = M.pointsOf(M.bodyOf(doc, root.loop).kids).length, angle = ringStart(count);
-      let place = { x: root.x, y: root.y, scale: 1, angle };
+      const scale = rootScale(doc, root);
+      let place = { x: root.x, y: root.y, scale, angle };
       if (motion) {
         const old = motion.states.get(id);
         if (old && old.root) place = old.root;
-        else if (!first) place.scale = 0.2;
+        else if (!first) place.scale = 0.2 * scale;
         if (opts.steady && opts.steady.has(id)) { place.x = root.x; place.y = root.y; }
         motion.ease(place, 'x', root.x, 0.1 / view.z);
         motion.ease(place, 'y', root.y, 0.1 / view.z);
-        motion.ease(place, 'scale', 1, 1e-3);
+        motion.ease(place, 'scale', scale, 1e-3);
         motion.ease(place, 'angle', angle, 1e-4);
         motion.states.set(id, Object.assign({}, old, { root: place }));
       }
@@ -1271,7 +1281,7 @@
     const root = M.findRoot(doc, path[0]);
     if (M.isCheckpoint(root.loop)) return { x: root.x, y: root.y, r: dotRadius(LINE_SCALE, DOT), flat: false };
     let kind = root.open ? 'line' : 'ring';
-    let rim = rootRim([root.x, root.y], 1, root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir), span;
+    let rim = rootRim([root.x, root.y], rootScale(doc, root), root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir), span;
     // The rims so far, which exits stay clear of.
     const rims = [rim];
     for (let i = 1; i < chain.length; i++) {
@@ -1336,7 +1346,7 @@
       const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
       return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
     }
-    const R = RING * (full ? (isRing(doc, root.loop) ? 2.35 : 2.1) : 1.1);
+    const R = RING * rootScale(doc, root) * (full ? (isRing(doc, root.loop) ? 2.35 : 2.1) : 1.1);
     // Exits run off to the right, around the circle, or any way of their own.
     const exits = exitList.length ? RING * 0.6 : 0, wide = turning ? 4 * exits : exits;
     return { left: root.x - R - (turning ? wide : 0), right: root.x + R + 4 * exits, top: root.y - R - wide, bottom: root.y + R + wide };
@@ -1377,7 +1387,7 @@
   }
 
   Loops.layout = {
-    RING, LINE, LINE_SCALE, WAYS, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
+    RING, EMPTY_RING, LINE, LINE_SCALE, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);
