@@ -38,8 +38,8 @@
 <aside id="library" aria-label="Library">
   <h2>New</h2>
   <div class="tiles">
-    <button class="tile" data-new="circle" title="Click to add, or drag onto a loop"><svg viewBox="0 0 40 28"><circle cx="20" cy="14" r="10"/></svg>Circle</button>
-    <button class="tile" data-new="line" title="Click to add, or drag onto a loop"><svg viewBox="0 0 40 28"><path d="M4 14H36"/></svg>Line</button>
+    <button class="tile" data-new="line" title="Click to add. Dragged onto the later half of a line it extends it, onto the earlier half it branches off its start"><svg viewBox="0 0 40 28"><path d="M4 14H36"/></svg>Line</button>
+    <button class="tile" data-new="circle" title="Click to add, or drag onto a loop"><svg viewBox="0 0 40 28"><circle cx="20" cy="14" r="10"/></svg>Loop</button>
     <button class="tile wide" data-new="checkpoint" title="Drag onto a line or the canvas, or click to add one to the selected loop or line"><svg viewBox="0 0 40 28"><path d="M4 14H36"/><circle class="solid" cx="20" cy="14" r="4.5"/></svg>Checkpoint</button>
     <button class="tile wide" data-new="comment" title="Click to add, or drag onto the canvas. A comment is a box of text that belongs to nothing."><svg viewBox="0 0 40 28"><rect x="7" y="4" width="26" height="20" rx="2"/><path d="M11 10H25M11 15H29M11 19H22"/></svg>Comment</button>
   </div>
@@ -51,7 +51,7 @@
   <svg id="canvas" role="application" aria-label="Loop drawing" tabindex="0"></svg>
   <div id="empty" hidden>
     <img class="logo" src="assets/logo.svg" alt="lööP">
-    <p>Start from a scene, or drag a circle or line from the library and nest loops in it.</p>
+    <p>Start from a scene, or drag a loop or line from the library and nest loops in it.</p>
     <div><button data-do="basic">Basic Scene</button> <button data-do="example">Load the example</button> <button data-do="level">Load the level example</button></div>
   </div>
   <input id="labelEditor" type="text" autocomplete="off" spellcheck="false" hidden>
@@ -82,7 +82,7 @@
     <dt>Any order</dt><dd>On a gray ring you can go around as often as you like and take its loops in any order.</dd>
     <dt>Drag the background</dt><dd>Move the view. The middle mouse button or Space works anywhere.</dd>
     <dt>Mouse wheel, pinch</dt><dd>Zoom. Two fingers also pan. Small loops show their labels when there is room.</dd>
-    <dt>Double-click the background</dt><dd>Add a circle there.</dd>
+    <dt>Double-click the background</dt><dd>Add a loop there.</dd>
   </dl>
   <h2>Keys</h2>
   <dl>

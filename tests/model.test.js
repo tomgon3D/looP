@@ -1359,6 +1359,37 @@
     ok(!M.opensFree(between, M.findLoop(between, 'F').loop), 'it is a closed sub-loop');
   });
 
+  test('a line dropped on a line extends it or branches off its start', () => {
+    let doc = M.insert(M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true }), M.createLoop({ id: 'a', label: 'A' }), { parent: 'main' });
+    doc = M.insert(M.insert(doc, M.createLoop({ id: 'free', label: 'Free' }), { x: 0, y: 900, open: true }), M.createLoop({ id: 'f1', label: 'F1' }), { parent: 'free' });
+    const kids = d => M.findLoop(d, 'main').loop.kids, shape = d => kids(d).map(k => (M.isCheckpoint(k) ? 'pt' + (k.through ? '>' : '') : k.label));
+    const history = new M.History(doc);
+    // The later half: a checkpoint at the end, and the line's content after it.
+    let joined = M.joinLine(doc, 'main', M.findLoop(doc, 'free').loop, false, false);
+    history.commit(joined.doc);
+    equal(shape(history.doc), ['A', 'pt>', 'F1']);
+    ok(!M.findLoop(history.doc, 'free') && joined.holder === 'main', 'the dropped line is used up');
+    history.undo();
+    equal(history.doc, doc, 'undo restores both lines');
+    // The earlier half: a checkpoint at the start, with the line as its exit.
+    joined = M.joinLine(doc, 'main', M.findLoop(doc, 'free').loop, false, true);
+    equal(shape(joined.doc), ['pt', 'A']);
+    ok(M.isExit(joined.doc, 'free') && M.findLoop(joined.doc, 'free').parent === joined.point && !M.findRoot(joined.doc, 'free'), 'it is an exit');
+    equal(M.findLoop(joined.doc, 'free').loop.kids.map(k => k.label), ['F1']);
+    // Checkpoints already at the ends are used, so no second dot appears.
+    const start = kids(doc).length ? M.insert(doc, M.createCheckpoint({ id: 's' }), { parent: 'main', index: 0 }) : doc;
+    equal(M.joinLine(start, 'main', M.createLoop(), true, true).point, 's');
+    const basic = start.roots[0].loop, end = M.bodyOf(start, basic).kids.slice(-1)[0];
+    equal(M.joinLine(start, basic.id, M.createLoop(), true, false).point, end.id);
+    // An open placement branches off as a linked placement; an exit is a line too.
+    const withPath = M.createPrefab(doc, 'free'), placement = M.createPlacement(withPath.prefabs[0].id);
+    const branched = M.joinLine(withPath, 'main', placement, true, true).doc;
+    ok(M.findLoop(branched, placement.id).loop.prefab && M.isExit(branched, placement.id), 'a placement exit stays linked');
+    ok(draw(branched, { x: 0, y: -900, z: 1 }).byKey.get('main/' + M.findLoop(branched, placement.id).parent + '/' + placement.id), 'and is drawn');
+    const longer = M.joinLine(joined.doc, 'free', M.createLoop(), true, false).doc;
+    equal(M.findLoop(longer, 'free').loop.kids.map(k => (M.isCheckpoint(k) ? 'pt>' : k.label)), ['F1', 'pt>']);
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

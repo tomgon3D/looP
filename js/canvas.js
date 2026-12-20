@@ -493,6 +493,8 @@
 
   // Only a single open line can continue the line at a checkpoint.
   const exitable = () => !drag.group && drag.open && !M.isCheckpoint(drag.loop);
+  // A line on another line extends it or branches off it (`joinLine`).
+  const joins = rec => exitable() && rec.flat;
 
   // The loop under the pointer that could take the dragged one. A band along the
   // outer side of a free-standing circle counts too, so that a loop can be put
@@ -557,6 +559,8 @@
       return;
     }
     if (drag.group) { settleGroup(rec, p, isNew); return; }
+    // The half of the line under the pointer decides between end and start.
+    if (joins(rec)) { drag.spot = { join: true, start: layout.pointerOn(rec, p).v < 0.5 }; return; }
     settleOne(rec, p, isNew);
     // A checkpoint alone on a line goes to the end nearer the pointer.
     if (M.isCheckpoint(drag.loop) && rec.flat && !rec.exit && drag.spot && !drag.spot.pair) {
@@ -657,6 +661,7 @@
     if (drag.group) { previewGroup(); return; }
     drag.continues = false;
     drag.starts = null;
+    drag.joined = null;
     if (drag.parentPath) {
       const chain = M.resolvePath(base, drag.parentPath);
       if (M.isCheckpoint(chain[chain.length - 1])) {
@@ -669,6 +674,13 @@
           const half = layout.LINE / 2 * M.scaleOf(root);
           app.preview = M.startLine(base, point.id, loop, drag.fresh, { x: root.x + t[0] * half, y: root.y + t[1] * half });
         } else app.preview = M.continueLine(base, point.id, loop, drag.fresh);
+        return;
+      }
+      if (drag.spot && drag.spot.join) {
+        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start);
+        app.preview = joined.doc;
+        // Afterwards the line that was extended, or the new exit, is selected.
+        drag.joined = drag.spot.start ? drag.parentPath.concat(joined.point, joined.holder) : drag.parentPath;
         return;
       }
       const body = M.bodyOf(base, chain[chain.length - 1]), kids = M.without(body.kids, loop.id), point = M.pointsOf(kids)[drag.spot.index];
@@ -732,7 +744,7 @@
     // Loops that were selected stay selected, also those inside of what moved.
     // A line that continues another is gone, and the line it continues is
     // selected instead.
-    const selected = drag.starts ? [[drag.starts]] : drag.continues ? [above.slice(0, -1)] : (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
+    const selected = drag.joined ? [drag.joined] : drag.starts ? [[drag.starts]] : drag.continues ? [above.slice(0, -1)] : (chosen || [path]).map(p => above.concat(p.slice(Math.max(0, p.findIndex(id => ids.has(id))))));
     endDrag();
     if (zone === 'library' && from && !group) {
       app.selectLoop(from);

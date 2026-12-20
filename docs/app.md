@@ -6,8 +6,8 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 ### Canvas
 
-- Free-standing loops are open (a line) or closed (a circle); the bar switches. Each has a `scale`: new loops, checkpoints and comments get 1/zoom (`newScale`), so they look as at zoom 1; moves keep it, pastes use 1. An empty circle is `EMPTY_RING` of its size until its first loop.
-- Wheel and pinch zoom at the pointer (canvas only; Ctrl+plus/minus zoom the page). Two fingers also pan. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
+- Free-standing loops are open (a line) or closed (a circle); the bar switches. New ones, checkpoints and comments get `scale` 1/zoom (`newScale`) to look as at zoom 1; moves keep it, pastes use 1. An empty circle is `EMPTY_RING` of its size until its first loop.
+- Wheel and pinch zoom at the pointer (canvas only). Two fingers also pan. Background drag, middle button and Space pan. `0` fits all, `F` the selection.
 - Sub-loops attach to points spread evenly on the rim (`evenStretches` on a line) and shrink as points are added. Changes animate unless reduced motion is set.
 - An arrow's middle sits halfway between the points beside it; a sub-loop's lines count from its crossing, so side arrows are at its widest; an exit's where its switch looks straight (`EXIT_LEVEL`). Names, arrows and line labels show when there is room. A line label keeps off text (12 px beside), lines and dots, nearest its line; it slides, moves in or hides.
 
@@ -30,7 +30,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A click within 8 px of a line hits it, at every zoom; where a sub-loop's line runs along its parent's rim, it is the parent's. A loop under 8 px is hit 8 px from its center.
 - A click on a line selects its loop, never starts typing, and marks a stretch that can carry a label, with a stronger glow; the bar offers "Label line" or "Edit line label". Rings and the gray part of an any-order line have none.
-- Hovering shows what a click selects with a faint glow and "+ label". Over a label, the pointer is a text cursor.
+- Hovering glows faintly on what a click takes and shows "+ label"; over a label, the pointer is a text cursor.
 
 ### Checkpoints
 
@@ -40,10 +40,10 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - The name sits below the dot, away from its loop. Line labels give way to it. Where a sub-loop or name would cover it, it slides up to half its width along the line, or moves out (`pointSpot`).
 - The dot is 0.1 of its loop's radius, at least 3.2 line widths, taking 0.75 of a sub-loop's room. Plain line ends stay small.
 - On an open line, a first checkpoint is the start dot; a last one is the end unless "Line goes on" (`through`). A lone checkpoint is the start, the end if dragged there (`end`), or mid-line if it goes on. A checkpoint at the start hides the `lead` label.
-- A line dropped on a checkpoint continues there: its content goes after the checkpoint, which the line now passes.
+- A line dropped on a checkpoint continues there: its content goes after it, and the line passes it.
 - It has no inside, side, branch or order, and is no prefab; its kids are its exits. On an any-order ring it is a moment passed in any order.
 - It comes from the library tile or "Add checkpoint": at the selected or marked line, behind the selected sub-loop or checkpoint, at the end of a selected free-standing loop or exit, or alone with nothing selected. Alone it has no exits; a line dropped on it starts there (`startLine`).
-- It is edited like a loop, also inside prefabs; a marquee catches it from 2 px. The line after it belongs to it.
+- It is edited like a loop, also in prefabs; a marquee takes it from 2 px. The line after it is its own.
 
 ### Directions
 
@@ -69,7 +69,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - The name is lööP, with a capital P only, also at the start of a sentence. Technical names stay `loop-tool` and `Loops`, so that files and autosaves keep opening.
 - The logo, `assets/logo.svg`, is on the start screen and top bar, text-colored by a filter in `css/app.css`. The tab icon, `assets/favicon.svg`, is an ö with two loops for dots.
-- The help ends with the copyright and `LICENSE`.
+- Help ends with the copyright and `LICENSE`.
 
 ### Inside loops
 
@@ -90,25 +90,24 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Each sub-loop leaves the ring, crosses itself once and rejoins it, further out than on an ordinary rim; the parent's line joins the same way. Their lines fill at most 72% of it. Inside loops use the inner side; a branch's halves share a point, its blue dot on the ring.
 - A free-standing circle is the ring alone, with its first sub-loop at the top.
 - On an open line, the part between the first and last sub-loop is a gray ring. First and last line keep arrow and label; "any order" follows the line's name.
-- Switching animates the sub-loops; the ring appears at once. Labels between the sub-loops are hidden and kept.
+- Switching animates the sub-loops. Labels between them are hidden and kept.
 
 ### Labels
 
 - Labels are edited in the drawing: a line by double-click, Enter or F2 once marked, its label or "+ label", or the bar; a loop's name by double-clicking inside or Enter with no line marked. Enter or clicking elsewhere keeps it; Escape drops it.
-- An unlabeled line shows "+ label" on hover or when its loop is selected.
 - A line label belongs to the loop before the line; a loop's first line to the parent (`lead`). On a free-standing circle, last and first line are one, with the last sub-loop's label; with a `lead` too, each half has one. The label after a free-standing loop is kept, not shown.
 - An open line's name is below its start and its inside loops.
 - Labels have no length limit. A loop's name takes up to three lines as large as fits (11 px at least), else wraps to the circle, breaking long words, ending in "…" (`wrapName`); under 24 px radius it hides. Other labels wrap at `LABEL_WRAP`, away from their line or dot, up to four lines.
 
 ### Selecting several loops
 
-- Shift+click or Ctrl+click adds a loop to the selection or takes it out, also on its line.
+- Shift+click or Ctrl+click adds or removes a loop, also on its line.
 - Shift+drag draws a marquee, Ctrl+drag (Cmd on a Mac) a lasso, adding loops whose circle or whole line is inside, sub-loops too, none under 4 px radius.
-- Escape or a click on empty canvas clears it.
-- Moving, clipboard, duplicating and removing act on the outermost selected loops; fills on all. Each action is one undo step. Actions for one loop only are not offered.
-- A loop in a prefab selected through two placements counts once.
+- Escape or a click on empty canvas clears.
+- Moving, clipboard, duplicating and removing act on the outermost selected loops; fills on all. Each action is one undo step; actions for one loop only are hidden.
+- A loop in a prefab selected via two placements counts once.
 - Dragging one moves all, in drawing order, changing sides together; they form no branches there, but a selected branch stays one. A slip within the first place does nothing. On the canvas they keep their distances; sub-loops among them find room nearby.
-- If one of the loops cannot go somewhere, the whole drop or paste is refused.
+- If one loop cannot go somewhere, the whole drop or paste is refused.
 - Paste puts a group where it would put one loop; with several selected, behind them if they share a parent, else onto the canvas.
 
 ### Dragging
@@ -116,8 +115,9 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - Any loop, placement or library item drags alike, a loop also by its line. Held over another loop (radius 14 px or more) for about a third of a second, it nests there, free-standing ones too, with their content; moved well away, it goes out, up to the canvas.
 - The pointer decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop held just outside its rim.
 - Directly opposite a single sub-loop, the dragged loop pairs with it.
-- A quick drop on a loop nests too, once the pointer has clearly left the old parent. An open line nested there closes, and is a circle when taken out, unless it is a placement of an open prefab.
-- Escape cancels a drag. A drag is one undo step.
+- A quick drop on a loop nests too, once the pointer has clearly left the old parent. An open line in a circle closes, and is a circle when taken out, unless it is a placement of an open prefab.
+- An open line dropped on a line or exit never becomes a loop (`joinLine`): on its later half it goes on past a checkpoint at the end, on its earlier half it is an exit from a checkpoint at the start. A checkpoint already there is used.
+- Escape cancels a drag; a drag is one undo step.
 
 ### Without dragging
 
@@ -145,7 +145,7 @@ For a selected sub-loop: "Add branch" (`B`) adds an empty loop opposite, "Move i
 
 - Save and Open use the browser's file dialogs, or else each save downloads a file.
 - The workspace is kept in browser storage (`loop-tool.autosave`) on each change and close, restored without undo steps on start, else the splash.
-- New and Open warn of unsaved changes. New shows the splash: Basic Scene (`startDoc`), examples.
+- New and Open warn of unsaved changes. New shows the splash (Basic Scene, examples).
 
 ## Data model
 

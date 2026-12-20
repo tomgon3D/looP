@@ -636,6 +636,29 @@
     return next;
   }
 
+  /*
+   * A line dropped on another line never becomes a loop there. Dropped on the
+   * later half, it extends the line: its content goes on past a checkpoint at
+   * the end. Dropped on the earlier half, it branches off a checkpoint at the
+   * start as an exit. Either way the checkpoint that is already there is used,
+   * or a new one is made. Returns the document and the IDs of that checkpoint
+   * and of what now holds the dropped line's content.
+   */
+  function joinLine(doc, bodyId, line, fresh, atStart) {
+    const kids = findBody(doc, bodyId).kids, edge = atStart ? kids[0] : kids[kids.length - 1];
+    let next = doc, point = isCheckpoint(edge) ? edge : null;
+    if (!point) {
+      point = createCheckpoint();
+      next = insert(next, point, { parent: bodyId, index: atStart ? 0 : kids.length });
+    }
+    if (!atStart) return { doc: continueLine(next, point.id, line, fresh), point: point.id, holder: bodyId };
+    // An exit is a line of its own, so a placement stays linked as one.
+    const exit = Object.assign({}, line, { inside: false, fork: false, after: '' });
+    delete exit.through;
+    delete exit.end;
+    return { doc: insert(fresh ? next : remove(next, line.id), exit, { parent: point.id }), point: point.id, holder: line.id };
+  }
+
   // The sub-loop at the next point, if the two could form a branch.
   function nextToPair(doc, loopId) {
     const entry = findLoop(doc, loopId);
@@ -1124,7 +1147,7 @@
 
   Loops.model = {
     COLORS, OLD_COLORS, PATTERNS, GRADIENTS, DIRECTIONS, isColor, VERSION, History, CHECKPOINT_FREE, EXIT_POINT, isExit, isLine,
-    setDirection, setThrough, setEnd, endsLine, continueLine, startLine, isAlone, ALONE_EXIT,
+    setDirection, setThrough, setEnd, endsLine, continueLine, startLine, joinLine, isAlone, ALONE_EXIT,
     createDoc, createLoop, createCheckpoint, isCheckpoint, createPlacement, exampleDoc, levelDoc, startDoc,
     findLoop, findPrefab, findRoot, findBody, bodyOf, opensFree, resolvePath,
     setBody, setAfter, setRoot, insert, remove, move,

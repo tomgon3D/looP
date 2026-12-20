@@ -339,7 +339,7 @@
       name.dataset.key = 'prefab-name';
       name.onchange = () => app.commit(M.setBody(app.doc, s.id, { label: name.value.trim() }));
       name.onkeydown = event => { if (event.key === 'Enter') name.blur(); };
-      const shape = button('open', prefab.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
+      const shape = button('open', prefab.open ? 'Close to loop' : 'Open to line', () => app.toggleOpen());
       shape.title = 'The form of new placements on the canvas. Loops that are there already keep theirs.';
       row.append(name, swatches(sharedFill([prefab])), orderSwitch(prefab), shape, separator(),
         info(places(M.prefabUsage(app.doc).get(s.id).onCanvas)),
@@ -424,7 +424,7 @@
       if (!root) row.append(...placeButtons(here));
       if (app.canTurn()) row.append(...wayButtons(app.turning()));
       if (root) {
-        const shape = button('open', root.open ? 'Close to circle' : 'Open to line', () => app.toggleOpen());
+        const shape = button('open', root.open ? 'Close to loop' : 'Open to line', () => app.toggleOpen());
         row.append(shape);
       }
       if (loop.prefab) {
