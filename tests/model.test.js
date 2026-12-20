@@ -195,7 +195,7 @@
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":8,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":9,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -773,7 +773,7 @@
     // Version 2 files and clips have no checkpoints and still open.
     ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
     ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
-    equal(M.parseClip('{"format":"loop-tool-clip","version":14,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+    equal(M.parseClip('{"format":"loop-tool-clip","version":16,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
   });
 
   test('fills: more colors, patterns and gradients are saved, copied and shared by prefabs', () => {
@@ -1193,6 +1193,58 @@
     doc = M.remove(doc, line);
     equal(M.notesOf(doc), [note]);
     equal(M.notesOf(M.removeNotes(doc, [note.id])), []);
+  });
+
+  test('each stretch between checkpoints can have a color of its own', () => {
+    const point = () => Object.assign(M.createLoop({}), { checkpoint: true });
+    let doc = M.insert(M.createDoc(), M.createLoop({ label: 'Run', color: 'blue' }), { x: 0, y: 0, open: true });
+    const line = doc.roots[0].loop.id, first = point(), second = point(), third = point();
+    [first, M.createLoop({ label: 'a' }), second, M.createLoop({ label: 'b' }), third].forEach(loop => { doc = M.insert(doc, loop, { parent: line }); });
+    const before = JSON.parse(M.serialize(doc)).version;
+    const colorOf = (d, id) => M.ownStretchColor(M.findBody(d, line), id ? M.findLoop(d, id).loop : null);
+    // Coloring the stretch after the first checkpoint leaves the next one alone.
+    const history = new M.History(doc);
+    history.commit(M.setStretchColor(history.doc, line, first.id, 'red'));
+    equal([colorOf(history.doc, first.id), colorOf(history.doc, second.id)], ['red', undefined]);
+    history.commit(M.setStretchColor(history.doc, line, second.id, ''));
+    equal(colorOf(history.doc, second.id), '', 'no color is a color of its own');
+    ok(M.setStretchColor(history.doc, line, first.id, 'red') === history.doc, 'the same color is no step');
+    // The line's color gives a stretch back to the line, and a new line color
+    // leaves the stretches with their own.
+    equal(colorOf(M.setStretchColor(history.doc, line, first.id, 'blue'), first.id), undefined);
+    const recolored = M.setBody(history.doc, line, { color: 'green' });
+    equal([colorOf(recolored, first.id), colorOf(recolored, second.id)], ['red', '']);
+    // The layout draws each stretch, and its arrows, in its own color.
+    const rec = L.buildScene(history.doc, { x: 0, y: 0, z: 1 }, { w: 2000, h: 2000 }, null).byKey.get(line);
+    ok(rec.paints.includes('red') && rec.paints.includes(''), 'the strokes carry the stretch colors');
+    equal(rec.arrows.map(a => a.color), ['red', 'red', '', '']);
+    // Removing a checkpoint gives its part to the stretch before it.
+    const merged = M.remove(history.doc, second.id);
+    equal(colorOf(merged, first.id), 'red');
+    // A new checkpoint inside a colored stretch keeps the line looking the same.
+    const split = M.insert(history.doc, point(), { parent: line, index: 2 });
+    equal(M.findBody(split, line).kids[2].lineColor, 'red');
+    // Undo brings everything back.
+    history.undo();
+    history.undo();
+    equal(colorOf(history.doc, first.id), undefined);
+    // Files and clips keep them, with a higher version.
+    const colored = M.setStretchColor(M.setStretchColor(doc, line, first.id, 'red'), line, null, 'yellow');
+    const file = M.serialize(colored), read = M.parse(file).doc;
+    ok(JSON.parse(file).version === 8 && before < 8, 'a file with stretch colors is version 8');
+    equal([colorOf(read, first.id), M.findBody(read, line).leadColor], ['red', 'yellow']);
+    equal(M.serialize(read), file, 'saving again writes the same file');
+    const clip = M.parseClip(JSON.stringify(M.copyLoop(colored, line)));
+    equal(clip.version, 14, 'a clip with stretch colors has the next version');
+    // Unknown colors are dropped, so the stretch shows its line's color.
+    const hand = JSON.parse(file);
+    hand.roots[0].loop.kids[0].lineColor = 'nope';
+    equal(colorOf(M.parse(JSON.stringify(hand)).doc, first.id), undefined);
+    // A prefab keeps them for all its placements.
+    const prefabbed = M.createPrefab(colored, line), id = prefabbed.prefabs[0].id;
+    const body = M.findBody(prefabbed, id);
+    equal([body.leadColor, body.kids[0].lineColor], ['yellow', 'red']);
+    equal(M.findBody(M.parse(M.serialize(prefabbed)).doc, id).leadColor, 'yellow');
   });
 
   const failed = results.filter(r => !r.ok);

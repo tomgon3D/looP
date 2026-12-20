@@ -25,19 +25,20 @@
   // loops, version 4 the newer colors, patterns and gradients, which they would
   // drop, version 5 exit lines, which they would lose with their content, and
   // version 6 the direction of lines and lines that go on past a checkpoint,
-  // which they would draw differently, and version 7 comments, which they
-  // would lose. A file gets the lowest version that can hold it, so that older
-  // copies can still open what they can show.
-  const VERSION = 7;
-  const FILES = [2, 3, 4, 5, 6, 7];
+  // which they would draw differently, version 7 comments, which they would
+  // lose, and version 8 colors of their own for the stretches of a line,
+  // which they would drop. A file gets the lowest version that can hold it, so
+  // that older copies can still open what they can show.
+  const VERSION = 8;
+  const FILES = [2, 3, 4, 5, 6, 7, 8];
   // Clips have versions of their own. A clip with several loops has a higher
   // version, so that older copies of the app refuse it instead of pasting only
   // a part. Versions 1 and 2 are single loops and 3 is a group, all plain; 4
   // and 5 are the same with checkpoints, 6 and 7 with the newer fills, 8 and 9
-  // with exit lines, 10 and 11 with directions, and 12 and 13 with comments.
-  // A clip with comments is always a group.
-  const CLIP_ONES = [2, 4, 6, 8, 10, 12];
-  const CLIP_GROUPS = [3, 5, 7, 9, 11, 13];
+  // with exit lines, 10 and 11 with directions, 12 and 13 with comments, and
+  // 14 and 15 with stretch colors. A clip with comments is always a group.
+  const CLIP_ONES = [2, 4, 6, 8, 10, 12, 14];
+  const CLIP_GROUPS = [3, 5, 7, 9, 11, 13, 15];
   // What comments need of the content: the level of `needs` below.
   const NOTES = 5;
   // The ways an open line can run. Without one, a line on the canvas runs to
@@ -55,6 +56,45 @@
 
   function createDoc() {
     return { roots: [], prefabs: [], notes: [] };
+  }
+
+  // -------------------------------------------------------- stretch colors
+
+  /*
+   * Checkpoints split a line into stretches, and each can have a color of its
+   * own. The first stretch keeps it in its line's `leadColor`, like the label
+   * of the first line in `lead`, and every other one in the `lineColor` of the
+   * checkpoint where it begins. So a stretch keeps its color when checkpoints
+   * move, and when one is removed, the stretch before it takes over its part.
+   * Without a color of its own, a stretch shows its line's color; '' is no
+   * color. Inside a prefab, stretch colors are shared by all placements, like
+   * everything else on the line.
+   */
+  // The color of the stretch that begins at a checkpoint, or at the start of
+  // the line for null, or undefined if it has none of its own.
+  const ownStretchColor = (body, point) => (point ? point.lineColor : body.leadColor);
+
+  // Choosing the line's color for a stretch gives it back the line's color for
+  // good, so that it follows the line again.
+  function setStretchColor(doc, bodyId, pointId, color) {
+    const body = findBody(doc, bodyId), key = pointId ? 'lineColor' : 'leadColor', holder = pointId ? findLoop(doc, pointId).loop : body;
+    const own = color !== (body.color || '');
+    if (own ? holder[key] === color : !(key in holder)) return doc;
+    // The field goes last, where reading a file puts it.
+    const next = Object.assign({}, holder);
+    delete next[key];
+    if (own) next[key] = color;
+    return pointId ? replaceLoop(doc, pointId, next) : replaceBody(doc, bodyId, next);
+  }
+
+  // A new checkpoint that splits a stretch with a color of its own gives that
+  // color to both halves, so that the line looks the same.
+  function splitColor(kids, index, point) {
+    if (!isCheckpoint(point) || 'lineColor' in point) return point;
+    for (let i = index - 1; i >= 0; i--) {
+      if (isCheckpoint(kids[i])) return 'lineColor' in kids[i] ? Object.assign({}, point, { lineColor: kids[i].lineColor }) : point;
+    }
+    return point;
   }
 
   // ------------------------------------------------------------- comments
@@ -377,7 +417,11 @@
       // Nothing can go between the halves of a branch.
       if (kids[index] && kids[index].fork) index++;
       const inside = !isCheckpoint(loop) && (target.inside === undefined ? !!loop.inside : target.inside);
-      kids.splice(index, 0, Object.assign({}, loop, { inside, fork: false }));
+      let placed = splitColor(kids, index, Object.assign({}, loop, { inside, fork: false }));
+      if (isCheckpoint(placed) && !('lineColor' in placed) && 'leadColor' in body && !kids.slice(0, index).some(isCheckpoint)) {
+        placed = Object.assign({}, placed, { lineColor: body.leadColor });
+      }
+      kids.splice(index, 0, placed);
     }
     return replaceBody(doc, target.parent, Object.assign({}, body, { kids }));
   }
@@ -644,7 +688,7 @@
     const loop = findLoop(doc, loopId).loop;
     if (loop.prefab || isCheckpoint(loop)) return doc;
     const prefab = Object.assign({ id: newId('p'), open: opensFree(doc, loop), label: loop.label, color: loop.color }, fillOf(loop),
-      { lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids });
+      { lead: loop.lead, anyOrder: loop.anyOrder, kids: loop.kids }, leadColorOf(loop));
     const next = replaceLoop(doc, loopId, Object.assign({ id: loop.id, prefab: prefab.id, after: loop.after, inside: loop.inside, fork: loop.fork }, loop.dir ? { dir: loop.dir } : null));
     return Object.assign({}, next, { prefabs: next.prefabs.concat(prefab) });
   }
@@ -654,8 +698,12 @@
     const body = findPrefab(doc, placement.prefab);
     return Object.assign({ id: placement.id, label: body.label, color: body.color }, fillOf(body), {
       lead: body.lead, anyOrder: body.anyOrder, kids: body.kids.map(cloneFresh), after: placement.after, inside: placement.inside, fork: placement.fork
-    }, placement.dir ? { dir: placement.dir } : null);
+    }, placement.dir ? { dir: placement.dir } : null, leadColorOf(body));
   }
+
+  // The color of a line's first stretch goes with the rest of the line into
+  // and out of a prefab.
+  const leadColorOf = body => ('leadColor' in body ? { leadColor: body.leadColor } : null);
 
   function makeIndependent(doc, loopId) {
     const loop = findLoop(doc, loopId).loop;
@@ -723,14 +771,15 @@
   /*
    * What the loops and prefabs need, at any depth: 0 for nothing new, 1 for
    * checkpoints, 2 for the newer colors, patterns or gradients, 3 for exit
-   * lines, 4 for directions and lines that go on past a checkpoint. It picks
-   * the version of files and clips.
+   * lines, 4 for directions and lines that go on past a checkpoint, and 6 for
+   * stretch colors. Comments are 5. It picks the version of files and clips.
    */
   function needs(loops, prefabs) {
     const open = loops.concat(prefabs);
     let level = 0;
     while (open.length) {
       const loop = open.pop();
+      if ('leadColor' in loop || 'lineColor' in loop) level = Math.max(level, 6);
       if (loop.dir || loop.through || loop.end) level = Math.max(level, 4);
       if (loop.prefab) continue;
       if (loop.pattern || loop.gradient || !OLD_COLORS.includes(loop.color)) level = Math.max(level, 2);
@@ -863,10 +912,14 @@
         const exits = (Array.isArray(raw.kids) ? raw.kids : []).filter(kid => !(kid && kid.checkpoint === true))
           .map(readLoop).map(kid => Object.assign(kid, { fork: false }));
         return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: exits },
-          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? { through: true } : null, raw.end === true ? { end: true } : null);
+          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? { through: true } : null, raw.end === true ? { end: true } : null,
+          readOwn(raw, 'lineColor'));
       }
-      return Object.assign({ id }, readBody(raw), readPlace(raw));
+      return Object.assign({ id }, readBody(raw), readPlace(raw), readOwn(raw, 'leadColor'));
     };
+    // A stretch color that is no known color is dropped, so that the stretch
+    // shows its line's color.
+    const readOwn = (raw, key) => (typeof raw[key] === 'string' && (raw[key] === '' || readColor(raw[key])) ? { [key]: readColor(raw[key]) } : null);
     // Version 1 had no sides, branches or order. The defaults for the missing
     // fields are exactly what it meant.
     const readPlace = raw => Object.assign({ after: text(raw.after), inside: raw.inside === true, fork: raw.fork === true },
@@ -886,7 +939,7 @@
     // Prefabs in older files do not say whether they are open. A placement that is
     // an open line on the canvas shows it; otherwise they are circles.
     const isOpen = p => (typeof p.open === 'boolean' ? p.open : data.roots.some(r => r && r.open && r.loop && r.loop.prefab === p.id));
-    const prefabs = data.prefabs.map(p => Object.assign({ id: p.id, open: isOpen(p) }, readBody(p)));
+    const prefabs = data.prefabs.map(p => Object.assign({ id: p.id, open: isOpen(p) }, readBody(p), readOwn(p, 'leadColor')));
     const roots = data.roots.map(r => {
       if (!r) throw new Error('The file has a damaged loop.');
       const loop = Object.assign(readLoop(r.loop), { inside: false, fork: false });
@@ -1041,6 +1094,7 @@
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,
     topLoops, insertGroup, removeGroup, moveGroup, canMoveGroup, lift, copyGroup,
     copyLoop, unpackClip, parseClip, serialize, parse,
+    ownStretchColor, setStretchColor,
     NOTE_MIN, NOTE_SIZE, createNote, notesOf, findNote, addNotes, setNote, setNotes, moveNotes, removeNotes
   };
 })(window);

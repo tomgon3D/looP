@@ -181,6 +181,15 @@
     points.forEach((point, i) => point.loops.forEach(k => { goals.get(k.id).f = at[i + offset]; }));
   }
 
+  // The color of a line at q: that of the stretch there if it has one of its
+  // own ('' for none), else undefined for the line's color.
+  function toneAt(rec, q) {
+    if (!rec.tones) return undefined;
+    let color = rec.tones.lead;
+    rec.tones.cuts.forEach(cut => { if (cut.q <= q + 1e-9) color = cut.color; });
+    return color;
+  }
+
   // The position of a slot as a fraction of the rim's length, from its place x
   // between 0 and 1 among the slots.
   function slotAt(x, kind) {
@@ -734,7 +743,10 @@
     lines.forEach((list, rec) => {
       if (!list.some(line => line.cuts.length)) return;
       ['strokes', 'ringLine'].forEach(name => {
-        rec[name] = list.filter(line => line.list === name).flatMap(line => (line.cuts.length ? pieces(line) : [line.pts]));
+        const kept = list.filter(line => line.list === name).map(line => ({ line, parts: line.cuts.length ? pieces(line) : [line.pts] }));
+        // The colors of stretches stay with the pieces of their strokes.
+        if (name === 'strokes' && rec.paints) rec.paints = kept.flatMap(({ line, parts }) => parts.map(() => rec.paints[line.index]));
+        rec[name] = kept.flatMap(({ parts }) => parts);
       });
     });
   }
@@ -896,6 +908,9 @@
       // The ring of an any-order loop and the arrows on it.
       data.ringLine = [];
       data.ringArrows = [];
+      // Stretch colors, see walk() and stroke().
+      data.tones = null;
+      data.paints = null;
       data.forks = [];
       data.subs = [];
       // The radius that inside loops leave for the name in the middle, and a
@@ -910,7 +925,19 @@
       scene.byKey.set(data.key, data);
       return data;
     };
-    const stroke = (rec, pts) => { rec.strokes.push(...clipStroke(pts, size)); };
+    // `paints` runs alongside `strokes` on a line with stretch colors: the
+    // color of each stroke, undefined for the line's own.
+    const stroke = (rec, pts, color) => {
+      const pieces = clipStroke(pts, size);
+      rec.strokes.push(...pieces);
+      if (rec.paints) pieces.forEach(() => rec.paints.push(color));
+    };
+    // The line from a to b, cut where a stretch of another color begins.
+    const paint = (rec, a, b) => {
+      if (!rec.tones) { stroke(rec, arcPoints(rec.rim, a, b, size)); return; }
+      const ends = [a].concat(rec.tones.cuts.map(cut => cut.q).filter(q => q > a && q < b), [b]);
+      for (let i = 1; i < ends.length; i++) stroke(rec, arcPoints(rec.rim, ends[i - 1], ends[i], size), toneAt(rec, (ends[i - 1] + ends[i]) / 2));
+    };
 
     // Draws the sub-loops of a loop, and what the line does between them.
     // Returns the outline of the loop's area, which follows the line around the
@@ -935,6 +962,12 @@
         const drawn = point.loops.map((loop, j) => ({ loop, r: places[j].s * r, h: places[j].h * r, neck: places[j].n * r })).filter(d => d.r >= TINY);
         return { q: places[0].f * rim.L, reach: r * Math.max(...places.map(p => p.n)), drawn };
       });
+      // Checkpoints cut an open line into stretches, which may have colors of
+      // their own. The switch of an exit, drawn already, is its first stretch.
+      if (rec.flat && ('leadColor' in body || kids.some(k => M.isCheckpoint(k) && 'lineColor' in k))) {
+        rec.tones = { lead: body.leadColor, cuts: points.map((point, i) => ({ q: spots[i].q, loop: point.loops[0] })).filter(cut => M.isCheckpoint(cut.loop)).map(cut => ({ q: cut.q, color: cut.loop.lineColor })) };
+        rec.paints = rec.strokes.map(() => body.leadColor);
+      }
       const outline = walkRim(rec, spots);
       exits(rec, spots);
 
@@ -965,7 +998,7 @@
         const path = key === 'after' ? rec.path.concat(owner.id) : rec.path;
         rec.stretches.push({
           id: path.join('/') + ':' + key, key, path, rec, a, b, mid: rim.at((a + b) / 2),
-          arrow: rim.at(clamp((from + to) / 2, a + room, b - room)),
+          arrowQ: clamp((from + to) / 2, a + room, b - room),
           text: key === 'after' ? owner.after : body.lead
         });
       };
@@ -987,7 +1020,7 @@
         stretch(0, L, 'lead');
       }
       rec.arrows = rec.stretches.length
-        ? rec.stretches.map(s => ({ at: s.arrow, len: s.b - s.a })) : [{ at: rim.at(L / 2), len: L }];
+        ? rec.stretches.map(s => ({ at: rim.at(s.arrowQ), len: s.b - s.a, color: toneAt(rec, s.arrowQ) })) : [{ at: rim.at(L / 2), len: L, color: toneAt(rec, L / 2) }];
     };
 
     // Draws the rim with everything on it. The line of an ordinary loop curls
@@ -1006,7 +1039,7 @@
         // Of two loops, the smaller one takes off last and lands first.
         const neck = Math.min(...drawn.map(d => d.neck));
         if (!ring) {
-          stroke(rec, arcPoints(rim, from, q - neck, size));
+          paint(rec, from, q - neck);
           from = q + neck;
         }
         // The area ends at the line of the outside loop. An inside loop on its
@@ -1027,13 +1060,13 @@
       });
       outline.push(...arcPoints(rim, edge, rim.L + ahead, size));
       if (!ring) {
-        stroke(rec, arcPoints(rim, from, rim.L, size));
+        paint(rec, from, rim.L);
       } else if (flat) {
         // The start and the end of an open line are fixed. Only the part in
         // between can be walked in any order.
         const first = spots[0], last = spots[spots.length - 1];
-        stroke(rec, arcPoints(rim, 0, first.q - first.reach, size));
-        stroke(rec, arcPoints(rim, last.q + last.reach, rim.L, size));
+        paint(rec, 0, first.q - first.reach);
+        paint(rec, last.q + last.reach, rim.L);
         rec.ringLine = clipStroke(arcPoints(rim, first.q - first.reach, last.q + last.reach, size), size);
       } else {
         rec.ringLine = clipStroke(arcPoints(rim, 0, 2 * PI * r, size), size);
@@ -1336,6 +1369,6 @@
 
   Loops.layout = {
     RING, LINE, LINE_SCALE, WAYS, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
-    toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
+    toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);

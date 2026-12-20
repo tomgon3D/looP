@@ -411,7 +411,16 @@
         bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, sharedFill([body]), true));
         return;
       }
-      row.append(swatches(sharedFill([body])), orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
+      // With a stretch between checkpoints marked, the colors are its own.
+      const stretch = app.stretch(), fill = stretch ? { color: app.stretchColor(stretch), pattern: null, gradient: null } : sharedFill([body]);
+      row.append(swatches(fill, !!stretch));
+      // Dropping the mark gives the colors to the whole line again.
+      if (stretch) {
+        const whole = button('line', 'Whole line', () => app.selectLoop(app.selection.path));
+        whole.title = 'Color the whole line instead of the marked stretch';
+        row.append(whole);
+      }
+      row.append(orderSwitch(body), separator(), button('add', 'Add sub-loop', () => app.addSub()), checkpoint);
       if (!root) row.append(...placeButtons(here));
       if (app.canTurn()) row.append(...wayButtons(app.turning()));
       if (root) {
@@ -423,7 +432,7 @@
           button('detach', 'Make independent', () => app.makeIndependent()));
       } else row.append(button('prefab', 'Save as prefab', () => app.savePrefab()));
       row.append(button('delete', 'Remove loop (Delete)', () => app.remove(), 'trash'));
-      bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, sharedFill([body]), false));
+      bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, fill, !!stretch));
       return;
     }
     bar.replaceChildren(...(top.children.length ? [top, row] : [row]));

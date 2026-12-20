@@ -445,12 +445,44 @@
 
   app.selectedBodies = () => app.selectedPaths().map(path => M.bodyOf(app.doc, M.resolvePath(app.doc, path).pop()));
 
+  /*
+   * The stretch of an open line that a color goes to: on a line with
+   * checkpoints, the marked stretch reaches from the checkpoint before it, or
+   * the start, to the next one. Returns { body, point } with the line's body
+   * and that checkpoint, null for the start, or null without such a stretch.
+   */
+  app.stretch = () => {
+    const marked = app.markedLine();
+    if (!marked) return null;
+    // A line's first stretch is labeled by the line itself, the others by the
+    // loop before them.
+    const path = marked.key === 'lead' ? marked.path : marked.path.slice(0, -1);
+    if (!path.length || !M.isLine(app.doc, path)) return null;
+    const chain = M.resolvePath(app.doc, path), body = chain && M.bodyOf(app.doc, chain[chain.length - 1]);
+    if (!body) return null;
+    const kids = body.kids;
+    if (!kids.some(M.isCheckpoint)) return null;
+    let point = null;
+    if (marked.key === 'after') {
+      for (let i = kids.findIndex(k => k.id === lastOf(marked.path)); i >= 0 && !point; i--) if (M.isCheckpoint(kids[i])) point = kids[i];
+    }
+    return { body, point };
+  };
+  // The color that the stretch shows: its own, or its line's.
+  app.stretchColor = stretch => {
+    const own = M.ownStretchColor(stretch.body, stretch.point);
+    return own === undefined ? stretch.body.color || '' : own;
+  };
+
   // `fill` holds any of color, pattern and gradient. All selected loops change
-  // in one step of undo. Checkpoints take only the color.
+  // in one step of undo. Checkpoints take only the color, and so does a marked
+  // stretch of a line with checkpoints, which takes it for itself alone.
   // Comments take only the color.
   app.setFill = fill => {
     const s = app.selection, here = selectedLoop(), notes = app.selectedNotes();
     const noteFill = doc => ('color' in fill ? M.setNotes(doc, notes, { color: fill.color }) : doc);
+    const stretch = app.stretch();
+    if (stretch) { if ('color' in fill) app.commit(M.setStretchColor(app.doc, stretch.body.id, stretch.point && stretch.point.id, fill.color)); return; }
     if (s && s.type === 'prefab') app.commit(M.setBody(app.doc, s.id, fill));
     else if (s && s.type === 'notes') app.commit(noteFill(app.doc));
     // Setting the same fill twice changes nothing, so loops that share a body
