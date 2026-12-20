@@ -15,7 +15,8 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 - `README.md`: the front page of the repository, with screenshots from `docs/images/`.
 - `LICENSE`: MIT with the Commons Clause. `assets/NOTICE.md` excludes the name and the logo.
 - `CLAUDE.md`: how to run and test.
-- `docs/app.md`: behavior, data model, file format, code structure.
+- `docs/app.md`: behavior and code structure.
+- `docs/data.md`: data model and file format.
 - `docs/PLAN.md`: decisions, backlog and parked plans.
 - `docs/BRIEF_TEMPLATE.md`: the form for build briefs.
 - `docs/reference/sketch.html`: the prototype from the planning conversation.
