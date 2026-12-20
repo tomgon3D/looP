@@ -641,14 +641,16 @@
    * later half, it extends the line: its content goes on past a checkpoint at
    * the end. Dropped on the earlier half, it branches off a checkpoint at the
    * start as an exit. Either way the checkpoint that is already there is used,
-   * or a new one is made. Returns the document and the IDs of that checkpoint
-   * and of what now holds the dropped line's content.
+   * or a new one is made, with the ID `pointId` if given, so that a drag that
+   * previews the drop on every move keeps showing the same checkpoint. Returns
+   * the document and the IDs of that checkpoint and of what now holds the
+   * dropped line's content.
    */
-  function joinLine(doc, bodyId, line, fresh, atStart) {
+  function joinLine(doc, bodyId, line, fresh, atStart, pointId) {
     const kids = findBody(doc, bodyId).kids, edge = atStart ? kids[0] : kids[kids.length - 1];
     let next = doc, point = isCheckpoint(edge) ? edge : null;
     if (!point) {
-      point = createCheckpoint();
+      point = createCheckpoint(pointId ? { id: pointId } : {});
       next = insert(next, point, { parent: bodyId, index: atStart ? 0 : kids.length });
     }
     if (!atStart) return { doc: continueLine(next, point.id, line, fresh), point: point.id, holder: bodyId };

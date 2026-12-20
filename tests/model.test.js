@@ -1427,6 +1427,36 @@
     equal(M.findLoop(longer, 'free').loop.kids.map(k => (M.isCheckpoint(k) ? 'pt>' : k.label)), ['F1', 'pt>']);
   });
 
+  test('a line dropped on the later half extends the line past a checkpoint, in one undo step', () => {
+    let doc = M.insert(M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true }), M.createLoop({ id: 'a', label: 'A' }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'b', label: 'B' }), { parent: 'main' });
+    const shape = d => M.findLoop(d, 'main').loop.kids.map(k => (M.isCheckpoint(k) ? 'pt' + (k.through ? '>' : '') : k.label));
+    // A new line from the library: a checkpoint at the end, and the line goes on.
+    const fresh = M.createLoop({ label: 'New' }), history = new M.History(doc);
+    let joined = M.joinLine(doc, 'main', fresh, true, false, 'kept');
+    history.commit(joined.doc);
+    equal(shape(history.doc), ['A', 'B', 'pt>']);
+    equal(joined.point, 'kept', 'the checkpoint takes the ID the drag keeps');
+    equal(M.findLoop(M.joinLine(doc, 'main', fresh, true, false, 'kept').doc, 'kept').loop.id, 'kept', 'every preview of the drag shows the same checkpoint');
+    history.undo();
+    equal(history.doc, doc, 'undo removes the checkpoint again');
+    // A line that ends in a checkpoint goes on past it, with no second dot.
+    const ended = M.insert(doc, M.createCheckpoint({ id: 'goal', label: 'Goal' }), { parent: 'main' });
+    joined = M.joinLine(ended, 'main', M.createLoop({ label: 'Q', kids: [M.createLoop({ label: 'C' })] }), true, false, 'unused');
+    equal(joined.point, 'goal');
+    equal(shape(joined.doc), ['A', 'B', 'pt>', 'C']);
+    // An open prefab placement extends the line with fresh copies of its loops;
+    // the prefab and its other placements stay as they were.
+    let withPrefab = M.insert(doc, M.createLoop({ id: 'free', label: 'Free' }), { x: 0, y: 0, open: true });
+    withPrefab = M.insert(withPrefab, M.createLoop({ id: 'f1', label: 'F1' }), { parent: 'free' });
+    withPrefab = M.createPrefab(withPrefab, 'free');
+    const placement = M.createPlacement(withPrefab.prefabs[0].id);
+    const extended = M.joinLine(withPrefab, 'main', placement, true, false, 'p').doc;
+    equal(shape(extended), ['A', 'B', 'pt>', 'F1']);
+    ok(M.findLoop(extended, 'main').loop.kids[3].id !== 'f1', 'the loops are copies');
+    equal(M.findPrefab(extended, withPrefab.prefabs[0].id).kids.map(k => k.label), ['F1'], 'the prefab is unchanged');
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

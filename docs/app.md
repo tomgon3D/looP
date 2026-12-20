@@ -116,7 +116,7 @@ Describes how lööP behaves and where the code is; its data and file format are
 - The pointer decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop held just outside its rim.
 - Directly opposite a single sub-loop, the dragged loop pairs with it.
 - A quick drop on a loop nests too, once the pointer has clearly left the old parent. Taken out, a sub-loop is a circle, unless an open prefab's placement.
-- An open line on a line or exit never becomes a loop (`joinLine`): on its later half it goes on past a checkpoint at the end, on its earlier half it is an exit from a checkpoint at the start. A checkpoint already there is used. Into a loop it is refused; over a loop on a line it takes the line.
+- An open line on a line or exit never becomes a loop (`joinLine`): on its later half, or up to `END_REACH` past its end, it goes on past a checkpoint at the end, on its earlier half it is an exit from a checkpoint at the start. A checkpoint already there is used. The drag shows the result, checkpoint included, before release. Into a loop it is refused; over a loop on a line it takes the line.
 - Escape cancels a drag; a drag is one undo step.
 
 ### Without dragging

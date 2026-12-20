@@ -495,6 +495,9 @@
   const exitable = () => !drag.group && drag.open && !M.isCheckpoint(drag.loop);
   // A line on another line extends it or branches off it (`joinLine`).
   const joins = rec => exitable() && rec.flat;
+  // How far past its end, in units of its size, a line takes another line that
+  // extends it. isOutside lets go at 70.
+  const END_REACH = 60;
   // Loops are made from circles, so a line never goes into one.
   const LINE_IN_LOOP = 'A line goes onto a line, a checkpoint or the canvas, not into a loop';
   const intoLoop = rec => exitable() && !rec.flat && !rec.point;
@@ -517,8 +520,12 @@
         }
         if (rec.r < 14 || (best && best.point)) return;
         const z = rec.r / layout.LINE_SCALE, c = rec.flat && layout.lineCoords(rec, p);
+        // A line dropped a little past the end of another line extends it, so
+        // that a drop that overshoots the end dot does not land on the canvas.
+        // This stays within the distance at which isOutside lets it go.
+        const past = joins(rec) ? END_REACH * z : 10;
         const inside = rec.flat
-          ? Math.abs(c.x) < rec.rim.L / 2 + 10 && Math.abs(c.y) < 110 * z
+          ? c.x > -rec.rim.L / 2 - 10 && c.x < rec.rim.L / 2 + past && Math.abs(c.y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
         if (inside && rec.flat && (!line || rec.r < line.r)) line = rec;
@@ -685,7 +692,10 @@
         return;
       }
       if (drag.spot && drag.spot.join) {
-        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start);
+        // The checkpoint keeps its ID while the pointer moves, or it would grow
+        // in from nothing again on every move and hardly show.
+        drag.joinPoint = drag.joinPoint || M.createCheckpoint().id;
+        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start, drag.joinPoint);
         app.preview = joined.doc;
         // Afterwards the line that was extended, or the new exit, is selected.
         drag.joined = drag.spot.start ? drag.parentPath.concat(joined.point, joined.holder) : drag.parentPath;
