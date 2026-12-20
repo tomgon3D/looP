@@ -41,6 +41,7 @@
     <button class="tile" data-new="circle" title="Click to add, or drag onto a loop"><svg viewBox="0 0 40 28"><circle cx="20" cy="14" r="10"/></svg>Circle</button>
     <button class="tile" data-new="line" title="Click to add, or drag onto a loop"><svg viewBox="0 0 40 28"><path d="M4 14H36"/></svg>Line</button>
     <button class="tile wide" data-new="checkpoint" title="Drag onto a line or the canvas, or click to add one to the selected loop or line"><svg viewBox="0 0 40 28"><path d="M4 14H36"/><circle class="solid" cx="20" cy="14" r="4.5"/></svg>Checkpoint</button>
+    <button class="tile wide" data-new="comment" title="Click to add, or drag onto the canvas. A comment is a box of text that belongs to nothing."><svg viewBox="0 0 40 28"><rect x="7" y="4" width="26" height="20" rx="2"/><path d="M11 10H25M11 15H29M11 19H22"/></svg>Comment</button>
   </div>
   <h2>Prefabs</h2>
   <div id="prefabs"></div>
@@ -54,6 +55,7 @@
     <div><button data-do="basic">Basic Scene</button> <button data-do="example">Load the example</button> <button data-do="level">Load the level example</button></div>
   </div>
   <input id="labelEditor" type="text" maxlength="40" autocomplete="off" spellcheck="false" hidden>
+  <div id="noteEditor" hidden><input type="text" aria-label="Comment title" placeholder="Title" autocomplete="off"><textarea aria-label="Comment text" placeholder="Text" spellcheck="false"></textarea></div>
   <div id="selectionBar" role="toolbar" aria-label="Selection" hidden></div>
   <div id="toast" role="status" aria-live="polite"></div>
 </main>
@@ -74,6 +76,7 @@
     <dt>Branch</dt><dd>Drop a loop directly opposite another one. The blue dot marks the choice: one of the two per lap.</dd>
     <dt>Checkpoint</dt><dd>A dot on a line for a moment that is no action, such as a start, a save point or an end, with an optional name below it. Drag it from the library onto a line, or click it there to add one at the selection. First and last on an open line, it is its start and end. It can also stand on its own; drop a line on it to start the line there.</dd>
     <dt>Exit</dt><dd>A line that leaves a checkpoint and ends elsewhere, such as losing. Select a checkpoint and choose "Add exit" or press E. An exit holds loops and checkpoints like any line; "Other side" or I flips it. A line dropped on a checkpoint continues the line there instead.</dd>
+    <dt>Comment</dt><dd>A box with a title and text that belongs to no loop and lies behind them. Click or drag it from the library, double-click it to type, and drag the corner or edges of a selected one to resize it.</dd>
     <dt>Direction</dt><dd>Select a line or an exit and click an arrow in the selection bar, or press Shift and an arrow key, to let it run right, down, left or up. With a stretch after a checkpoint marked, or the checkpoint selected, only the line after the checkpoint turns.</dd>
     <dt>Fill</dt><dd>Next to the colors in the selection bar: all colors, a custom color, and subtle patterns and gradients for loops.</dd>
     <dt>Any order</dt><dd>On a gray ring you can go around as often as you like and take its loops in any order.</dd>

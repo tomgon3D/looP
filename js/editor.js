@@ -105,3 +105,92 @@
     }
   });
 })(window);
+
+/*
+ * The fields that edit a comment in place: its title and its text, laid over
+ * the box. While typing, the drawing shows a preview; leaving the fields keeps
+ * the change as one step of undo, and Escape drops it.
+ */
+(function (global) {
+  'use strict';
+  const Loops = global.Loops = global.Loops || {};
+  const M = Loops.model, app = Loops.app, { clamp } = Loops.layout;
+  const box = document.getElementById('noteEditor'), [title, text] = box.children;
+
+  // { id, initial }: the comment being edited and its text before.
+  let session = null;
+
+  const noteEditor = Loops.noteEditor = {
+    get active() { return !!session; },
+    get key() { return session ? session.id : null; },
+
+    open(id, field) {
+      Loops.editor.commit();
+      noteEditor.commit();
+      const note = M.findNote(app.doc, id);
+      if (!note) return;
+      session = { id, initial: { title: note.title, text: note.text } };
+      title.value = note.title;
+      text.value = note.text;
+      box.hidden = false;
+      noteEditor.position(Loops.canvas.scene);
+      const first = field === 'text' || (note.title && !field) ? text : title;
+      first.focus({ preventScroll: true });
+      if (first === title) title.select();
+      app.changed();
+    },
+
+    // Lies over the comment, at least large enough to type in comfortably.
+    position(scene) {
+      if (!session || !scene) return;
+      const spot = (scene.notes || []).find(one => one.key === session.id);
+      if (!spot) return;
+      const size = Loops.canvas.size(), w = Math.max(spot.w, 240), h = Math.max(spot.h, 140);
+      box.style.left = clamp(spot.x, 4, Math.max(4, size.w - w - 4)) + 'px';
+      box.style.top = clamp(spot.y, 4, Math.max(4, size.h - h - 4)) + 'px';
+      box.style.width = w + 'px';
+      box.style.height = h + 'px';
+      box.style.fontSize = clamp(13 * spot.z, 13, 20) + 'px';
+    },
+
+    commit() { finish(true); },
+    cancel() { finish(false); }
+  };
+
+  const typed = () => ({ title: title.value.trim(), text: text.value.replace(/\s+$/, '') });
+
+  function finish(keep) {
+    if (!session) return;
+    const { id } = session;
+    // Cleared first: hiding the fields takes their focus, which would end
+    // the session a second time.
+    session = null;
+    box.hidden = true;
+    app.preview = null;
+    app.commit(keep ? M.setNote(app.doc, id, typed()) : app.doc, app.selection);
+  }
+
+  box.addEventListener('input', () => {
+    if (!session) return;
+    app.preview = M.setNote(app.doc, session.id, typed());
+    Loops.canvas.kick();
+  });
+  // Moving between the two fields keeps editing; leaving both ends it.
+  box.addEventListener('focusout', event => {
+    if (!box.contains(event.relatedTarget)) noteEditor.commit();
+  });
+  box.addEventListener('keydown', event => {
+    if (!session || event.isComposing) return;
+    const key = event.key.toLowerCase();
+    if (key === 'escape' || (key === 'enter' && (event.ctrlKey || event.metaKey))) {
+      event.preventDefault();
+      event.stopPropagation();
+      finish(key === 'enter');
+      Loops.canvas.focus();
+    } else if (key === 'enter' && event.target === title) {
+      // The title has one line; Enter goes on to the text.
+      event.preventDefault();
+      text.focus();
+    }
+  });
+})(window);

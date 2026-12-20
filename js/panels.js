@@ -88,7 +88,7 @@
   // --------------------------------------------------------------- top bar
 
   function drawTopbar() {
-    const loop = app.selectedPaths().length > 0;
+    const loop = app.selectedPaths().length > 0 || app.selectedNotes().length > 0;
     const name = app.fileName || 'Untitled workspace';
     $('fileName').textContent = name + (app.dirty ? ' •' : '');
     $('fileName').title = app.dirty ? name + ' has changes that are not saved to a file' : name;
@@ -329,7 +329,7 @@
 
   function drawSelection() {
     const bar = $('selectionBar'), s = app.selection;
-    bar.hidden = !s || editor.active || canvas.dragging;
+    bar.hidden = !s || editor.active || Loops.noteEditor.active || canvas.dragging;
     if (bar.hidden) return;
     const row = make('div', { className: 'row' });
     if (s.type === 'prefab') {
@@ -348,11 +348,25 @@
       bar.replaceChildren(...withFill(row, sharedFill([prefab]), false));
       return;
     }
+    if (s.type === 'notes') {
+      // Comments take a color, but no pattern or gradient.
+      const notes = s.ids.map(id => M.findNote(app.doc, id)), fill = sharedFill(notes);
+      const what = notes.length === 1 ? 'Comment' : notes.length + ' comments';
+      row.append(info(what), swatches(fill, true), separator());
+      if (notes.length === 1) row.append(button('edit', 'Edit text', () => Loops.noteEditor.open(s.ids[0])));
+      row.append(button('duplicate', 'Duplicate', () => app.duplicate()),
+        button('delete', notes.length === 1 ? 'Remove comment (Delete)' : 'Remove these comments (Delete)', () => app.remove(), 'trash'));
+      bar.replaceChildren(...withFill(row, fill, true));
+      return;
+    }
     if (s.type === 'loops') {
-      const bodies = app.selectedBodies(), fill = sharedFill(bodies), points = bodies.every(M.isCheckpoint);
-      row.append(info(s.paths.length + ' loops'), swatches(fill, points), separator(),
+      // Comments selected with loops take their color only.
+      const bodies = app.selectedBodies(), notes = (s.notes || []).map(id => M.findNote(app.doc, id));
+      const fill = sharedFill(bodies.concat(notes)), points = bodies.every(M.isCheckpoint);
+      const count = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+      row.append(info(count(s.paths.length, 'loop') + (notes.length ? ', ' + count(notes.length, 'comment') : '')), swatches(fill, points), separator(),
         button('duplicate', 'Duplicate', () => app.duplicate()),
-        button('delete', 'Remove these loops (Delete)', () => app.remove(), 'trash'));
+        button('delete', 'Remove these (Delete)', () => app.remove(), 'trash'));
       bar.replaceChildren(...withFill(row, fill, points));
       return;
     }
@@ -420,7 +434,7 @@
     drawTopbar();
     drawLibrary();
     drawSelection();
-    $('empty').hidden = app.doc.roots.length > 0;
+    $('empty').hidden = app.doc.roots.length > 0 || M.notesOf(app.doc).length > 0;
     if (key && !focused.isConnected) {
       const again = document.querySelector('[data-key="' + key + '"]');
       if (again) again.focus(); else if (!editor.active) canvas.focus();
@@ -474,7 +488,8 @@
     const actions = {
       ' ': () => canvas.holdSpace(true),
       // A line that was clicked to select its loop is what Enter labels.
-      enter: () => labeled && editor.open(app.markedLine() || s), f2: () => labeled && editor.open(app.markedLine() || s),
+      enter: () => (labeled ? editor.open(app.markedLine() || s) : s && s.type === 'notes' && s.ids.length === 1 && Loops.noteEditor.open(s.ids[0])),
+      f2: () => (labeled ? editor.open(app.markedLine() || s) : s && s.type === 'notes' && s.ids.length === 1 && Loops.noteEditor.open(s.ids[0])),
       delete: () => app.remove(), backspace: () => app.remove(),
       a: () => app.addSub(), b: () => app.addBranch(), e: () => app.addExit(), i: () => app.flipSide(), o: () => app.toggleOrder(), f: () => canvas.fitSelection(), 0: () => canvas.fitAll(),
       '+': () => canvas.zoom(1.5), '-': () => canvas.zoom(1 / 1.5), '?': () => run('help'),
@@ -528,6 +543,13 @@
   document.querySelectorAll('[data-do]').forEach(element => element.addEventListener('click', () => run(element.dataset.do)));
   document.querySelectorAll('[data-new]').forEach(element => {
     const kind = element.dataset.new, open = kind === 'line';
+    if (kind === 'comment') {
+      // Dragged out, the new comment is held by its middle.
+      const make = at => M.createNote({ x: Math.round(at[0] - M.NOTE_SIZE.w / 2), y: Math.round(at[1] - M.NOTE_SIZE.h / 2) });
+      element.addEventListener('pointerdown', event => canvas.pressNote(event, make, () => app.addNote()));
+      element.addEventListener('click', event => { if (event.detail === 0) app.addNote(); });
+      return;
+    }
     const add = kind === 'checkpoint' ? () => app.addCheckpoint() : () => app.addFree(open);
     const make = kind === 'checkpoint' ? () => M.createCheckpoint() : () => M.createLoop();
     element.addEventListener('pointerdown', event => canvas.pressNew(event, make, open, add));

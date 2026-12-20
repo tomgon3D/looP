@@ -210,7 +210,12 @@
       this.ui = ui || {};
       this.boxes = [];
       const seen = new Set();
-      let before = this.svg.firstChild;
+      // Comments lie below all loops, so that they never cover the diagram.
+      if (!this.comments) this.comments = this.makeGroup();
+      if (this.svg.firstChild !== this.comments.g) this.svg.insertBefore(this.comments.g, this.svg.firstChild);
+      this.drawNotes(scene.notes || []);
+      this.sweep(this.comments);
+      let before = this.comments.g.nextSibling;
       scene.roots.forEach(root => {
         seen.add(root.id);
         if (!this.groups.has(root.id)) this.groups.set(root.id, this.makeGroup());
@@ -227,6 +232,44 @@
       if (this.ui.area) this.put(this.overlay, 'mark', 'area', 'path', { d: pathOf(this.ui.area) + 'Z', class: 'area' });
       this.sweep(this.overlay);
       if (this.svg.lastChild !== this.overlay.g) this.svg.appendChild(this.overlay.g);
+    }
+
+    /*
+     * A comment is a box with its title and text in HTML, inside a
+     * foreignObject, which wraps the text and clips what does not fit. The
+     * text scales with the box, and is left out when it would be too small to
+     * read or while it is being edited. A selected comment shows a handle at
+     * its lower right corner, which resizes it.
+     */
+    drawNotes(notes) {
+      const ui = this.ui, group = this.comments;
+      notes.forEach(({ note, key, x, y, w, h, z }) => {
+        const tone = note.color ? hue(note.color) : '', chosen = !!(ui.notes && ui.notes.has(key));
+        const box = { x: num(x), y: num(y), width: num(w), height: num(h), rx: num(Math.min(6 * z, w / 8, h / 8)) };
+        if (chosen) this.put(group, 'glow', 'n' + key, 'rect', Object.assign({ class: 'glow selected', 'stroke-width': 6 }, box));
+        else if (ui.hoverNote === key) this.put(group, 'glow', 'n' + key, 'rect', Object.assign({ class: 'glow near', 'stroke-width': 6 }, box));
+        this.put(group, 'fill', 'n' + key, 'rect', Object.assign({ class: tone ? 'comment tint-' + tone : 'comment', style: tone ? 'stroke: var(--ink-' + tone + ')' : '' }, box));
+        const px = 13 * z;
+        if (px >= 5 && ui.editingNote !== key && (note.title || note.text)) {
+          const object = this.put(group, 'text', 'n' + key, 'foreignObject', { x: box.x, y: box.y, width: box.width, height: box.height });
+          let div = object.firstChild;
+          if (!div) {
+            div = object.appendChild(document.createElement('div'));
+            div.append(document.createElement('b'), document.createElement('p'));
+          }
+          div.className = 'commentText';
+          div.style.cssText = 'font-size: ' + num(px) + 'px; padding: ' + num(7 * z) + 'px ' + num(9 * z) + 'px; color: var(--ink-' + (tone || 'none') + ')';
+          const [title, text] = div.children;
+          if (title.textContent !== note.title) title.textContent = note.title;
+          if (text.textContent !== note.text) text.textContent = note.text;
+          title.hidden = !note.title;
+          text.hidden = !note.text;
+        }
+        if (chosen && ui.handles) {
+          const s = 9;
+          this.put(group, 'mark', 'nh' + key, 'path', { class: 'handle', d: 'M' + num(x + w - 2) + ' ' + num(y + h - s - 2) + 'V' + num(y + h - 2) + 'H' + num(x + w - s - 2) + 'Z' });
+        }
+      });
     }
 
     drawRoot(group, root) {

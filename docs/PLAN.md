@@ -121,6 +121,8 @@
 - Proposed: outside the canvas a pinch does nothing: the page allows only one-finger scrolling, the viewport does not scale, Safari's gesture events and Ctrl+wheel (trackpad pinch) are stopped. Ctrl+plus/minus from the keyboard still zoom the page, for accessibility.
 - Owner: the arrow and checkpoint should align vertically and the arrows and center of the loop should space evenly horizontally.
 - Proposed: an arrow sits halfway between the middles of the points on either side (a loop's crossing, a dot, a line end), pushed back only to stay on visible line. An exit beside an open line stretches or shrinks, up to a factor of two, so its first arrow lines up with the nearest point or arrow of that line; the stretches between its points stay even.
+- Owner: add a comment box item. it should have a title and be scalable. it does not attach to anything.
+- Proposed: comments are a list of their own in the document (`notes`), never in loops or prefabs, drawn behind all loops. Title and text edited in place; text wraps and is clipped. Resized by the corner and the right and lower edges, with a minimum size. They take a color only. Selected with loops, they move, copy and delete together; a loop drag leaves them. File version 7, clip versions 12 and 13.
 - Owner: the first start should also show the splash screen.
 - Proposed: with nothing stored, the tool starts on the empty canvas and its splash.
 - Owner: New should (show) the splash screen, but remove the circle and new line buttons and instead add a Basic Scene button which will be this scene.

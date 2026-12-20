@@ -30,6 +30,8 @@
   const canvas = Loops.canvas = { view: { x: 0, y: 0, z: 1 }, scene: null };
 
   let request = 0, lastTime = 0, flight = null, press = null, drag = null, area = null, hover = null, spaceDown = false;
+  // A comment being moved or resized, see beginNoteDrag().
+  let noteDrag = null;
 
   canvas.size = () => ({ w: svg.clientWidth || 1, h: svg.clientHeight || 1 });
   // The app moves the focus here after most actions. Only focus that arrives
@@ -41,7 +43,7 @@
   svg.addEventListener('blur', () => svg.classList.remove('quiet'));
   canvas.center = () => ({ x: canvas.view.x, y: canvas.view.y });
   canvas.kick = () => { if (!request) request = requestAnimationFrame(frame); };
-  Object.defineProperty(canvas, 'dragging', { get: () => !!drag || !!area });
+  Object.defineProperty(canvas, 'dragging', { get: () => !!drag || !!area || !!noteDrag });
 
   // ----------------------------------------------------------------- frame
 
@@ -64,15 +66,21 @@
       dt, held: nested ? drag.ids : null, steady: drag && !nested ? drag.ids : null
     });
     const chosen = drag ? [] : area ? caught() : app.selectedPaths();
+    const notes = drag ? [] : area ? caughtNotes() : app.selectedNotes();
     const line = s && s.type === 'line' ? s : s && s.type === 'loop' && s.line;
     const showHover = !drag && !press && !area && hover;
     renderer.draw(scene, size, {
       selected: new Set(chosen.map(p => p.join('/'))),
+      notes: new Set(notes),
+      // The handle that resizes a comment, while one alone is selected.
+      handles: !area && !noteDrag && notes.length === 1 && !chosen.length,
+      editingNote: Loops.noteEditor.key,
+      hoverNote: showHover && hover.note ? hover.note : null,
       area: area && area.points.length > 1 ? outline() : null,
       line: line && !drag ? line.path.join('/') + ':' + line.key : null,
       hover: showHover && hover.stretch ? hover.stretch.id : null,
       // What a click would select, unless the click edits a label.
-      hoverLoop: showHover && !hover.label ? hover.rec.key : null,
+      hoverLoop: showHover && hover.rec && !hover.label ? hover.rec.key : null,
       linked: drag || area ? null : s && s.type === 'prefab' ? s.id : s && s.type === 'loop' && here.loop.prefab,
       target: drag ? (drag.over || (drag.parentPath && !drag.zone && drag.parentPath.join('/'))) : null,
       editing: Loops.editor.key,
@@ -81,6 +89,7 @@
       } : null
     });
     Loops.editor.position(scene);
+    Loops.noteEditor.position(scene);
   }
 
   // ------------------------------------------------------------------ view
@@ -117,8 +126,9 @@
   };
 
   function viewOfAll(doc) {
-    if (!doc.roots.length) return { x: 0, y: 0, z: 1 };
-    const size = canvas.size(), all = doc.roots.map(root => layout.rootBounds(doc, root));
+    const notes = M.notesOf(doc).map(n => ({ left: n.x - 20, right: n.x + n.w + 20, top: n.y - 20, bottom: n.y + n.h + 20 }));
+    if (!doc.roots.length && !notes.length) return { x: 0, y: 0, z: 1 };
+    const size = canvas.size(), all = doc.roots.map(root => layout.rootBounds(doc, root)).concat(notes);
     const left = Math.min(...all.map(b => b.left)), right = Math.max(...all.map(b => b.right));
     const top = Math.min(...all.map(b => b.top)), bottom = Math.max(...all.map(b => b.bottom));
     const z = Math.min(size.w / (right - left + 60), (size.h - BAR) / (bottom - top + 60), 1.6);
@@ -228,7 +238,29 @@
    *   null
    * Free-standing loops drawn later lie on top.
    */
-  function hitTest(p) {
+  //   { note, edge }           a comment, which lies below all loops; `edge`
+  //                            is 'e', 's' or 'se' near the right or lower
+  //                            edge of a selected one, which resizes it
+  const hitTest = p => hitLoop(p) || hitNote(p);
+
+  // How many pixels around the edge of a selected comment grab it to resize.
+  const EDGE = 6;
+
+  function hitNote(p) {
+    const notes = (canvas.scene && canvas.scene.notes) || [], chosen = app.selectedNotes();
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const { key, x, y, w, h } = notes[i], sizable = chosen.includes(key) && !app.selectedPaths().length;
+      const reach = sizable ? EDGE : 0;
+      if (p[0] < x || p[1] < y || p[0] > x + w + reach || p[1] > y + h + reach) continue;
+      if (!sizable) return { note: key, edge: null };
+      // The corner handle is larger than the edges, so that it is easy to hit.
+      const right = p[0] > x + w - EDGE, bottom = p[1] > y + h - EDGE, corner = p[0] > x + w - 14 && p[1] > y + h - 14;
+      return { note: key, edge: corner || (right && bottom) ? 'se' : right ? 'e' : bottom ? 's' : null };
+    }
+    return null;
+  }
+
+  function hitLoop(p) {
     const scene = canvas.scene;
     if (!scene) return null;
     const box = renderer.boxes.find(b => p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h);
@@ -275,7 +307,9 @@
   // A click on a line selects its loop and marks the stretch, so that Enter or
   // a double click labels it. A click on a label edits it, as before.
   function clickOn(hit) {
-    if (hit && hit.label) {
+    if (hit && hit.note) {
+      app.selectNote(hit.note);
+    } else if (hit && hit.label) {
       app.select(lineOf(hit.stretch));
       Loops.editor.open(app.selection);
     } else if (hit && hit.stretch) {
@@ -297,6 +331,78 @@
     // A checkpoint is a solid dot, which is easy to see even when it is small.
     const shape = outline(), found = canvas.scene.loops.filter(rec => (rec.point ? 2 * rec.r : rec.r) >= CATCH && layout.encloses(shape, rec));
     return area.base.concat(found.map(rec => rec.path));
+  }
+
+  // The comments that lie completely inside the outline.
+  function caughtNotes() {
+    const shape = outline(), within = q => shape.reduce((is, a, i) => {
+      const b = shape[(i + 1) % shape.length];
+      return (a[1] > q[1]) !== (b[1] > q[1]) && q[0] < a[0] + (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) ? !is : is;
+    }, false);
+    const found = canvas.scene.notes.filter(({ x, y, w, h }) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].every(within));
+    return [...new Set(area.baseNotes.concat(found.map(one => one.key)))];
+  }
+
+  /*
+   * Moving or resizing comments. Like a drag of loops, it shows a preview made
+   * from the document as it was at the start, and dropping commits it.
+   *   base     the document at the start, with a new comment already in it
+   *   start    the pointer then, on the canvas
+   *   ids      the comments that move: the one at the pointer, and the others
+   *            that are selected with it
+   *   roots    free-standing loops selected with them, which move along
+   *   edge     'e', 's' or 'se' when resizing the comment `ids[0]`
+   *   fresh    a comment dragged from the library, not in the document yet
+   */
+  function beginNoteDrag(id, edge, event, fresh) {
+    const base = fresh ? M.addNotes(app.doc, [fresh]) : app.doc, chosen = app.selectedNotes().includes(id);
+    const roots = chosen && !edge ? M.topLoops(app.doc, app.selectedPaths()).filter(path => path.length === 1).map(path => path[0]) : [];
+    flight = null;
+    noteDrag = {
+      base, start: layout.toWorld(canvas.view, canvas.size(), fresh ? pointOf(event) : press.start),
+      ids: fresh ? [fresh.id] : chosen && !edge ? app.selectedNotes() : [id], roots, edge, fresh: !!fresh, chosen, zone: null
+    };
+    svg.classList.add('grab');
+    moveNotes(event);
+  }
+
+  function moveNotes(event) {
+    const { base, start, ids, roots, edge } = noteDrag, w = layout.toWorld(canvas.view, canvas.size(), pointOf(event));
+    const dx = w[0] - start[0], dy = w[1] - start[1];
+    noteDrag.zone = zoneAt([event.clientX, event.clientY]);
+    if (edge) {
+      const note = M.findNote(base, ids[0]);
+      app.preview = M.setNote(base, note.id, { w: edge === 's' ? note.w : note.w + dx, h: edge === 'e' ? note.h : note.h + dy });
+    } else {
+      app.preview = roots.reduce((doc, id) => {
+        const root = M.findRoot(doc, id);
+        return M.setRoot(doc, id, { x: root.x + dx, y: root.y + dy });
+      }, M.moveNotes(base, ids, dx, dy));
+    }
+    canvas.kick();
+  }
+
+  // Comments dropped outside the canvas stay where they were, and a new one
+  // is not added. Prefabs hold loops only, so the library takes no comment.
+  // One that was not selected is selected after it moved; a selection that
+  // moved stays as it was.
+  function dropNotes() {
+    const { ids, fresh, chosen, zone } = noteDrag, done = app.preview;
+    endNoteDrag();
+    if (zone) {
+      if (zone === 'library' && !fresh) app.toast('A comment cannot be part of a prefab. Prefabs hold loops only.');
+      app.changed();
+      return;
+    }
+    app.commit(done || app.doc, chosen ? app.selection : { type: 'notes', ids: [ids[0]] });
+    if (fresh) Loops.noteEditor.open(ids[0]);
+  }
+
+  function endNoteDrag() {
+    noteDrag = null;
+    app.preview = null;
+    svg.classList.remove('grab');
+    canvas.kick();
   }
 
   // -------------------------------------------------------------- dragging
@@ -656,6 +762,7 @@
 
   canvas.cancelDrag = () => {
     if (area) { press = null; endArea(); return true; }
+    if (noteDrag) { press = null; endNoteDrag(); return true; }
     if (!drag) return false;
     press = null;
     endDrag();
@@ -667,7 +774,17 @@
   canvas.pressNew = (event, make, open, click) => {
     if (event.button || press) return;
     Loops.editor.commit();
+    Loops.noteEditor.commit();
     press = { id: event.pointerId, client: [event.clientX, event.clientY], make, open, click };
+  };
+
+  // The same for a comment: `make` gives it, and dragging it holds it by its
+  // middle.
+  canvas.pressNote = (event, make, click) => {
+    if (event.button || press) return;
+    Loops.editor.commit();
+    Loops.noteEditor.commit();
+    press = { id: event.pointerId, client: [event.clientX, event.clientY], makeNote: make, click };
   };
 
   // --------------------------------------------------------------- pointer
@@ -690,6 +807,7 @@
       press = null;
       svg.classList.remove('pan');
       if (drag) endDrag();
+      if (noteDrag) endNoteDrag();
       endArea();
       app.changed();
     }
@@ -732,11 +850,12 @@
     if (press || event.button === 2) return;
     event.preventDefault();
     Loops.editor.commit();
+    Loops.noteEditor.commit();
     canvas.focus();
     const start = pointOf(event), hit = hitTest(start), size = canvas.size();
     // A loop larger than the window cannot sensibly be dragged, so there the
     // pointer moves the view instead.
-    const huge = hit && (hit.rec.flat ? hit.rec.rim.L > 1.6 * size.w : hit.rec.r > 0.55 * Math.min(size.w, size.h));
+    const huge = hit && hit.rec && (hit.rec.flat ? hit.rec.rim.L > 1.6 * size.w : hit.rec.r > 0.55 * Math.min(size.w, size.h));
     // With a key held down, the pointer selects, also on top of a loop. Zoomed in,
     // there may be no empty canvas left to start from.
     const mode = event.button || spaceDown ? null : event.shiftKey ? 'marquee' : event[lassoKey] ? 'lasso' : null;
@@ -752,12 +871,14 @@
     if (!press) {
       // The pointer is often over a drawn line or area, which is inside the canvas.
       const next = svg.contains(event.target) ? hitTest(pointOf(event)) : null;
-      const id = hit => hit && hit.rec.key + (hit.stretch ? '|' + hit.stretch.id : '') + (hit.label ? '|label' : '');
+      const id = hit => hit && (hit.note ? 'note|' + hit.note + '|' + hit.edge : hit.rec.key + (hit.stretch ? '|' + hit.stretch.id : '') + (hit.label ? '|label' : ''));
       if (id(next) !== id(hover)) {
         hover = next;
         // Only a label promises typing; lines and loops are selected.
+        const edge = next && next.note && next.edge;
         svg.classList.toggle('text', !!(next && next.label));
-        svg.classList.toggle('over', !!(next && !next.label));
+        svg.classList.toggle('over', !!(next && !next.label && !edge));
+        ['se', 'e', 's'].forEach(one => svg.classList.toggle('resize-' + one, edge === one));
         canvas.kick();
       }
       return;
@@ -767,14 +888,17 @@
     if (!press.moved) {
       if (Math.hypot(dx, dy) < 5) return;
       press.moved = true;
-      if (press.make) beginDrag(press.make(), null, event, press.open);
+      if (press.makeNote) beginNoteDrag(null, null, event, press.makeNote(layout.toWorld(canvas.view, canvas.size(), pointOf(event))));
+      else if (press.make) beginDrag(press.make(), null, event, press.open);
       else if (press.mode) {
-        area = { kind: press.mode, points: [press.start], base: app.selectedPaths() };
+        area = { kind: press.mode, points: [press.start], base: app.selectedPaths(), baseNotes: app.selectedNotes() };
         svg.classList.add('mark');
         app.changed();
       } else if (press.pan) svg.classList.add('pan');
+      else if (press.hit.note) beginNoteDrag(press.hit.note, press.hit.edge, event);
       else beginDrag(press.hit.rec.loop, press.hit.rec.path, event);
     }
+    if (noteDrag) { moveNotes(event); return; }
     if (area) {
       const p = pointOf(event), last = area.points[area.points.length - 1];
       if (area.kind === 'marquee') area.points[1] = p;
@@ -798,15 +922,18 @@
     const done = press;
     press = null;
     svg.classList.remove('pan');
-    if (drag) {
+    if (noteDrag) {
+      dropNotes();
+    } else if (drag) {
       drag.client = [event.clientX, event.clientY];
       drop();
     } else if (area) {
-      const paths = caught();
+      const paths = caught(), notes = caughtNotes();
       endArea();
-      app.selectLoops(paths);
+      app.selectItems(paths, notes);
     } else if (done.mode) {
-      if (!done.moved && done.hit) app.toggleLoop(done.hit.rec.path);
+      if (!done.moved && done.hit && done.hit.note) app.toggleNote(done.hit.note);
+      else if (!done.moved && done.hit) app.toggleLoop(done.hit.rec.path);
     } else if (done.click) {
       done.click();
     } else if (!done.moved && !done.make && event.button === 0) {
@@ -821,6 +948,7 @@
     press = null;
     svg.classList.remove('pan');
     if (drag) endDrag();
+    if (noteDrag) endNoteDrag();
     endArea();
     app.changed();
   });
@@ -829,7 +957,10 @@
     // Two quick clicks with a key held down select, like one.
     if (event.shiftKey || event[lassoKey]) return;
     const p = pointOf(event), hit = hitTest(p);
-    if (hit && hit.stretch) {
+    if (hit && hit.note) {
+      app.selectNote(hit.note);
+      Loops.noteEditor.open(hit.note);
+    } else if (hit && hit.stretch) {
       // The first click selected the loop and marked the line; the second one
       // labels the line.
       app.select(lineOf(hit.stretch));

@@ -189,13 +189,13 @@
     equal(back.view, { x: 1, y: 2, z: 3 });
     const data = JSON.parse(text);
     // The example has a checkpoint on its own, which needs the current version.
-    equal([data.format, data.version], ['loop-tool', M.VERSION]);
+    equal([data.format, data.version], ['loop-tool', 6]);
   });
 
   test('damaged and newer files are refused', () => {
     throws(() => M.parse('not json'), 'not a loop workspace');
     throws(() => M.parse('{}'), 'not a loop workspace');
-    throws(() => M.parse('{"format":"loop-tool","version":7,"roots":[],"prefabs":[]}'), 'newer version');
+    throws(() => M.parse('{"format":"loop-tool","version":8,"roots":[],"prefabs":[]}'), 'newer version');
     throws(() => M.parse('{"format":"loop-tool","version":1}'), 'no loops');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[{"loop":{"id":"a","prefab":"x"}}],"prefabs":[]}'), 'missing');
     throws(() => M.parse('{"format":"loop-tool","version":1,"roots":[],"prefabs":[{"id":"p","kids":[{"id":"a","prefab":"p"}]}]}'), 'contains itself');
@@ -773,7 +773,7 @@
     // Version 2 files and clips have no checkpoints and still open.
     ok(M.parse(JSON.stringify({ format: 'loop-tool', version: 2, prefabs: [], roots: [{ loop: { id: 'A', kids: [{ id: 'B' }] } }] })).doc);
     ok(M.parseClip('{"format":"loop-tool-clip","version":2,"open":false,"loop":{"id":"x","label":"X","kids":[]},"prefabs":[]}'));
-    equal(M.parseClip('{"format":"loop-tool-clip","version":12,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
+    equal(M.parseClip('{"format":"loop-tool-clip","version":14,"open":false,"loop":{"id":"x","kids":[]},"prefabs":[]}'), null);
   });
 
   test('fills: more colors, patterns and gradients are saved, copied and shared by prefabs', () => {
@@ -1125,7 +1125,7 @@
     ok(M.isAlone(doc, M.findLoop(doc, 'p').loop));
     throws(() => M.insert(doc, loop('x'), { parent: 'p' }), 'no exits');
     const saved = M.serialize(doc);
-    equal(JSON.parse(saved).version, M.VERSION, 'older versions would make it a loop');
+    equal(JSON.parse(saved).version, 6, 'older versions would make it a loop');
     ok(M.isCheckpoint(M.parse(saved).doc.roots[0].loop), 'read back as a checkpoint');
     const started = M.startLine(doc, 'p', M.findLoop(doc, 'A').loop, false, { x: 100 + L.LINE / 2, y: 50 });
     equal(started.roots.length, 1);
@@ -1151,6 +1151,48 @@
     arrows.forEach((x, i) => ok(Math.abs(x - (xs[i] + xs[i + 1]) / 2) < 1e-6, 'arrow ' + i + ' at ' + x + ', not halfway between ' + xs[i] + ' and ' + xs[i + 1]));
     const exit = scene.loops.find(r => r.exit), end = scene.loops.find(r => r.loop.label === 'End');
     ok(Math.abs(exit.arrows[0].at.p[0] - line.rim.at(end.q).p[0]) < 1e-6, 'the exit\'s arrow is straight below End');
+  });
+
+  test('comments save, load, copy, paste and undo, and older files still open', () => {
+    const note = M.createNote({ x: 10, y: 20, w: 300, h: 160, title: 'Pacing', text: 'Keep the first loop short.\nTest it.', color: 'yellow' });
+    let doc = M.addNotes(M.startDoc(), [note]);
+    const file = M.serialize(doc), read = M.parse(file).doc;
+    equal(JSON.parse(file).version, 7, 'a file with comments is version 7');
+    equal(read.notes, [note], 'the comment comes back as it was');
+    equal(M.serialize(read), file, 'saving again writes the same file');
+    equal(JSON.parse(M.serialize(M.startDoc())).notes, undefined, 'a file without comments has no list of them');
+    ok(JSON.parse(M.serialize(M.startDoc())).version < 7, 'and keeps its older version');
+    // A file from before comments opens with none.
+    const old = JSON.parse(M.serialize(M.startDoc()));
+    equal(M.parse(JSON.stringify(old)).doc.notes, []);
+    // Damaged comments are repaired or dropped, and never get too small.
+    const hand = Object.assign({}, old, { version: 7, notes: [null, { title: 5, w: 3, h: 'x', color: 'nope' }] });
+    const fixed = M.parse(JSON.stringify(hand)).doc.notes;
+    equal(fixed.length, 1);
+    equal([fixed[0].title, fixed[0].w, fixed[0].h, fixed[0].color], ['', M.NOTE_MIN.w, M.NOTE_SIZE.h, '']);
+    // A clip with a comment is a group, and pasting gives a fresh copy.
+    const line = doc.roots[0].loop.id, clip = M.copyGroup(doc, [line], [note.id]);
+    const parsed = M.parseClip(JSON.stringify(clip));
+    equal(parsed.version, 13, 'a clip with comments has the highest version');
+    equal(parsed.notes, [note]);
+    const only = M.parseClip(JSON.stringify(M.copyGroup(doc, [], [note.id])));
+    ok(only && only.loops.length === 0 && only.notes.length === 1, 'comments alone can be copied');
+    const { notes } = M.unpackClip(doc, parsed);
+    ok(notes.length === 1 && notes[0].id !== note.id && notes[0].title === 'Pacing', 'a pasted comment is a fresh copy');
+    // Edits, moves and resizes are steps of undo; the size has a minimum.
+    const history = new M.History(doc);
+    history.commit(M.moveNotes(history.doc, [note.id], 5, -5));
+    history.commit(M.setNote(history.doc, note.id, { w: 10, h: 400 }));
+    history.commit(M.setNote(history.doc, note.id, { title: 'Flow' }));
+    equal(M.findNote(history.doc, note.id), Object.assign({}, note, { x: 15, y: 15, w: M.NOTE_MIN.w, h: 400, title: 'Flow' }));
+    history.undo();
+    history.undo();
+    equal(M.findNote(history.doc, note.id), Object.assign({}, note, { x: 15, y: 15 }));
+    ok(M.setNote(doc, note.id, { title: 'Pacing' }) === doc, 'an edit without effect is no step');
+    // Removing and moving loops leaves comments alone.
+    doc = M.remove(doc, line);
+    equal(M.notesOf(doc), [note]);
+    equal(M.notesOf(M.removeNotes(doc, [note.id])), []);
   });
 
   const failed = results.filter(r => !r.ok);

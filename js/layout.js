@@ -1210,6 +1210,12 @@
       if (!root.open && rim.r >= TINY) rec.fill = clipArea(outline, size);
       cutExits(group);
     });
+    // Comments are boxes on the screen, in the order of the document: later
+    // ones lie on top.
+    scene.notes = M.notesOf(doc).map(note => {
+      const [x, y] = toScreen(view, size, note.x, note.y);
+      return { note, key: note.id, x, y, w: note.w * view.z, h: note.h * view.z, z: view.z };
+    });
     if (motion) { motion.end(); scene.moving = motion.moving; }
     return scene;
   }

@@ -25,17 +25,21 @@
   // loops, version 4 the newer colors, patterns and gradients, which they would
   // drop, version 5 exit lines, which they would lose with their content, and
   // version 6 the direction of lines and lines that go on past a checkpoint,
-  // which they would draw differently. A file gets the lowest version that can
-  // hold it, so that older copies can still open what they can show.
-  const VERSION = 6;
-  const FILES = [2, 3, 4, 5, 6];
+  // which they would draw differently, and version 7 comments, which they
+  // would lose. A file gets the lowest version that can hold it, so that older
+  // copies can still open what they can show.
+  const VERSION = 7;
+  const FILES = [2, 3, 4, 5, 6, 7];
   // Clips have versions of their own. A clip with several loops has a higher
   // version, so that older copies of the app refuse it instead of pasting only
   // a part. Versions 1 and 2 are single loops and 3 is a group, all plain; 4
   // and 5 are the same with checkpoints, 6 and 7 with the newer fills, 8 and 9
-  // with exit lines, and 10 and 11 with directions.
-  const CLIP_ONES = [2, 4, 6, 8, 10];
-  const CLIP_GROUPS = [3, 5, 7, 9, 11];
+  // with exit lines, 10 and 11 with directions, and 12 and 13 with comments.
+  // A clip with comments is always a group.
+  const CLIP_ONES = [2, 4, 6, 8, 10, 12];
+  const CLIP_GROUPS = [3, 5, 7, 9, 11, 13];
+  // What comments need of the content: the level of `needs` below.
+  const NOTES = 5;
   // The ways an open line can run. Without one, a line on the canvas runs to
   // the right and an exit runs along the line it leaves, or to the right of a
   // circle.
@@ -50,7 +54,57 @@
   }
 
   function createDoc() {
-    return { roots: [], prefabs: [] };
+    return { roots: [], prefabs: [], notes: [] };
+  }
+
+  // ------------------------------------------------------------- comments
+
+  /*
+   * A comment is a box of text on the canvas: a title and a text below it.
+   * It belongs to no loop, so nothing in the diagram moves it, and it never
+   * goes into a loop or a prefab. x, y is its upper left corner and w, h its
+   * size, all in canvas units.
+   */
+  const NOTE_MIN = { w: 100, h: 50 };
+  const NOTE_SIZE = { w: 220, h: 140 };
+
+  function createNote(props) {
+    return Object.assign({ id: newId('n'), x: 0, y: 0, w: NOTE_SIZE.w, h: NOTE_SIZE.h, title: '', text: '', color: '' }, props);
+  }
+
+  // Documents from before comments have none.
+  const notesOf = doc => doc.notes || [];
+  const findNote = (doc, id) => notesOf(doc).find(note => note.id === id) || null;
+  const withNotes = (doc, notes) => Object.assign({}, doc, { notes });
+
+  function addNotes(doc, notes) {
+    return notes.length ? withNotes(doc, notesOf(doc).concat(notes)) : doc;
+  }
+
+  // Changes the comments with these IDs. `change` returns the patch for one.
+  // The size never goes below the least that still shows a title.
+  function changeNotes(doc, ids, change) {
+    const wanted = new Set(ids);
+    let changed = false;
+    const notes = notesOf(doc).map(note => {
+      if (!wanted.has(note.id)) return note;
+      const patch = Object.assign({}, change(note));
+      if ('w' in patch) patch.w = Math.max(NOTE_MIN.w, patch.w);
+      if ('h' in patch) patch.h = Math.max(NOTE_MIN.h, patch.h);
+      if (!changes(note, patch)) return note;
+      changed = true;
+      return Object.assign({}, note, patch);
+    });
+    return changed ? withNotes(doc, notes) : doc;
+  }
+
+  const setNote = (doc, id, patch) => changeNotes(doc, [id], () => patch);
+  const setNotes = (doc, ids, patch) => changeNotes(doc, ids, () => patch);
+  const moveNotes = (doc, ids, dx, dy) => (dx || dy ? changeNotes(doc, ids, note => ({ x: note.x + dx, y: note.y + dy })) : doc);
+
+  function removeNotes(doc, ids) {
+    const gone = new Set(ids), notes = notesOf(doc).filter(note => !gone.has(note.id));
+    return notes.length < notesOf(doc).length ? withNotes(doc, notes) : doc;
   }
 
   function createLoop(props) {
@@ -695,11 +749,14 @@
 
   // Free-standing loops also keep their position, and with it the distances
   // between them.
-  function copyGroup(doc, ids) {
-    if (ids.length === 1) return copyLoop(doc, ids[0]);
+  // Comments, given by their IDs, come along with their place.
+  function copyGroup(doc, ids, noteIds) {
+    const notes = (noteIds || []).map(id => findNote(doc, id)).filter(Boolean);
+    if (ids.length === 1 && !notes.length) return copyLoop(doc, ids[0]);
     const loops = lift(doc, ids), prefabs = [...prefabsIn(doc, loops)].map(id => findPrefab(doc, id));
     return {
-      format: CLIP_FORMAT, version: CLIP_GROUPS[needs(loops, prefabs)], prefabs,
+      format: CLIP_FORMAT, version: CLIP_GROUPS[Math.max(needs(loops, prefabs), notes.length ? NOTES : 0)], prefabs,
+      notes,
       loops: loops.map(loop => {
         const root = findRoot(doc, loop.id);
         return Object.assign({ loop, open: opensFree(doc, loop) }, root ? { x: root.x, y: root.y } : null);
@@ -712,13 +769,14 @@
    * the copied loops, ready to be inserted. `loop` is the first of them. A prefab that still exists is used
    * as it is now, so a pasted placement is linked like any other.
    */
+  // Comments come back as fresh copies in `notes`, still at their old place.
   function unpackClip(doc, clip) {
     const items = (clip.loops || [{ loop: clip.loop, open: clip.open }]).map(item => Object.assign({}, item, { loop: cloneFresh(item.loop) }));
     const missing = clip.prefabs.filter(p => !findPrefab(doc, p.id))
       .map(p => Object.assign({}, p, { kids: p.kids.map(cloneFresh) }));
     return {
       doc: missing.length ? Object.assign({}, doc, { prefabs: doc.prefabs.concat(missing) }) : doc,
-      items, loop: items[0].loop
+      items, loop: items.length ? items[0].loop : null, notes: (clip.notes || []).map(note => Object.assign({}, note, { id: newId('n') }))
     };
   }
 
@@ -739,8 +797,8 @@
   }
 
   function parseGroup(data) {
-    if (!data.loops.length) return null;
-    const doc = readContent({ roots: data.loops, prefabs: data.prefabs }, true);
+    if (!Array.isArray(data.loops) || (!data.loops.length && !(Array.isArray(data.notes) && data.notes.length))) return null;
+    const doc = readContent({ roots: data.loops, prefabs: data.prefabs, notes: data.notes }, true);
     const loops = doc.roots.map(({ loop, open }, i) => {
       const { x, y, loop: raw } = data.loops[i], point = isCheckpoint(loop);
       return Object.assign({ loop: Object.assign({}, loop, { inside: raw.inside === true && !point, fork: raw.fork === true && !point }), open },
@@ -750,15 +808,19 @@
       const before = i ? loops[i - 1].loop : null;
       if (loop.fork && !(before && !before.fork && !isCheckpoint(before) && before.inside !== loop.inside)) loop.fork = false;
     });
-    return { format: CLIP_FORMAT, version: CLIP_GROUPS[needs(loops.map(item => item.loop), doc.prefabs)], loops, prefabs: doc.prefabs };
+    const level = Math.max(needs(loops.map(item => item.loop), doc.prefabs), doc.notes.length ? NOTES : 0);
+    return { format: CLIP_FORMAT, version: CLIP_GROUPS[level], loops, prefabs: doc.prefabs, notes: doc.notes };
   }
 
   // ----------------------------------------------------------------- files
 
   function serialize(doc, view) {
     // Older versions turn a checkpoint on its own into a loop.
-    const version = FILES[Math.max(needs(doc.roots.map(root => root.loop), doc.prefabs), doc.roots.some(root => isCheckpoint(root.loop)) ? 4 : 0)];
+    const notes = notesOf(doc);
+    const version = FILES[Math.max(needs(doc.roots.map(root => root.loop), doc.prefabs), doc.roots.some(root => isCheckpoint(root.loop)) ? 4 : 0, notes.length ? NOTES : 0)];
     const data = { format: FILE_FORMAT, version, roots: doc.roots, prefabs: doc.prefabs };
+    // Without comments, the file is the same as before there were any.
+    if (notes.length) data.notes = notes;
     if (view) data.view = { x: view.x, y: view.y, z: view.z };
     return JSON.stringify(data, null, 1);
   }
@@ -837,7 +899,14 @@
     prefabs.forEach(p => {
       if (prefabsIn(null, p.kids, id => byId.get(id)).has(p.id)) throw new Error('A prefab in the file contains itself.');
     });
-    return { roots, prefabs };
+    // Comments are optional, and a damaged one is dropped rather than
+    // refusing the whole file.
+    const notes = (Array.isArray(data.notes) ? data.notes : []).filter(raw => raw && typeof raw === 'object').map(raw => createNote({
+      id: claim(raw.id, 'n'), x: number(raw.x), y: number(raw.y),
+      w: Math.max(NOTE_MIN.w, Number.isFinite(raw.w) ? raw.w : NOTE_SIZE.w), h: Math.max(NOTE_MIN.h, Number.isFinite(raw.h) ? raw.h : NOTE_SIZE.h),
+      title: text(raw.title), text: text(raw.text), color: readColor(raw.color)
+    }));
+    return { roots, prefabs, notes };
   }
 
   function parse(source) {
@@ -971,6 +1040,7 @@
     pointsOf, partnerOf, without, holderOf, hasLine, flipSide, nextToPair, pairWithNext, splitPair,
     canInsert, canMove, createPrefab, makeIndependent, deletePrefab, prefabUsage,
     topLoops, insertGroup, removeGroup, moveGroup, canMoveGroup, lift, copyGroup,
-    copyLoop, unpackClip, parseClip, serialize, parse
+    copyLoop, unpackClip, parseClip, serialize, parse,
+    NOTE_MIN, NOTE_SIZE, createNote, notesOf, findNote, addNotes, setNote, setNotes, moveNotes, removeNotes
   };
 })(window);

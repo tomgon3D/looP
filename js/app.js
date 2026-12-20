@@ -18,7 +18,9 @@
      *   { type: 'loop', path, line }  line, if given: { path, key } of a
      *                                 stretch on this loop's rim that was
      *                                 clicked, which Enter labels
-     *   { type: 'loops', paths }      several loops
+     *   { type: 'loops', paths }      several loops; with `notes`, the IDs
+     *                                 of comments selected with them
+     *   { type: 'notes', ids }        comments only
      *   { type: 'line', path, key }   key 'after': the line after the loop at
      *                                 path; 'lead': the first line inside it
      *   { type: 'prefab', id }        a prefab chosen in the library
@@ -45,8 +47,11 @@
 
   // ------------------------------------------------------------- selection
 
-  const selectionOf = paths => {
-    const unique = [...new Map(paths.map(path => [path.join('/'), path])).values()];
+  // Comments selected with loops make it a selection of several things, even
+  // with one loop, so that whatever acts on one loop alone leaves them be.
+  const selectionOf = (paths, notes) => {
+    const unique = [...new Map(paths.map(path => [path.join('/'), path])).values()], ids = [...new Set(notes || [])];
+    if (ids.length) return unique.length ? { type: 'loops', paths: unique, notes: ids } : { type: 'notes', ids };
     return unique.length > 1 ? { type: 'loops', paths: unique } : unique.length ? { type: 'loop', path: unique[0] } : null;
   };
 
@@ -54,7 +59,9 @@
   function validSelection(selection) {
     if (!selection) return null;
     if (selection.type === 'prefab') return M.findPrefab(app.doc, selection.id) ? selection : null;
-    if (selection.type === 'loops') return selectionOf(selection.paths.filter(path => M.resolvePath(app.doc, path)));
+    const notes = (selection.type === 'notes' ? selection.ids : selection.notes || []).filter(id => M.findNote(app.doc, id));
+    if (selection.type === 'notes') return selectionOf([], notes);
+    if (selection.type === 'loops') return selectionOf(selection.paths.filter(path => M.resolvePath(app.doc, path)), notes);
     if (M.resolvePath(app.doc, selection.path)) {
       // A line can disappear while its loops stay, for example in a new branch.
       if (selection.type === 'line' && !M.hasLine(app.doc, selection.path, selection.key)) return { type: 'loop', path: selection.path };
@@ -91,6 +98,17 @@
     return s && s.type === 'loops' ? s.paths : s && s.type === 'loop' ? [s.path] : [];
   };
   app.selectLoops = paths => app.select(selectionOf(paths));
+  // The IDs of the selected comments.
+  app.selectedNotes = () => {
+    const s = app.selection;
+    return s && s.type === 'notes' ? s.ids : s && s.type === 'loops' && s.notes ? s.notes : [];
+  };
+  app.selectItems = (paths, notes) => app.select(selectionOf(paths, notes));
+  app.selectNote = id => app.select(selectionOf([], [id]));
+  app.toggleNote = id => {
+    const notes = app.selectedNotes(), rest = notes.filter(one => one !== id);
+    app.selectItems(app.selectedPaths(), rest.length < notes.length ? rest : notes.concat(id));
+  };
   app.toggleLoop = path => {
     const key = path.join('/'), paths = app.selectedPaths(), rest = paths.filter(p => p.join('/') !== key);
     app.selectLoops(rest.length < paths.length ? rest : paths.concat([path]));
@@ -197,25 +215,32 @@
 
   // Places one or more loops, each given as { loop, open } and, if it has one,
   // a position. On the canvas, a group keeps its distances.
-  function place(doc, items, beside) {
+  // Comments in `notes` are added in the same step, already in their place.
+  function place(doc, items, beside, notes) {
+    const extra = notes || [], ids = extra.map(note => note.id), withNotes = next => M.addNotes(next, extra);
+    if (!items.length) {
+      if (!extra.length) return null;
+      app.commit(withNotes(doc), selectionOf([], ids));
+      return [];
+    }
     const { target, near, parentPath } = targetFor(doc, beside), paths = items.map(({ loop }) => (parentPath || []).concat(loop.id));
     if (!target && items.some(({ loop }) => M.isCheckpoint(loop) && loop.kids.length)) { app.toast(M.CHECKPOINT_FREE + '. Select a loop or a line first.'); return null; }
     if (target && M.isCheckpoint(M.findBody(doc, target.parent)) && items.some(({ loop }) => M.isCheckpoint(loop))) { app.toast(M.EXIT_POINT + '. Select the exit itself to add one on it.'); return null; }
     if (target) {
       if (!items.every(({ loop }) => M.canInsert(doc, loop, target.parent))) { app.toast(app.SELF + '.'); return null; }
-      app.commit(M.insertGroup(doc, items.map(item => item.loop), target), selectionOf(paths));
+      app.commit(withNotes(M.insertGroup(doc, items.map(item => item.loop), target)), selectionOf(paths, ids));
       Loops.canvas.reveal(paths[0]);
       return paths;
     }
     if (items.length === 1) {
       const [{ loop, open }] = items;
-      app.commit(M.insert(doc, loop, freeSpot(doc, loop, open, near)), selectionOf(paths));
+      app.commit(withNotes(M.insert(doc, loop, freeSpot(doc, loop, open, near))), selectionOf(paths, ids));
     } else {
       const group = app.spreadOut(doc, items), all = group.map(item => layout.rootBounds(doc, item));
       const box = { left: Math.min(...all.map(b => b.left)), right: Math.max(...all.map(b => b.right)), top: Math.min(...all.map(b => b.top)), bottom: Math.max(...all.map(b => b.bottom)) };
       const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
       const at = freePlace(doc, { left: box.left - x, right: box.right - x, top: box.top - y, bottom: box.bottom - y }, near);
-      app.commit(group.reduce((next, item) => M.insert(next, item.loop, { x: item.x + at.x - x, y: item.y + at.y - y, open: item.open }), doc), selectionOf(paths));
+      app.commit(withNotes(group.reduce((next, item) => M.insert(next, item.loop, { x: item.x + at.x - x, y: item.y + at.y - y, open: item.open }), doc)), selectionOf(paths, ids));
     }
     paths.forEach(path => Loops.canvas.reveal(path));
     return paths;
@@ -230,6 +255,32 @@
     Loops.canvas.reveal([loop.id]);
     Loops.editor.open(app.selection);
   };
+
+  // Adds a comment, centered at a point, or else near the middle of the view
+  // where it covers no loop, and opens it for typing.
+  app.addNote = at => {
+    const note = M.createNote(), half = { w: note.w / 2, h: note.h / 2 };
+    const center = at || freePlace(app.doc, { left: -half.w, right: half.w, top: -half.h, bottom: half.h }, Loops.canvas.center());
+    note.x = Math.round(center.x - half.w);
+    note.y = Math.round(center.y - half.h);
+    app.commit(M.addNotes(app.doc, [note]), selectionOf([], [note.id]));
+    Loops.noteEditor.open(note.id);
+  };
+
+  // Comments that are pasted or duplicated land a little away from where they
+  // were copied, so that the copies do not hide the originals. Pasted into a
+  // view that has moved on, they go to its middle.
+  function landNotes(doc, notes, shift) {
+    if (!notes.length) return notes;
+    const left = Math.min(...notes.map(n => n.x)), top = Math.min(...notes.map(n => n.y));
+    const right = Math.max(...notes.map(n => n.x + n.w)), bottom = Math.max(...notes.map(n => n.y + n.h));
+    const view = Loops.canvas.view, size = Loops.canvas.size(), half = { w: size.w / 2 / view.z, h: size.h / 2 / view.z };
+    const seen = left < view.x + half.w && right > view.x - half.w && top < view.y + half.h && bottom > view.y - half.h;
+    let dx = seen ? 0 : view.x - (left + right) / 2, dy = seen ? 0 : view.y - (top + bottom) / 2;
+    const taken = new Set(M.notesOf(doc).map(n => Math.round(n.x) + ',' + Math.round(n.y)));
+    while (shift && notes.some(n => taken.has(Math.round(n.x + dx) + ',' + Math.round(n.y + dy)))) { dx += 24; dy += 24; }
+    return notes.map(n => Object.assign({}, n, { x: n.x + dx, y: n.y + dy }));
+  }
 
   // Adds an empty sub-loop and asks for its name. Afterwards the parent is
   // selected again, so that several can be added in a row.
@@ -326,9 +377,9 @@
   // ------------------------------------------------------------- clipboard
 
   app.copy = () => {
-    const paths = topPaths();
-    if (!paths.length) return null;
-    app.clip = M.copyGroup(app.doc, paths.map(lastOf));
+    const paths = topPaths(), notes = app.selectedNotes();
+    if (!paths.length && !notes.length) return null;
+    app.clip = M.copyGroup(app.doc, paths.map(lastOf), notes);
     app.pasted = paths.length === 1 ? lastOf(paths[0]) : null;
     return JSON.stringify(app.clip);
   };
@@ -348,15 +399,15 @@
     const source = clip || app.clip;
     if (!source) { app.toast('There is no copied loop. To paste from another window, press Ctrl+V.'); return; }
     const here = selectedLoop();
-    const { doc, items, loop } = M.unpackClip(app.doc, source);
-    if (place(doc, items, !!here && here.loop.id === app.pasted)) app.pasted = items.length === 1 ? loop.id : null;
+    const { doc, items, loop, notes } = M.unpackClip(app.doc, source);
+    if (place(doc, items, !!here && here.loop.id === app.pasted, landNotes(doc, notes, true))) app.pasted = items.length === 1 ? loop.id : null;
   };
 
   app.duplicate = () => {
-    const paths = topPaths();
-    if (!paths.length) return;
-    const { doc, items } = M.unpackClip(app.doc, M.copyGroup(app.doc, paths.map(lastOf)));
-    place(doc, items, true);
+    const paths = topPaths(), ids = app.selectedNotes();
+    if (!paths.length && !ids.length) return;
+    const { doc, items, notes } = M.unpackClip(app.doc, M.copyGroup(app.doc, paths.map(lastOf), ids));
+    place(doc, items, true, landNotes(doc, notes, true));
   };
 
   // --------------------------------------------------------------- editing
@@ -366,10 +417,11 @@
     if (!s) return;
     if (s.type === 'prefab') { app.deletePrefab(s.id); return; }
     if (s.type === 'line') { app.commit(app.withLabel(app.doc, s, '')); return; }
+    if (s.type === 'notes') { app.commit(M.removeNotes(app.doc, s.ids), null); return; }
     if (severalSelected()) {
       // If they all have the same parent, it is selected next, like for one loop.
       const paths = topPaths(), above = paths[0].slice(0, -1), together = paths.every(path => path.slice(0, -1).join('/') === above.join('/'));
-      app.commit(M.removeGroup(app.doc, paths.map(lastOf)), together && above.length ? { type: 'loop', path: above } : null);
+      app.commit(M.removeNotes(M.removeGroup(app.doc, paths.map(lastOf)), app.selectedNotes()), together && above.length ? { type: 'loop', path: above } : null);
       return;
     }
     const gone = app.current().loop, exits = M.isCheckpoint(gone) ? gone.kids.length : 0;
@@ -395,12 +447,15 @@
 
   // `fill` holds any of color, pattern and gradient. All selected loops change
   // in one step of undo. Checkpoints take only the color.
+  // Comments take only the color.
   app.setFill = fill => {
-    const s = app.selection, here = selectedLoop();
+    const s = app.selection, here = selectedLoop(), notes = app.selectedNotes();
+    const noteFill = doc => ('color' in fill ? M.setNotes(doc, notes, { color: fill.color }) : doc);
     if (s && s.type === 'prefab') app.commit(M.setBody(app.doc, s.id, fill));
+    else if (s && s.type === 'notes') app.commit(noteFill(app.doc));
     // Setting the same fill twice changes nothing, so loops that share a body
     // need no special care.
-    else if (severalSelected()) app.commit(app.selectedBodies().reduce((doc, body) => M.setBody(doc, body.id, fill), app.doc));
+    else if (severalSelected()) app.commit(noteFill(app.selectedBodies().reduce((doc, body) => M.setBody(doc, body.id, fill), app.doc)));
     else if (here) app.commit(M.setBody(app.doc, here.body.id, fill));
   };
   app.setColor = color => app.setFill({ color });

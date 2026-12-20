@@ -14,23 +14,22 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Lines and color
 
 - Curves join without visible corners (position, direction and curvature match).
-- At the foot of a sub-loop, the way in passes below the way out, with an even gap of 0.8 line widths, except on loops under 12 pixels in radius; highlights do the same.
-- The color of a loop reaches its line everywhere, up to the crossings. At a branch, the area ends at the line of the outside loop. On a ring, it covers the whole disc and the areas between the ring and the crossings outside it. An open line takes it on its line, arrows, dots and name.
+- At a sub-loop's foot, the way in passes below the way out with a 0.8 line-width gap (not under 12 px radius); highlights too.
+- The color of a loop reaches its line everywhere, up to the crossings; at a branch, up to the outside loop's line. A ring's covers the disc and the areas out to the crossings. An open line takes it on its line, arrows, dots and name.
 - Clicking or dragging on that area takes the loop.
 
 ### Fills
 
-- A loop has a color, and optionally a pattern and a gradient on top. All three are separate choices and combine. A checkpoint has a color only.
-- There are 20 colors and none; the first eight look as before. A custom color keeps its hue and, up to a limit, its strength, but takes the palette's lightness in each mode, so labels stay readable.
-- Patterns (dots, stripes, cross-hatching, grid, waves) are a slightly darker tone of the color, lighter in dark mode. A tile is 7 to 14 pixels, anchored at the loop's center. Loops under 22 pixels in radius show neither pattern nor gradient.
+- A loop has a color, and optionally a pattern and a gradient on top, which combine. A checkpoint or comment has a color only.
+- There are 20 colors and none. A custom color keeps its hue and, within limits, its strength, but takes the palette's lightness in each mode, so labels stay readable.
+- Patterns (dots, stripes, cross-hatching, grid, waves) are a slightly darker tone, lighter in dark mode, in 7 to 14 px tiles anchored at the loop's center. Loops under 22 px radius show neither pattern nor gradient.
 - Gradients are a sheen, lighter at the middle, top or upper left.
-- The selection bar shows the eight main colors, the current one if it is another, and "Fill", which opens all choices; Escape closes it. A change is one undo step for all selected loops, and reaches all placements of a prefab.
+- The selection bar shows the eight main colors, the current one, and "Fill" with all choices (Escape closes it). A change is one undo step for the whole selection and reaches all placements of a prefab.
 
 ### Clicking lines
 
-- A click within 8 pixels of a line hits it, at every zoom. Where a sub-loop's line still runs along its parent's rim, it is the parent's line. The inside of a loop under 8 pixels reaches 8 pixels from its center.
-- A click on a line selects the loop that the line belongs to: the open line, the circle or the sub-loop. It never starts typing.
-- A click on or near a stretch that can carry a label marks it, with a stronger glow than its loop, and the bar offers "Label line" or "Edit line label". Rings and the gray part of an open any-order line have none.
+- A click within 8 px of a line hits it, at every zoom; where a sub-loop's line runs along its parent's rim, it is the parent's. A loop under 8 px is hit 8 px from its center.
+- A click on a line selects its loop, never starts typing, and marks a stretch that can carry a label, with a stronger glow; the bar offers "Label line" or "Edit line label". Rings and the gray part of an any-order line have none.
 - Hovering shows what a click selects: a faint glow, and "+ label" on the stretch. Over a label, the pointer is a text cursor.
 
 ### Checkpoints
@@ -42,7 +41,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 - On an open line, a first checkpoint is the start, replacing the start dot; a last one is the end unless "Line goes on" continues past it (`through`). A lone checkpoint is the start, the end if dragged there (`end`), or mid-line if it goes on. A checkpoint at the start hides the `lead` label.
 - A line dropped on a checkpoint continues its line there: what is on it goes after the checkpoint, the line goes on past it,, the dropped line goes.
 - It has no inside, side, branch or order, and is no prefab; its kids are its exits. On an any-order ring it is a moment passed in any order.
-- It comes from the library tile, dragged or clicked, or "Add checkpoint": at the selected or marked line, behind the selected sub-loop or checkpoint, at the end of a selected free-standing loop or exit, or alone with nothing selected. Alone it has no exits; a line dropped on it starts there (`startLine`).
+- It comes from the library tile or "Add checkpoint": at the selected or marked line, behind the selected sub-loop or checkpoint, at the end of a selected free-standing loop or exit, or alone with nothing selected. Alone it has no exits; a line dropped on it starts there (`startLine`).
 - It is edited like a loop, also inside prefabs; a marquee catches it from 2 px. The line after it belongs to it.
 
 ### Directions
@@ -55,9 +54,15 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A checkpoint can have exits: lines that leave it like a railway switch, run alongside its line and never return. An exit holds loops, checkpoints (the last is its end), exits and line labels. Its name, if any, is at its start.
 - Exits run along their line: below an open line (turning with it if it turns their way); off a circle outward, then right, above or below it by the half they leave, or level at its right. "Other side" (`I`) flips it. On an exit, outside loops and names face away from its line, labels and inside loops toward it, clear of it; "Add sub-loop" adds above, or left if vertical.
-- Exits on one side fan out without crossing. Sub-loops never move for an exit; it moves away from them and other exits up to four times its distance, then crosses them. The line it leaves does not grow. Off an open line, its length adapts so its first arrow lines up with a point or arrow there (`alignExit`). Sizes: `EXIT_` in `js/layout.js`.
+- Exits on one side fan out without crossing. Sub-loops never move for an exit; it moves away from them and other exits up to four times its distance, then crosses them. Its line does not grow. Off an open line, its length adapts so its first arrow lines up with a point or arrow there (`alignExit`). Sizes: `EXIT_` in `js/layout.js`.
 - "Add exit" (`E`) on a selected checkpoint adds one and opens the label of its first line. An exit taken out is an open line.
 - Removing a checkpoint removes its exits with a message; undo restores them.
+
+### Comments
+
+- A comment is a box with a bold title and text, on the canvas only, drawn behind loops; nothing moves or holds it. The "Comment" tile adds one where it covers no loop, or drags one out.
+- Double-click, Enter or "Edit text" edits it in place: Enter goes from title to text, Ctrl+Enter or leaving keeps, Escape drops. Text wraps; overflow is clipped.
+- Selected alone, its right and lower edges and corner handle resize it (at least `NOTE_MIN`). Dragging it moves the selected comments and free-standing loops; dragging a loop leaves comments. Shift-click, marquee and lasso (fully inside) select it with loops. Delete, clipboard, duplicate, color (no pattern or gradient), undo and "Show all" include it. The library refuses it: prefabs hold loops only.
 
 ### Name and logo
 
@@ -81,15 +86,15 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Any order
 
 - "Any order" belongs to a loop, is shared by the placements of a prefab, and shows once the loop has sub-loops.
-- The rim becomes a ring: a thinner, gray closed circle with small arrows. It leads past each sub-loop and around again, so sub-loops can be taken in any order, skipped or repeated.
+- The rim becomes a thinner, gray ring with small arrows, leading past each sub-loop and around again: sub-loops in any order, skipped or repeated.
 - Each sub-loop leaves the ring, crosses itself once and rejoins it, further out than on an ordinary rim; the parent's line joins the same way. Their lines fill at most 72% of it. Inside loops use the inner side; a branch's halves share a point, its blue dot on the ring.
 - A free-standing circle is the ring alone, with its first sub-loop at the top.
-- On an open line, the part between the first and last sub-loop is gray and drawn like a ring. The first and last line keep arrow and label, because start and end are fixed, and "any order" follows the line's name.
+- On an open line, the part between the first and last sub-loop is a gray ring. First and last line keep arrow and label; "any order" follows the line's name.
 - Switching animates the sub-loops; the ring appears at once. Labels between the sub-loops are hidden and kept.
 
 ### Labels
 
-- Labels are edited in the drawing. Label a line by double-clicking it, Enter or F2 once marked, clicking its label or "+ label", or the selection bar. Double-click inside a loop, or Enter with no line marked, to name it. Enter or clicking elsewhere keeps it; Escape drops it.
+- Labels are edited in the drawing: a line by double-click, Enter or F2 once marked, its label or "+ label", or the bar; a loop's name by double-clicking inside or Enter with no line marked. Enter or clicking elsewhere keeps it; Escape drops it.
 - An unlabeled line shows "+ label" on hover or when its loop is selected.
 - A line label belongs to the loop before the line; the first line of a loop belongs to the parent (`lead`).
 - On a free-standing circle, the last and first line are one, with the last sub-loop's label; with a `lead` too, each half has one.
@@ -99,19 +104,18 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 ### Selecting several loops
 
 - Shift+click or Ctrl+click adds a loop to the selection or takes it out, also on its line.
-- Shift+drag draws a marquee and Ctrl+drag (Cmd on a Mac) a lasso, anywhere, adding to the selection. They catch loops whose circle or whole open line is inside, sub-loops as loops of their own, but none under 4 pixels in radius.
+- Shift+drag draws a marquee, Ctrl+drag (Cmd on a Mac) a lasso, adding loops whose circle or whole line is inside, sub-loops too, none under 4 px radius.
 - Escape or a click on empty canvas clears it.
-- Moving, copying, cutting, duplicating and removing act on the outermost selected loops, since their sub-loops come along. Fills apply to every selected loop. Each action is one undo step. Everything that only makes sense for one loop is not offered.
+- Moving, clipboard, duplicating and removing act on the outermost selected loops; fills on all. Each action is one undo step. Actions for one loop only are not offered.
 - A loop in a prefab selected through two placements counts once.
-- Dragging one of the selected loops moves all of them, lined up in drawing order and changing sides together. They form no branches with loops there, but a selected branch stays one. A slip within the first place does nothing.
-- On the canvas, free-standing loops keep their distances. Sub-loops among them find room next to the others.
+- Dragging one moves all, in drawing order, changing sides together; they form no branches there, but a selected branch stays one. A slip within the first place does nothing. On the canvas they keep their distances; sub-loops among them find room nearby.
 - If one of the loops cannot go somewhere, the whole drop or paste is refused.
 - Paste puts a group where it would put one loop; with several selected, behind them if they share a parent, else onto the canvas.
 
 ### Dragging
 
-- Any loop can be dragged, also by its line. Held over another loop for about a third of a second, it nests there; moved well away from its parent, it goes out, up to the canvas.
-- Where the pointer is decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop that is held just outside its rim.
+- Any loop can be dragged, also by its line. Held over another loop for about a third of a second, it nests there; moved well away, it goes out, up to the canvas.
+- The pointer decides the side: inside or outside the circle, above or below the line. A free-standing circle also takes a loop held just outside its rim.
 - Directly opposite a single sub-loop, the dragged loop pairs with it.
 - A quick drop on a loop nests too, once the pointer has clearly left the old parent.
 - An open line nested in a loop becomes a sub-loop, and a circle when taken out again, unless it is a placement of an open prefab.
@@ -124,24 +128,24 @@ The bar and keys do the same for a selected sub-loop: "Add branch" (`B`) adds an
 ### Clipboard
 
 - Paste goes to the selected or marked line, to the end of the selected loop, or to a free spot on the canvas if nothing is selected.
-- While the copied loop or the latest copy is still selected, paste puts the next copy beside it instead of inside it. Duplicate (Ctrl+D) does the same. Beside half of a branch means behind the whole branch, as a step of its own.
+- While the copied loop or latest copy is selected, paste and Duplicate (Ctrl+D) put the copy beside it; beside half of a branch means behind the branch.
 - A copy keeps its side. Half of a branch is copied as a single loop, without the label of the line after the branch.
-- Copies go through the system clipboard as JSON with the prefabs they use, so they paste into another window. The toolbar's Paste button knows only copies from the same window.
-- Text fields keep their own clipboard and undo, but a copied loop pasted into one is inserted; Ctrl+Z in an unchanged field undoes the drawing.
+- Copies go through the system clipboard as JSON with their prefabs, so they paste into another window; the Paste button knows only this window's.
+- Text fields keep their own clipboard and undo, but a copied loop pasted there is inserted; Ctrl+Z in an unchanged field undoes the drawing.
 
 ### Library
 
 - "Save as prefab", or dropping a loop on the library, creates a prefab and turns the loop into its first placement.
 - Prefabs are dragged onto a loop or the canvas. Clicking one highlights its placements and offers renaming, color, placing and deleting.
-- A prefab keeps the form it was saved in, shown in its picture, for new placements on the canvas; nested, a placement is closed like any sub-loop. Each placement on the canvas can be opened or closed by itself.
+- A prefab keeps its saved form, shown in its picture, for new placements on the canvas; nested, a placement is closed. Each placement on the canvas opens or closes by itself.
 - An edit inside any placement reaches all of them; the line label after a placement is its own.
-- Placements have a small diamond. Selecting one highlights the others and counts the prefab's uses, also in other prefabs.
+- Placements have a small diamond; selecting one highlights the others and counts the prefab's uses.
 - "Make independent" unlinks one placement; prefabs inside it stay linked. Deleting a prefab makes its placements independent.
 - A prefab cannot contain itself, directly or through other prefabs; such a drop or paste is refused.
 
 ### Files and autosave
 
-- Save and Open use the browser's file dialogs; without the File System Access API each save downloads a file.
+- Save and Open use the browser's file dialogs, or else each save downloads a file.
 - The workspace is kept in browser storage (`loop-tool.autosave`) on each change and close, restored without undo steps on start, else the splash.
 - New and Open warn of unsaved changes. New shows the splash: Basic Scene (`startDoc`), examples.
 
@@ -150,14 +154,15 @@ The bar and keys do the same for a selected sub-loop: "Add branch" (`B`) adds an
 A document is immutable. Every operation in `js/model.js` returns a new document that shares the unchanged parts.
 
 ```
-document   { roots: [root], prefabs: [prefab] }
+document   { roots: [root], prefabs: [prefab], notes: [note] }
+note       { id, x, y, w, h, title, text, color }      a comment; x, y is its upper left corner
 root       { x, y, open, loop }                        a free-standing loop; x, y is its center
 loop       { id, label, color, pattern, gradient, lead, anyOrder, kids: [loop], after, inside, fork, checkpoint, through, end, dir }
 placement  { id, prefab, after, inside, fork, dir }    a loop that takes its content from a prefab
 prefab     { id, open, label, color, pattern, gradient, lead, anyOrder, kids: [loop] }
 ```
 
-- `checkpoint` is `true` for a checkpoint, stored like a loop whose kids are its exits, without lead or order, never inside or in a branch, free-standing only without exits. An exit's `inside` is its side; it is never a `fork`. `isCheckpoint`, `isExit` and `isLine` in `js/model.js` recognize them. `dir` is one of `DIRECTIONS`, left out for the usual way.
+- `checkpoint: true` marks a checkpoint: a loop whose kids are its exits, without lead or order, never inside or in a branch, free-standing only without exits. An exit's `inside` is its side, never a `fork`. `isCheckpoint`, `isExit`, `isLine` in `js/model.js` recognize them. `dir` is one of `DIRECTIONS`, left out for the usual way.
 - `color` is `''`, a name from `COLORS` in `js/model.js`, or a custom `#rrggbb`. `pattern` and `gradient` are names from `PATTERNS` and `GRADIENTS` there, left out when not set; checkpoints never have them.
 - The **body** of a loop holds its label, color, lead, order and kids: the loop itself, or the prefab of a placement. Edits go to bodies, so they reach all placements.
 - `open` of a root is its form now, `open` of a prefab the form for new placements. `opensFree` in `js/model.js` tells which form a loop gets on the canvas.
@@ -171,12 +176,12 @@ prefab     { id, open, label, color, pattern, gradient, lead, anyOrder, kids: [l
 JSON, by default named `*.loops.json`:
 
 ```
-{ "format": "loop-tool", "version": 6, "roots": [...], "prefabs": [...], "view": { "x", "y", "z" } }
+{ "format": "loop-tool", "version": 7, "roots": [...], "prefabs": [...], "notes": [...], "view": { "x", "y", "z" } }
 ```
 
-A file gets the lowest version that holds it, so older copies of the app open what they can show and refuse the rest: 2 for plain content, 3 with checkpoints, 4 with a newer or custom color, a pattern or a gradient, 5 with exits, 6 with directions or `through`. Clips (`loop-tool-clip`) are versions 2, 4, 6, 8 and 10 for one loop and 3 to 11, odd, for several.
+A file gets the lowest version that holds it, so older copies open what they can show and refuse the rest: 2 plain, 3 checkpoints, 4 newer or custom colors, patterns or gradients, 5 exits, 6 directions or `through`, 7 comments (`notes`, left out when empty). Clips (`loop-tool-clip`): 2 to 10, even, for one loop; 3 to 13, odd, for several or with comments.
 
-`view` is optional. Version 1 files open with all loops outside, in order, unpaired. Prefabs without `open` are open if a canvas placement is an open line. Loading fills missing fields, replaces duplicate IDs, drops unknown colors, patterns and gradients, and makes impossible branches single loops. A checkpoint loses order, side, branch and checkpoints among its exits; a free-standing one with exits becomes a loop. Newer files, placements of missing prefabs and self-containing prefabs are refused. A change older versions cannot read needs a higher `VERSION` in `js/model.js`.
+`view` is optional. Version 1 files open with loops outside, in order, unpaired. Prefabs without `open` are open if a canvas placement is an open line. Loading fills missing fields, replaces duplicate IDs, drops unknown fills and damaged comments, and makes impossible branches single loops. A checkpoint loses order, side, branch and checkpoints among its exits; a free-standing one with exits becomes a loop. Newer files, placements of missing prefabs and self-containing prefabs are refused. A change older versions cannot read needs a higher `VERSION`.
 
 ## Code
 
@@ -189,20 +194,21 @@ Classic scripts that share the global `Loops`, loaded by `index.html` in this or
 | `js/render.js` | Draws a scene into SVG, fits and places text |
 | `js/app.js` | Current state, selection and all actions |
 | `js/storage.js` | Files and autosave |
-| `js/editor.js` | The label field in the drawing |
+| `js/editor.js` | The label field and comment fields in the drawing |
 | `js/canvas.js` | View, frame loop, hit testing, dragging |
 | `js/panels.js` | Top bar, library, selection bar, shortcuts, start of the app |
 
 - The proportions of any-order loops are in `RING_LOOK` in `js/layout.js`. `arrange` places the sub-loops with them, `walkRim` in `buildScene` draws both kinds of rims, and `drawRing` in `js/render.js` draws the ring and its arrows.
 - `arrange` in `js/layout.js` sizes checkpoints by `DOT_ROOM` and pins them to open lines' ends; they become records of kind `point`. Dragging assumes even slots, so the preview may differ a little.
-- `exits` in `buildScene` places exit lines on a `straightRim` after their checkpoint's rim (`exitSide`, `turnExit`, `circleExit`), and `cutExits` cuts their crossings. Exits are records with `exit` set, children of their checkpoint. `WAYS` holds the directions.
-- `drawFill` in `js/render.js` draws a fill, gradient and pattern, with a `<pattern>` and gradient per loop whose IDs carry a prefix per renderer. `hue` names a color's classes and adds a custom color's rules.
+- `exits` in `buildScene` puts exit lines on a `straightRim` (`exitSide`, `turnExit`, `circleExit`); `cutExits` cuts their crossings. Exits are records with `exit` set, children of their checkpoint. `WAYS` holds the directions.
+- `drawFill` in `js/render.js` draws fill, gradient and pattern, with IDs prefixed per renderer. `hue` names a color's classes and adds a custom color's rules.
 - `passUnder` in `js/layout.js` cuts the lower line at a crossing; each end is a small filled shape in `tips`, because masks would be slow.
-- Coordinates become screen pixels in double precision before SVG, and curves split only on screen, allowing over twenty levels of nesting (`MAX_ZOOM` in `js/canvas.js`).
-- Functions for several loops in `js/model.js` take IDs from `topLoops`, which leaves out what comes along with another loop. `beginGroup` in `js/canvas.js` starts a group drag.
+- Coordinates become screen pixels in double precision before SVG and curves split only on screen: over twenty levels of nesting (`MAX_ZOOM`).
+- Functions for several loops take IDs from `topLoops`, which leaves out what comes along with another. `beginGroup` starts a group drag.
 - Loops under a pixel or off screen are not built.
 - While dragging or typing, `app.preview` holds a shown, uncommitted document.
-- `hitTest` in `js/canvas.js` decides what a click or hover takes. It measures the distance to the drawn lines with `distanceToLine` and `distanceToRim` in `js/layout.js`. A marked line is the `line` of a loop selection, and `app.markedLine` returns it, or the selected line.
+- `hitTest` in `js/canvas.js` decides what a click or hover takes, by distance to drawn lines (`distanceToLine`, `distanceToRim`), then comments. A marked line is the `line` of a loop selection; `app.markedLine` returns it or the selected line.
+- Comments: `notes` of the document (`createNote`, `changeNotes` in `js/model.js`), `scene.notes` in screen pixels, `drawNotes` behind all loops, `Loops.noteEditor` in `js/editor.js`, `beginNoteDrag` in `js/canvas.js`. A selection with comments has `notes`, or is `{ type: 'notes', ids }`.
 
 ## Tests
 
