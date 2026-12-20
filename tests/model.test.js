@@ -609,20 +609,40 @@
     ok(ends >= 12, ends + ' corners');
   });
 
-  test('where an exit passes over a line, the gap ends run parallel to the exit', () => {
-    let doc = M.insert(M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true }), M.createLoop({ id: 'a', label: 'A' }), { parent: 'main' });
+  test('an exit keeps clear of a loop right after its checkpoint', () => {
+    let doc = M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true });
     doc = M.insert(doc, M.createCheckpoint({ id: 'p' }), { parent: 'main' });
     doc = M.insert(doc, M.createLoop({ id: 'b', label: 'B', inside: true }), { parent: 'main' });
-    doc = M.insert(doc, M.createLoop({ id: 'x', label: 'X', dir: 'right' }), { parent: 'p' });
-    const scene = draw(doc, { x: 0, y: -900, z: 1 }), b = scene.byKey.get('main/b'), x = scene.byKey.get('main/p/x');
-    // The first tips are those at B's own foot.
-    const cut = b.tips.slice(b.under ? L.passUnder(b.under, L.lineWidth(b.r) / 2).tips.length : 0);
-    ok(cut.length >= 1, cut.length + ' slanted ends where X passes over B');
+    doc = M.insert(M.insert(doc, M.createLoop({ id: 'bs', label: 'S' }), { parent: 'b' }), M.createLoop({ id: 'c', label: 'C', inside: true }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'x', label: 'X' }), { parent: 'p' });
+    const scene = draw(doc, { x: 0, y: -900, z: 0.6 }), x = scene.byKey.get('main/p/x').strokes.flat();
+    ['main/b', 'main/b/bs', 'main/c'].forEach(key => {
+      const rec = scene.byKey.get(key), near = Math.min(...x.map(q => far(q, rec.C)));
+      ok(near > rec.r, 'X passes ' + key + ' ' + (near - rec.r).toFixed(1) + ' px outside its rim');
+    });
+  });
+
+  test('where an exit passes over a line, the gap ends run parallel to the exit', () => {
+    // Loops two levels below one beside the exit reach further than the exit
+    // allows for, so it passes over the last of them.
+    let doc = M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true });
+    doc = M.insert(doc, M.createCheckpoint({ id: 'p' }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'b', label: 'B', inside: true }), { parent: 'main' });
+    [0, 1].forEach(i => { doc = M.insert(M.insert(doc, M.createLoop({ id: 's' + i }), { parent: 'b' }), M.createLoop({ id: 't' + i }), { parent: 's' + i }); });
+    doc = M.insert(M.insert(doc, M.createLoop({ id: 'c', inside: true }), { parent: 'main' }), M.createLoop({ id: 'x', label: 'X' }), { parent: 'p' });
+    const scene = draw(doc, { x: 0, y: -900, z: 0.6 }), x = scene.byKey.get('main/p/x');
+    const crossed = scene.loops.filter(rec => rec.tipPaints);
+    ok(crossed.length >= 1, crossed.length + ' lines crossed by X');
     const exitPts = x.strokes.flat(), nearest = p => exitPts.reduce((best, q, i) => (i && far(p, q) < far(p, exitPts[best]) ? i : best), 1);
-    cut.forEach(tip => {
-      const i = nearest(tip[1]), a = exitPts[i - 1], c = exitPts[i], u = [c[0] - a[0], c[1] - a[1]], e = [tip[2][0] - tip[1][0], tip[2][1] - tip[1][1]];
-      const sine = Math.abs(u[0] * e[1] - u[1] * e[0]) / Math.hypot(...u) / Math.hypot(...e);
-      ok(sine < 0.2, 'an end at ' + (Math.asin(sine) * 180 / Math.PI).toFixed(1) + ' degrees to the exit');
+    crossed.forEach(rec => {
+      // The first tips are those at the loop's own foot.
+      const cut = rec.tips.slice(rec.under ? L.passUnder(rec.under, L.lineWidth(rec.r) / 2).tips.length : 0);
+      ok(cut.length >= 1, rec.key + ' has slanted ends');
+      cut.forEach(tip => {
+        const i = nearest(tip[1]), a = exitPts[i - 1], c = exitPts[i], u = [c[0] - a[0], c[1] - a[1]], e = [tip[2][0] - tip[1][0], tip[2][1] - tip[1][1]];
+        const sine = Math.abs(u[0] * e[1] - u[1] * e[0]) / Math.hypot(...u) / Math.hypot(...e);
+        ok(sine < 0.2, 'an end at ' + (Math.asin(sine) * 180 / Math.PI).toFixed(1) + ' degrees to the exit');
+      });
     });
   });
 

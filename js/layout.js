@@ -68,6 +68,11 @@
   const EXIT_CIRCLE = 0.4;
   const EXIT_AWAY = { line: 0.8, circle: 0.5 };
   const EXIT_SWITCH = 1.4;
+  // The steepest an exit's switch gets to pass below a loop near its start.
+  const MIN_SWITCH = 0.6;
+  // How far the switch may tilt where it leaves the dot, as a tangent: about
+  // 60 degrees.
+  const MAX_LEAN = 1.75;
   const EXIT_GAP = 0.4;
   // An exit alongside an open line grows or shrinks by up to this factor so
   // that its first arrow lines up with something on that line.
@@ -418,9 +423,13 @@
   // that leads to it. Its handles depend on a alone, so that from a straight
   // line the switch eases over evenly along its length and switches of the
   // same length are stretched copies of each other, which never cross.
-  function exitRim(at, bend, s, D, a, plan) {
+  // `lean` tilts where the switch leaves the dot toward the exit's side, so
+  // that it can pass below a loop right after the checkpoint.
+  function exitRim(at, bend, s, D, a, plan, lean) {
     const S = add(add(at.p, at.t, a), s, D);
-    return { rim: straightRim(S, at.t, s, plan.L, plan.r), curve: joint(at.p, at.t, bend, S, at.t, 0, a) };
+    if (!lean) return { rim: straightRim(S, at.t, s, plan.L, plan.r), curve: joint(at.p, at.t, bend, S, at.t, 0, a) };
+    const v = add(at.t, s, lean), l = Math.hypot(v[0], v[1]);
+    return { rim: straightRim(S, at.t, s, plan.L, plan.r), curve: joint(at.p, [v[0] / l, v[1] / l], 0, S, at.t, 0, a) };
   }
 
   /*
@@ -1241,8 +1250,26 @@
             if (D > limit) { D = limit; break; }
             if (D === before) break;
           }
-          align(D);
-          const a = switchFor(D), { rim: own, curve } = exitRim(pt.at, rim.bend, s, D, a, plan);
+          // The switch itself must not pass through a loop beside the line near
+          // the checkpoint, such as an inside loop right after it. It gets
+          // steeper first, down to MIN_SWITCH of its distance, then leaves the
+          // dot at a slant, up to MAX_LEAN, and then the exit moves further
+          // away, up to the limit. Beyond that it crosses, as before.
+          const beside = discs.filter(({ C }) => dot([C[0] - pt.C[0], C[1] - pt.C[1]], s) > 0);
+          const through = (D, a, lean) => {
+            if (!beside.length) return false;
+            const pts = bezierPoints(exitRim(pt.at, rim.bend, s, D, a, plan, lean).curve, size);
+            return beside.some(({ C, R }) => pts.some(q => Math.hypot(q[0] - C[0], q[1] - C[1]) < R + margin));
+          };
+          let a = switchFor(D), lean = 0;
+          for (let tries = 0; tries < 80 && through(D, a, lean); tries++) {
+            if (a > MIN_SWITCH * D) a = Math.max(MIN_SWITCH * D, a * 0.85);
+            else if (lean < MAX_LEAN) { lean = Math.min(MAX_LEAN, lean + 0.35); a = switchFor(D); }
+            else if (D < limit) { D = Math.min(limit, D * 1.15); a = switchFor(D); lean = 0; }
+            else { a = switchFor(D); lean = 0; break; }
+          }
+          if (marks.length) alignExit(doc, exit, plan, marks, a);
+          const { rim: own, curve } = exitRim(pt.at, rim.bend, s, D, a, plan, lean);
           if (!first.has(side.sign)) first.set(side.sign, D);
           made(own, curve);
           reached.set(side.sign, D + plan.far);

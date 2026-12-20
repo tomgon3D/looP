@@ -55,9 +55,9 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - A checkpoint can have exits: lines that leave it like a railway switch, run alongside its line and never return. An exit holds loops, checkpoints (the last is its end), exits and line labels. Its name, if any, is at its start.
 - Exits run along their line: below an open line (turning with it if it turns their way); off a circle outward, then right, above or below by the half they leave, or level at its right. "Other side" (`I`) flips. On an exit, outside loops and names face away from its line, labels and inside loops toward it, clear of it; "Add sub-loop" adds above, or left if vertical.
-- Exits on one side fan out without crossing. Sub-loops never move for an exit; it moves away from them and other exits up to four times its distance, then crosses them. Its line does not grow. Off an open line, its length lines its first arrow up with a point or arrow there (`alignExit`). Sizes: `EXIT_`.
-- "Add exit" (`E`) on a selected checkpoint adds one and opens the label of its first line. An exit taken out is an open line.
-- Removing a checkpoint removes its exits with a message; undo restores them.
+- Exits on one side fan out without crossing. Sub-loops never move for an exit; it moves away up to four times its distance, then crosses them. Its switch clears loops near the dot by steepening, then slanting. Its line does not grow. Off an open line, its length lines its first arrow up with a point or arrow there (`alignExit`). Sizes: `EXIT_`.
+- "Add exit" (`E`) on a checkpoint adds one, ready to label. Taken out, an exit is an open line.
+- Removing a checkpoint removes its exits, with a message.
 
 ### Comments
 
