@@ -82,6 +82,7 @@
 
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   // ----------------------------------------------------------------- slots
@@ -625,18 +626,22 @@
    * the width of both lines. The slanted ends cannot be drawn as part of a line,
    * so they are returned as areas, the `tips`, that cover its plain ends.
    */
+  // Below this sine of the angle between two lines, the end of the lower one
+  // would be a long sliver, so it is cut square instead.
+  const SHALLOW = 0.15;
+
   function passUnder({ lower, upper, gap }, half) {
     const out = { lines: [], tips: [] };
     lower.forEach(pts => {
       const way = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
-      const sine = t => Math.max(Math.abs(t[0] * upper[1] - t[1] * upper[0]), 0.4);
+      const sine = t => Math.max(Math.abs(t[0] * upper[1] - t[1] * upper[0]), SHALLOW);
       const s = sine(way(pts[0], pts[1])), end = shorten(pts, (half + gap) / s), line = shorten(end, half / s);
       out.lines.push(line);
       if (line.length < 2) return;
       const t = way(end[0], end[1]), u = way(line[0], line[1]), n = [-t[1], t[0]], m = [-u[1], u[0]];
       // How far the end leans, so that it runs parallel to the upper line.
       const lean = half * dot(upper, t) / dot(upper, n), base = add(line[0], u, 0.5);
-      if (Math.abs(lean) > half * 2.5) return;
+      if (Math.abs(lean) > half / SHALLOW) return;
       out.tips.push([add(base, m, half), add(add(end[0], n, half), t, lean), add(add(end[0], n, -half), t, -lean), add(base, m, -half)]);
     });
     return out;
@@ -731,20 +736,60 @@
               const e = [b[0] - a[0], b[1] - a[1]], f = [d[0] - c[0], d[1] - c[1]], den = e[0] * f[1] - e[1] * f[0];
               const k = ((c[0] - a[0]) * f[1] - (c[1] - a[1]) * f[0]) / den, x = [a[0] + e[0] * k, a[1] + e[1] * k];
               if (Math.hypot(x[0] - start[0], x[1] - start[1]) <= clear) continue;
+              const unit = v => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
               if (later === rec) {
                 const m = ((c[0] - a[0]) * e[1] - (c[1] - a[1]) * e[0]) / den;
-                theirs.cuts.push({ at: theirs.along[j - 1] + m * (theirs.along[j] - theirs.along[j - 1]), gap });
-              } else mine.cuts.push({ at: mine.along[i - 1] + k * (mine.along[i] - mine.along[i - 1]), gap });
+                theirs.cuts.push({ at: theirs.along[j - 1] + m * (theirs.along[j] - theirs.along[j - 1]), gap, upper: unit(e) });
+              } else mine.cuts.push({ at: mine.along[i - 1] + k * (mine.along[i] - mine.along[i - 1]), gap, upper: unit(f) });
             }
           }
         }));
       });
     });
+    // A point along a cut line, and the direction of the line there.
+    const spotAt = ({ pts, along }, s) => {
+      let i = 1;
+      while (i < pts.length - 1 && along[i] < s) i++;
+      const a = pts[i - 1], b = pts[i], l = along[i] - along[i - 1] || 1, k = (s - along[i - 1]) / l;
+      return { p: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], t: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] };
+    };
+    /*
+     * The gap is measured across the upper line, so it is longer along a line
+     * that crosses at a slant. Each end is found by walking along the line,
+     * which may curve, until it is far enough from the upper line. Lines of
+     * loops end parallel to the upper line, as at a sub-loop's foot: the line
+     * stops a little short, and a tip, an area of its color, fills in the
+     * slanted end. Rings keep square ends.
+     */
+    const shape = line => {
+      const half = line.list === 'strokes' ? lineWidth(line.rec.r) / 2 : 0, total = line.along[line.along.length - 1];
+      line.cuts.forEach(c => {
+        const at = spotAt(line, c.at).p, across = [-c.upper[1], c.upper[0]], far = p => Math.abs(dot([p[0] - at[0], p[1] - at[1]], across));
+        const most = c.gap / SHALLOW;
+        c.span = [c.at - c.gap, c.at + c.gap];
+        c.tips = [];
+        [-1, 1].forEach(side => {
+          let way = 0;
+          while (way < most && far(spotAt(line, c.at + side * way).p) < c.gap) way += 0.5;
+          const s = c.at + side * way, end = spotAt(line, s), t = [end.t[0] * side, end.t[1] * side], n = [-t[1], t[0]];
+          // How far the corners of the end lean, so that it runs parallel to
+          // the upper line.
+          const lean = half * dot(c.upper, t) / dot(c.upper, n), slanted = half && way < most && Math.abs(lean) <= half / SHALLOW;
+          const edge = s + side * (slanted ? Math.abs(lean) : 0);
+          c.span[side < 0 ? 0 : 1] = edge;
+          if (!slanted || edge < 0 || edge > total) return;
+          // The pieces are sampled every 1.5 pixels, so the tip reaches past that.
+          const base = add(spotAt(line, edge).p, t, 2);
+          if (wild([base, end.p])) return;
+          c.tips.push([add(base, n, half), add(add(end.p, n, half), t, lean), add(add(end.p, n, -half), t, -lean), add(base, n, -half)]);
+        });
+      });
+    };
     // Keeps the parts of each cut line outside the gaps.
     const pieces = ({ pts, cuts }) => {
       const out = [];
       let piece = [pts[0]], at = 0;
-      const inGap = s => cuts.some(c => Math.abs(s - c.at) < c.gap);
+      const inGap = s => cuts.some(c => s > c.span[0] && s < c.span[1]);
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i], step = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(step / 1.5));
         for (let m = 1; m <= n; m++) {
@@ -758,6 +803,12 @@
     };
     lines.forEach((list, rec) => {
       if (!list.some(line => line.cuts.length)) return;
+      list.forEach(shape);
+      list.filter(line => line.list === 'strokes').forEach(line => line.cuts.forEach(c => c.tips.forEach(tip => {
+        rec.tips.push(tip);
+        // A tip has the color of the stretch it ends.
+        (rec.tipPaints = rec.tipPaints || rec.tips.slice(0, -1).map(() => undefined)).push(rec.paints ? rec.paints[line.index] : undefined);
+      })));
       ['strokes', 'ringLine'].forEach(name => {
         const kept = list.filter(line => line.list === name).map(line => ({ line, parts: line.cuts.length ? pieces(line) : [line.pts] }));
         // The colors of stretches stay with the pieces of their strokes.
@@ -921,6 +972,7 @@
       // Where the line passes under itself, and the ends of the line there.
       data.under = null;
       data.tips = [];
+      data.tipPaints = null;
       // The ring of an any-order loop and the arrows on it.
       data.ringLine = [];
       data.ringArrows = [];

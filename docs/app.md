@@ -49,7 +49,7 @@ Describes how lööP behaves, how its data is built and where the code is. The r
 
 - An open line on the canvas runs right, down, left or up: bar arrows or Shift+arrows (`dir`). With a stretch marked or a checkpoint selected, they turn it there (`bentRim`). Outside loops sit above a horizontal line, left of a vertical; its name is at its start, below or beside it, away from its loops (`nameSpot`).
 - An exit with a direction turns to run that way: across its line it leaves forward and turns, backward it turns round below, and off a circle it passes around it. Its straight part grows until its loops clear. Choosing it again restores the usual way.
-- Where an exit crosses a line, the later line passes over the earlier one, which has a gap.
+- Where an exit crosses a line, the later passes over; the earlier's gap ends parallel to it.
 
 ### Exits
 

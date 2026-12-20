@@ -609,6 +609,23 @@
     ok(ends >= 12, ends + ' corners');
   });
 
+  test('where an exit passes over a line, the gap ends run parallel to the exit', () => {
+    let doc = M.insert(M.insert(M.startDoc(), M.createLoop({ id: 'main', label: 'Main' }), { x: 0, y: -900, open: true }), M.createLoop({ id: 'a', label: 'A' }), { parent: 'main' });
+    doc = M.insert(doc, M.createCheckpoint({ id: 'p' }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'b', label: 'B', inside: true }), { parent: 'main' });
+    doc = M.insert(doc, M.createLoop({ id: 'x', label: 'X', dir: 'right' }), { parent: 'p' });
+    const scene = draw(doc, { x: 0, y: -900, z: 1 }), b = scene.byKey.get('main/b'), x = scene.byKey.get('main/p/x');
+    // The first tips are those at B's own foot.
+    const cut = b.tips.slice(b.under ? L.passUnder(b.under, L.lineWidth(b.r) / 2).tips.length : 0);
+    ok(cut.length >= 1, cut.length + ' slanted ends where X passes over B');
+    const exitPts = x.strokes.flat(), nearest = p => exitPts.reduce((best, q, i) => (i && far(p, q) < far(p, exitPts[best]) ? i : best), 1);
+    cut.forEach(tip => {
+      const i = nearest(tip[1]), a = exitPts[i - 1], c = exitPts[i], u = [c[0] - a[0], c[1] - a[1]], e = [tip[2][0] - tip[1][0], tip[2][1] - tip[1][1]];
+      const sine = Math.abs(u[0] * e[1] - u[1] * e[0]) / Math.hypot(...u) / Math.hypot(...e);
+      ok(sine < 0.2, 'an end at ' + (Math.asin(sine) * 180 / Math.PI).toFixed(1) + ' degrees to the exit');
+    });
+  });
+
   test('lines continue without corners', () => {
     const scene = draw(M.setBody(mixed(), 'A', { anyOrder: true }), { x: 0, y: 0, z: 2 });
     const turn = (a, b, c, d) => {

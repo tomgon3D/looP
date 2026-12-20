@@ -393,7 +393,15 @@
         colored.forEach((list, color) => this.put(group, 'line', 'c' + color + ':' + rec.key, 'path', {
           d: list.map(pathOf).join(''), class: 'line', 'stroke-width': num(lineWidth(rec.r)), style: 'stroke: var(--ink-' + (color ? hue(color) : 'none') + ')'
         }));
-        if (rec.tips.length && !rec.held) this.put(group, 'line', 'u' + rec.key, 'path', { d: tipsOf(rec.tips), class: ink });
+        if (rec.tips.length && !rec.held) {
+          // Tips where an exit passes over take the color of the stretch they end.
+          const byInk = new Map();
+          rec.tips.forEach((tip, i) => {
+            const cls = inkOf(rec.tipPaints && !rec.held ? rec.tipPaints[i] : undefined);
+            byInk.set(cls, (byInk.get(cls) || []).concat([tip]));
+          });
+          byInk.forEach((tips, cls) => this.put(group, 'line', 'u' + (cls === ink ? '' : cls + ':') + rec.key, 'path', { d: tipsOf(tips), class: cls }));
+        }
         if (ring) this.drawRing(group, rec, ring);
         rec.forks.forEach((fork, i) => {
           if (fork.r < 3) return;
