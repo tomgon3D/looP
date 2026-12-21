@@ -431,7 +431,7 @@
         row.append(separator(), info('◆ Linked, ' + places(M.prefabUsage(app.doc).get(loop.prefab).onCanvas)),
           button('detach', 'Make independent', () => app.makeIndependent()));
       } else row.append(button('prefab', 'Save as prefab', () => app.savePrefab()));
-      row.append(button('delete', 'Remove loop (Delete)', () => app.remove(), 'trash'));
+      row.append(button('delete', app.stretchGone() ? 'Remove this stretch (Delete)' : 'Remove loop (Delete)', () => app.remove(), 'trash'));
       bar.replaceChildren(...(top.children.length ? [top] : []), ...withFill(row, fill, !!stretch));
       return;
     }

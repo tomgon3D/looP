@@ -421,10 +421,39 @@
 
   // --------------------------------------------------------------- editing
 
+  /*
+   * The checkpoint that goes when the marked stretch of the selected loop's
+   * line is removed, or null. A stretch runs from one point to the next, so
+   * removing it joins them: the checkpoint where it begins goes, with its label
+   * and color, which are the stretch's; if only the one where it ends is a
+   * checkpoint, that one goes. One without exits is preferred. Returns the
+   * checkpoint and the line's path.
+   */
+  app.stretchGone = () => {
+    const s = app.selection;
+    if (!s || s.type !== 'loop' || !s.line) return null;
+    const { path, key } = s.line, linePath = key === 'lead' ? path : path.slice(0, -1);
+    const chain = linePath.length && M.resolvePath(app.doc, linePath);
+    if (!chain) return null;
+    const points = M.pointsOf(M.bodyOf(app.doc, chain[chain.length - 1]).kids);
+    const at = key === 'lead' ? -1 : points.findIndex(point => point.loops.some(k => k.id === lastOf(path)));
+    const dot = point => (point && M.isCheckpoint(point.loops[0]) ? point.loops[0] : null);
+    const first = at >= 0 ? dot(points[at]) : null, next = dot(points[at + 1]);
+    const loop = first && !(first.kids.length && next && !next.kids.length) ? first : next;
+    return loop ? { loop, path: linePath } : null;
+  };
+
   app.remove = () => {
     const s = app.selection;
     if (!s) return;
     if (s.type === 'prefab') { app.deletePrefab(s.id); return; }
+    // With a stretch of its line marked, that stretch goes, not the loop.
+    const stretch = app.stretchGone();
+    if (stretch) {
+      app.commit(M.remove(app.doc, stretch.loop.id), { type: 'loop', path: stretch.path });
+      if (stretch.loop.kids.length) app.toast('The stretch was removed with the exits of its checkpoint. Undo brings them back (Ctrl+Z).');
+      return;
+    }
     if (s.type === 'line') { app.commit(app.withLabel(app.doc, s, '')); return; }
     if (s.type === 'notes') { app.commit(M.removeNotes(app.doc, s.ids), null); return; }
     if (severalSelected()) {
