@@ -1596,6 +1596,22 @@
     ok(lengthOf(M.joinLine(doc, 'A', M.createLoop(), true, false, 'p3').doc) > L.LINE, 'a third time it grows');
   });
 
+  test('removing the first point of a line without a start keeps its start free', () => {
+    const lineOf = kids => M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true });
+    const cp = (id, extra) => M.createCheckpoint(Object.assign({ id }, extra));
+    const startOf = doc => { const scene = draw(doc); return scene.byKey.get('A').rim.at(0).p[0]; };
+    // An extended line: its first checkpoint is marked as the end.
+    let doc = M.remove(lineOf([cp('c1', { end: true, through: true }), cp('c2', { through: true }), cp('c3')]), 'c1');
+    ok(M.findLoop(doc, 'c2').loop.end, 'the next checkpoint is marked');
+    ok(draw(doc).byKey.get('A/c2').C[0] > startOf(doc) + 1, 'and stays off the start');
+    // A loop first, then a checkpoint.
+    doc = M.remove(lineOf([loop('k'), cp('c'), loop('m')]), 'k');
+    ok(M.findLoop(doc, 'c').loop.end, 'after a loop too');
+    // A checkpoint that was the start leaves the next one to be the start.
+    doc = M.remove(lineOf([cp('s'), cp('c'), loop('m')]), 's');
+    ok(!M.findLoop(doc, 'c').loop.end, 'a start makes way for the next');
+  });
+
   test('labels of any length save and load', () => {
     const long = Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ') + ' ' + 'x'.repeat(2000);
     let doc = M.startDoc();

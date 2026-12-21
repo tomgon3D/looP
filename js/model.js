@@ -451,8 +451,19 @@
     return replaceBody(doc, target.parent, Object.assign({}, body, { kids }));
   }
 
+  /*
+   * Removes a loop. A line on the canvas whose first point was no start, a
+   * loop or a checkpoint marked as the end, keeps its start free: a checkpoint
+   * that becomes first is marked too, so that it stays on the line instead of
+   * jumping to its start.
+   */
   function remove(doc, loopId) {
-    return replaceLoop(doc, loopId, null);
+    const entry = findLoop(doc, loopId), next = replaceLoop(doc, loopId, null);
+    if (!entry || entry.parent === null || entry.pos !== 0) return next;
+    const root = findRoot(doc, entry.parent), was = entry.loop;
+    if (!root || !root.open || root.loop.prefab || (isCheckpoint(was) && !was.end)) return next;
+    const first = findRoot(next, entry.parent).loop.kids[0];
+    return first && isCheckpoint(first) && !first.end ? replaceLoop(next, first.id, Object.assign({}, first, { end: true })) : next;
   }
 
   // The target index counts the positions that remain once the loop is taken out.
