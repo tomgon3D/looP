@@ -722,9 +722,10 @@
     const x = right ? clamp(16, from, Math.max(from, from + rec.rim.L - 60)) : from;
     const left = right ? x : x - w;
     // Far enough down to leave room for the label of the first stretch, and
-    // below any loops that hang there.
+    // below any loops that hang there. Lines, such as exits below, have no
+    // round shape to hang.
     let y = line + (rec.exit ? px + 8 : clamp(rec.r * 0.6, 42, 50));
-    rec.group.loops.filter(l => l !== rec && !l.point && l.C[1] > line && l.C[0] + l.r > left - 6 && l.C[0] - l.r < left + w + 6)
+    rec.group.loops.filter(l => l !== rec && !l.point && !l.flat && l.C[1] > line && l.C[0] + l.r > left - 6 && l.C[0] - l.r < left + w + 6)
       .sort((a, b) => a.C[1] - b.C[1])
       .forEach(l => { if (covers(l, left - 6, y - px, w + 12, b.h + px)) y = l.C[1] + l.r + px + 2; });
     return { x, y, anchor: right ? 'start' : 'end', stack: 1 };

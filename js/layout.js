@@ -1373,7 +1373,10 @@
           // Off an open line exits run on a grid across it too, half a step
           // apart, so that they line up with the exits of other checkpoints.
           const snap = D => (rim.flat ? laneOf(D, plan.r) : D);
-          let D = snap(Math.max(side.least, reached.has(sideKey) ? reached.get(sideKey) + plan.near + EXIT_GAP * plan.r : 0));
+          // On the grid the lanes keep exits apart, so off an open line the next
+          // one only needs room for the lines and labels between them, which
+          // keeps them evenly spaced.
+          let D = snap(Math.max(side.least, reached.has(sideKey) ? reached.get(sideKey) + plan.near + (rim.flat ? 0 : EXIT_GAP * plan.r) : 0));
           const limit = 4 * D, margin = 0.15 * plan.r;
           if (!rim.flat) {
             // Exits of different checkpoints that run the same way stack.

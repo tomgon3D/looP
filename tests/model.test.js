@@ -1272,10 +1272,13 @@
     [['D1', 'D2'], ['D1', 'D3'], ['D2', 'D3']].forEach(([u, v]) => ok(!segs(u).some(g => segs(v).some(h => cross(g, h))), u + ' and ' + v + ' do not cross'));
   });
 
-  test('an earlier exit that runs past where a later checkpoint\'s exits leave runs below all of them', () => {
+  test('an earlier exit that runs past where a later checkpoint\'s exits leave runs below all of them, evenly spaced', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('P'), { kids: [loop('B', [point('b1'), point('b2')])] }), Object.assign(point('Q'), { kids: [loop('E1'), loop('E2')] }), point('e')]), { x: 0, y: 0, open: true }));
     const scene = draw(doc), y0 = scene.byKey.get('A').rim.at(0).p[1], depth = key => Math.abs(scene.byKey.get(key).rim.at(0).p[1] - y0);
     ok(depth('A/P/B') > depth('A/Q/E1') && depth('A/P/B') > depth('A/Q/E2'), 'B runs below E1 and E2: ' + [depth('A/P/B'), depth('A/Q/E1'), depth('A/Q/E2')].map(Math.round));
+    // They stay evenly spaced, one lane apart, as far from each other as the first is from the line.
+    const lanes = ['A/Q/E1', 'A/Q/E2', 'A/P/B'].map(key => depth(key) / depth('A/Q/E1'));
+    ok(lanes.every((v, i) => Math.abs(v - (i + 1)) < 1e-6), 'evenly spaced: ' + lanes.map(v => v.toFixed(2)));
   });
 
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
