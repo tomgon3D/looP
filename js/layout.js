@@ -471,12 +471,34 @@
   // the line it keeps to an odd number of them, and exits beside it move by
   // whole steps (`shift`), so that it runs between the line's points rather
   // than through one.
-  function turnExit(at, side, D, shift, plan, extra, down) {
+  //
+  // An exit beside others that turn the same way would run along the line to
+  // its place, so it drops into a lane below the line first, runs there and
+  // then turns (`more` holds those pieces). `fan` says it is the k-th of n + 1
+  // such exits: the lanes of farther ones are shallower, so that each passes
+  // above where the nearer ones turn, and all reach their depth at the same
+  // distance, so that they are stretched copies that never cross. The first
+  // leaves the dot slanted below them, and one that turns back leaves it
+  // steeply when others turn too (`fan.others`).
+  function turnExit(at, side, D, shift, plan, extra, down, fan) {
     const { d, s } = side, back = dot(d, at.t) < -0.5, half = GRID * plan.r / 2;
-    const odd = (2 * Math.ceil((D / half - 1) / 2 - 1e-9) + 1) * half;
-    const S = add(back ? add(at.p, s, laneOf(1.6 * D, plan.r) + shift) : add(add(add(at.p, at.t, odd), d, down === undefined ? EXIT_SWITCH * D : down), s, shift), d, extra || 0);
+    const odd = (2 * Math.ceil((D / half - 1) / 2 - 1e-9) + 1) * half, deep = down === undefined ? EXIT_SWITCH * D : down;
+    const S = add(back ? add(at.p, s, laneOf(1.6 * D, plan.r) + shift) : add(add(add(at.p, at.t, odd), d, deep), s, shift), d, extra || 0);
+    const rim = straightRim(S, d, s, plan.L, plan.r);
+    const { k = 0, n = 0, others = false } = fan || {};
+    if (!back && k > 0 && dot(s, at.t) > 0.5) {
+      const h = deep * (n + 1 - k) / (n + 1), c = dot([S[0] - at.p[0], S[1] - at.p[1]], d) - h, A = add(add(at.p, at.t, 2 * deep), d, h);
+      const lane = add(S, at.t, -c);
+      return { rim, curve: joint(at.p, at.t, 0, A, at.t, 0, 1.1 * Math.hypot(A[0] - at.p[0], A[1] - at.p[1])),
+        more: [joint(A, at.t, 0, add(lane, d, -c), at.t, 0, Math.hypot(lane[0] - A[0], lane[1] - A[1])), joint(add(lane, d, -c), at.t, 0, S, d, 0, 1.2 * c)] };
+    }
     const length = back ? 2.4 * D + shift : 1.2 * Math.hypot(S[0] - at.p[0], S[1] - at.p[1]);
-    return { rim: straightRim(S, d, s, plan.L, plan.r), curve: joint(at.p, at.t, 0, S, d, 0, length) };
+    const tilt = back ? (others ? add(at.t, s, 2.5) : null) : n > 0 ? add(at.t, d, 1) : null;
+    if (tilt) {
+      const l = Math.hypot(tilt[0], tilt[1]);
+      return { rim, curve: joint(at.p, [tilt[0] / l, tilt[1] / l], 0, S, d, 0, length) };
+    }
+    return { rim, curve: joint(at.p, at.t, 0, S, d, 0, length) };
   }
 
   // How far a turning exit runs its own way from its checkpoint before its
@@ -486,10 +508,10 @@
   }
 
   // A turning exit on the grid of the open line it leaves.
-  function gridTurn(doc, exit, at, side, D, shift, plan, extra, step, room, least) {
+  function gridTurn(doc, exit, at, side, D, shift, plan, extra, step, room, least, fan) {
     const down = gridSwitch(EXIT_SWITCH * D, step, room, least), off = turnOff(at, side, D, extra, down);
     gridExit(doc, exit, plan, gridSpot(off, room, least, step), off);
-    return turnExit(at, side, D, shift, plan, extra, down);
+    return turnExit(at, side, D, shift, plan, extra, down, fan);
   }
 
   // The rim of an exit that runs at distance D, and the switch of length a
@@ -1291,19 +1313,22 @@
           // way it runs.
           const step = plan.gap * plan.r, room = 1.2 * Math.min(8, 0.17 * plan.r), least = firstRoom(doc, exit, plan.r, plan.gap);
           // An exit's first stretch begins where its switch looks straight.
-          const made = (own, curve) => {
+          const made = (own, curve, more) => {
             const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, gap: plan.gap, head: plan.head, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
             const t0 = own.at(0).t;
             line.level = EXIT_LEVEL * Math.abs(dot([curve[5][0] - curve[0][0], curve[5][1] - curve[0][1]], t0));
             stroke(line, bezierPoints(curve, size));
+            (more || []).forEach(piece => stroke(line, bezierPoints(piece, size)));
             walk(line);
           };
           if (side.turn) {
             // Exits that turn the same way stand side by side.
             const shift = turned.get(side.key) || 0;
-            const { rim: own, curve } = clearOf(doc, exit, plan, rimsUp(rec), extra => gridTurn(doc, exit, pt.at, side, side.least, shift, plan, extra, step, room, least));
+            const sides = pt.body.kids.map(e => exitSide(rim, pt.at, e, pt.q)), mates = pt.body.kids.filter((e, i) => sides[i].turn && sides[i].key === side.key);
+            const fan = { k: mates.indexOf(exit), n: mates.length - 1, others: sides.some((other, i) => other.turn && pt.body.kids[i] !== exit) };
+            const { rim: own, curve, more } = clearOf(doc, exit, plan, rimsUp(rec), extra => gridTurn(doc, exit, pt.at, side, side.least, shift, plan, extra, step, room, least, fan));
             turned.set(side.key, 2 * laneOf((shift + plan.near + plan.far + EXIT_GAP * plan.r) / 2, plan.r));
-            made(own, curve);
+            made(own, curve, more);
             return;
           }
           const sideKey = rim.flat ? side.sign : side.d.join() + side.sign;

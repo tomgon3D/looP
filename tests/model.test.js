@@ -1233,6 +1233,24 @@
     ok(whole(below) && below > 0, 'B1 below: ' + below.toFixed(2));
   });
 
+  test('exits that turn beside each other drop below the line before they run to their place', () => {
+    const exits = [loop('D1', [point('d1')], { dir: 'down' }), loop('D2', [point('d2')], { dir: 'down' }), loop('D3', [point('d3')], { dir: 'down' })];
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [point('s'), Object.assign(point('p'), { kids: exits }), point('m'), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), y0 = scene.byKey.get('A').rim.at(0).p[1];
+    ['D2', 'D3'].forEach(id => {
+      const pts = [].concat(...scene.byKey.get('A/p/' + id).strokes);
+      ok(pts.length && pts.every(q => q[1] >= y0 - 1e-6), id + ' never rises above the line');
+    });
+    // Where the nearer one turns down, the farther one runs above it.
+    // Straight strokes have few points, so this looks where a segment spans it.
+    const turn = scene.byKey.get('A/p/D2').rim.at(0).p, above = [];
+    scene.byKey.get('A/p/D3').strokes.forEach(pts => pts.forEach((q, i) => {
+      const o = pts[i - 1];
+      if (o && (o[0] - turn[0]) * (q[0] - turn[0]) <= 0 && o[0] !== q[0]) above.push(o[1] + (q[1] - o[1]) * (turn[0] - o[0]) / (q[0] - o[0]));
+    }));
+    ok(above.length && above.every(y => y < turn[1]), 'the farther one passes above the nearer one: ' + above.map(Math.round) + ' vs ' + Math.round(turn[1]));
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
