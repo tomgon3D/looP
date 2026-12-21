@@ -1149,8 +1149,8 @@
     const end = M.setEnd(doc, 'p', true);
     equal(q(end), L, 'end');
     ok(draw(end).byKey.get('A').ended, 'it ends the line');
-    const goes = M.setThrough(end, 'p', true), on = q(goes);
-    ok(Math.abs(on - L) < 20 && on < draw(goes).byKey.get('A').rim.L, 'a line that goes on past it keeps it where the line ended, with line after it');
+    const on = q(M.setThrough(end, 'p', true));
+    ok(on > 0 && on < L, 'a line that goes on past it keeps it on the line, with line after it');
     equal(M.parse(M.serialize(end)).doc.roots[0].loop.kids[0].end, true, 'saved');
     // With other loops after it, it is still not the start: it keeps line
     // before it. A last one is the end as usual.
@@ -1569,27 +1569,37 @@
     const lengthOf = scene => scene.byKey.get('A').rim.L;
     // An empty line has one stretch, the whole line, so each extension adds one
     // as long, and the old end stays where it was.
+    const extend = (doc, id) => M.joinLine(doc, 'A', M.createLoop(), true, false, id, false, L.lineStretch(doc, M.findLoop(doc, 'A').loop)).doc;
     let doc = M.insert(M.createDoc(), loop('A'), { x: 0, y: 0, open: true });
     const before = lengthOf(sceneOf(doc));
-    doc = M.joinLine(doc, 'A', M.createLoop(), true, false, 'p1').doc;
+    doc = extend(doc, 'p1');
     let scene = sceneOf(doc);
     equal(Math.round(along(scene, 'A/p1')), Math.round(before + L.LINE_SCALE * 0.16), 'the first checkpoint is where the line ended');
     const once = lengthOf(scene);
     ok(once > 2 * before, 'and the line goes on by a stretch as long');
-    doc = M.joinLine(doc, 'A', M.createLoop(), true, false, 'p2').doc;
+    doc = extend(doc, 'p2');
     scene = sceneOf(doc);
     equal(Math.round(along(scene, 'A/p1')), Math.round(before + L.LINE_SCALE * 0.16), 'the first checkpoint stays');
     equal(Math.round(along(scene, 'A/p2')), Math.round(once + L.LINE_SCALE * 0.16), 'the second is where the line ended');
     // On a line with loops, the loops stay where they were.
     let loops = M.insert(M.createDoc(), loop('A', [loop('k0'), loop('k1')]), { x: 0, y: 0, open: true });
     const old = sceneOf(loops);
-    loops = M.joinLine(loops, 'A', M.createLoop(), true, false, 'p').doc;
+    loops = extend(loops, 'p');
     scene = sceneOf(loops);
     equal(['A/k0', 'A/k1'].map(key => Math.round(along(scene, key))), ['A/k0', 'A/k1'].map(key => Math.round(along(old, key))), 'the loops stay');
     ok(lengthOf(scene) > lengthOf(old) && along(scene, 'A/p') > lengthOf(old), 'the checkpoint is past the old end');
     // A checkpoint that only sits on the line adds no length.
     const dotted = M.insert(M.insert(M.createDoc(), loop('A', [loop('k0')]), { x: 0, y: 0, open: true }), M.createCheckpoint({ id: 'c' }), { parent: 'A', index: 1 });
     equal(lengthOf(sceneOf(dotted)), L.LINE, 'a plain checkpoint does not extend it');
+    // Loops added to an extended line never make it shorter, and the length
+    // it gained is saved.
+    const twice = lengthOf(sceneOf(doc));
+    let more = doc;
+    [0, 1, 2].forEach(i => { more = M.insert(more, loop('n' + i), { parent: 'A', index: 0 }); });
+    ok(lengthOf(sceneOf(more)) >= twice - 1e-6, 'adding loops does not shrink it');
+    equal(lengthOf(sceneOf(M.parse(M.serialize(doc)).doc)), twice, 'saved and loaded');
+    // Taking the checkpoints away takes the stretches away again.
+    equal(lengthOf(sceneOf(M.remove(M.remove(doc, 'p2'), 'p1'))), L.LINE, 'back to its usual length');
   });
 
   test('labels of any length save and load', () => {

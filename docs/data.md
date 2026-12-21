@@ -10,12 +10,12 @@ A document is immutable. Every operation in `js/model.js` returns a new document
 document   { roots: [root], prefabs: [prefab], notes: [note] }
 note       { id, x, y, w, h, title, text, color, scale } a comment; x, y is its upper left corner
 root       { x, y, open, loop, scale }                 a free-standing loop; x, y is its center
-loop       { id, label, color, pattern, gradient, lead, leadColor, anyOrder, kids: [loop], after, inside, fork, checkpoint, through, end, dir, lineColor }
+loop       { id, label, color, pattern, gradient, lead, leadColor, anyOrder, kids: [loop], after, inside, fork, checkpoint, through, stretch, end, dir, lineColor }
 placement  { id, prefab, after, inside, fork, dir }    a loop that takes its content from a prefab
 prefab     { id, open, label, color, pattern, gradient, lead, leadColor, anyOrder, kids: [loop] }
 ```
 
-- `checkpoint: true` marks a checkpoint: a loop whose kids are its exits, without lead or order, never inside or in a branch, free-standing only without exits. An exit's `inside` is its side, never a `fork` (`isCheckpoint`, `isExit`, `isLine`). `dir` is one of `DIRECTIONS`, left out for the usual way.
+- `checkpoint: true` marks a checkpoint: a loop whose kids are its exits, without lead or order, never inside or in a branch, free-standing only without exits. An exit's `inside` is its side, never a `fork` (`isCheckpoint`, `isExit`, `isLine`). `dir` is one of `DIRECTIONS`, left out for the usual way. `stretch` (only with `through`) is how much a line on the canvas grew where it was extended past the checkpoint, in radii of the line (see `lineSpan`); left out where it added nothing.
 - `color` is `''`, a name from `COLORS`, or a custom `#rrggbb`. `pattern` and `gradient` are from `PATTERNS` and `GRADIENTS`, left out when not set; checkpoints never have them.
 - Stretch colors: `leadColor` of a line for its first stretch, `lineColor` of a checkpoint for the one it begins; left out for the line's color (`setStretchColor`).
 - A loop's **body** holds its label, color, lead, order and kids: the loop, or a placement's prefab. Edits go to bodies, reaching all placements.

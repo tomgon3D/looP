@@ -188,27 +188,39 @@
 
   /*
    * The length of a line on the canvas, in radii. Its loops are at full size,
-   * and the stretches of line between its points are all as long: those of a
-   * line of `SPAN`, but at least `STRETCH`, that of a line of `SPAN` with two
-   * loops on it. So a line keeps `SPAN` until its loops would have to shrink,
-   * and beyond that it grows instead. A checkpoint the line goes on past is
-   * where it was extended: it is left out when the stretch is worked out, so
-   * that it adds one stretch at the end and leaves the line before it as it
-   * was. The parts are counted as in evenStretches(), which then spreads them
-   * out again.
+   * and the stretches of line between its points are all as long, at least
+   * `STRETCH`, that of a line of `SPAN` with two loops on it. So a line keeps
+   * `SPAN` until its loops would have to shrink, and beyond that it grows
+   * instead. Where it was extended, it is longer still: a checkpoint the line
+   * goes on past keeps the `stretch` it added, which was as long as the
+   * stretches on the line then, so the line before it stayed as it was.
+   * Adding loops later never makes the line shorter; removing the checkpoint
+   * takes its stretch away again. The parts are counted as in evenStretches(),
+   * which then spreads them out again.
    */
   const STRETCH = (SPAN - 4 * NECK * FULL_LOOP) / 3;
-  function lineSpan(doc, loop) {
+  function lineParts(doc, loop) {
     const kids = Loops.model.bodyOf(doc, loop).kids, { points, dot, atStart, atEnd, room } = roomOf(kids, 'line', false);
-    if (!points.length) return SPAN;
+    if (!points.length) return { points, parts: [0, 0], covered: 0 };
     const { goals } = arrange(doc, kids, 'line', isRing(doc, loop), Math.max(SPAN, FULL_ROOM * room), false);
     const half = points.map(point => (dot(point) ? 1.6 * DOT_SIZE : Math.max(...point.loops.map(k => goals.get(k.id).n))));
-    const goesOn = points.map((point, i) => dot(point) && !!point.loops[0].through && !atStart(i));
-    const partsOf = list => (atStart(0) ? [] : [0]).concat(list, atEnd(points.length - 1) ? [] : [0]);
-    const coveredBy = parts => parts.reduce((sum, h, i) => sum + (i > 0 ? h : 0) + (i < parts.length - 1 ? h : 0), 0);
-    const base = partsOf(half.filter((h, i) => !goesOn[i])), parts = partsOf(half);
-    const stretch = Math.max(STRETCH, (SPAN - coveredBy(base)) / (base.length - 1));
-    return coveredBy(parts) + (parts.length - 1) * stretch;
+    const parts = (atStart(0) ? [] : [0]).concat(half, atEnd(points.length - 1) ? [] : [0]);
+    const covered = parts.reduce((sum, h, i) => sum + (i > 0 ? h : 0) + (i < parts.length - 1 ? h : 0), 0);
+    return { points, parts, covered };
+  }
+  function lineSpan(doc, loop) {
+    const { points, parts, covered } = lineParts(doc, loop);
+    const added = points.reduce((sum, point) => {
+      const k = point.loops[0];
+      return sum + (k.through && k.stretch > 0 ? k.stretch + 2 * 1.6 * DOT_SIZE : 0);
+    }, 0);
+    return Math.max(SPAN + added, covered + (parts.length - 1) * STRETCH);
+  }
+  // How long each stretch on a line on the canvas is now, in radii. Extending
+  // the line adds one as long.
+  function lineStretch(doc, loop) {
+    const { parts, covered } = lineParts(doc, loop);
+    return (lineSpan(doc, loop) - covered) / (parts.length - 1);
   }
 
   /*
@@ -1534,7 +1546,7 @@
   }
 
   Loops.layout = {
-    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
+    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, lineStretch, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);

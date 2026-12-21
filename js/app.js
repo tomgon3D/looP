@@ -557,7 +557,11 @@
   // Lets the line go on past the selected checkpoint at its end, or end there.
   app.toggleThrough = () => {
     const here = selectedLoop();
-    if (here && M.endsLine(app.doc, here.path)) app.commit(M.setThrough(app.doc, here.loop.id, !here.loop.through));
+    if (!here || !M.endsLine(app.doc, here.path)) return;
+    // On a line on the canvas, going on adds a stretch, as extending does.
+    const root = !here.loop.through && here.path.length === 2 && M.findRoot(app.doc, here.path[0]);
+    const stretch = root && root.open ? layout.lineStretch(app.doc, root.loop) : undefined;
+    app.commit(M.setThrough(app.doc, here.loop.id, !here.loop.through, stretch));
   };
 
   // For a prefab, this is the form of its next placements on the canvas. Those
