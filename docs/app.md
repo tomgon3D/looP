@@ -49,7 +49,7 @@ How lööP behaves and where the code is. Data and file format: `docs/data.md`; 
 
 ### Directions
 
-- An open line on the canvas runs right, down, left or up: bar arrows or Shift+arrows (`dir`); with a stretch marked or a checkpoint selected, it turns there (`bentRim`). Outside loops sit above a horizontal line, left of a vertical; its name is at its start, below it and its inside loops or beside, away from its loops (`nameSpot`).
+- An open line on the canvas runs right, down, left or up: bar arrows or Shift+arrows (`dir`); with a stretch marked or a checkpoint selected, it turns there (`bentRim`). Outside loops sit above a horizontal line, left of a vertical; its name is at its start, below it and its inside loops or beside, away from its loops (`nameSpot`); it shows only while the line beside it is on screen, and follows it along.
 - An exit with a direction runs that way: across its line it leaves forward and turns, backward it turns round below, off a circle it passes around it. Its straight part grows until its loops clear. Choosing it again restores the usual way.
 - Where an exit crosses a line, the later passes over; the earlier's gap ends parallel to it.
 

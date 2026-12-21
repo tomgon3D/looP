@@ -532,6 +532,13 @@
         return;
       }
       const { x, y, clear, fit, w, h } = this.placeName(rec);
+      // A line's name stands beside its start, so it shows only while that
+      // part of the line is in sight, or it would seem to belong to nothing.
+      // Along the line it follows it onto the screen.
+      if (rec.flat && !editing) {
+        const first = rec.rim.at(0), across = Math.abs(first.t[0]) < 0.5 ? first.p[0] : first.p[1], room = Math.abs(first.t[0]) < 0.5 ? this.size.w : this.size.h;
+        if (across < 0 || across > room) return;
+      }
       if (rec.exit) {
         // An exit needs no name. If it has one, it stands at its start.
         if ((!label && !editing) || !hasRoom(rec)) return;
