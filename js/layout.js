@@ -351,8 +351,16 @@
     const between = points.filter((point, i) => !atEnd(i)).length;
     const span = EXIT_HEAD + between * gap, s = FULL_LOOP;
     const reach = inside => (kids.some(k => !M.isCheckpoint(k) && k.inside === inside) ? (LIFT + 1.3) * s * r : 0);
+    // Its own exits run beside it, toward the line it leaves unless flipped,
+    // so it keeps room for them there: as far as the deepest of them reaches,
+    // with those of one checkpoint stacked.
+    const exits = inside => Math.max(0, ...kids.filter(M.isCheckpoint).map(k => k.kids.filter(e => !e.dir && !!e.inside === inside).reduce((D, e) => {
+      const own = exitPlan(doc, e, r * EXIT_LINE, gap), at = Math.max(D ? D + EXIT_GAP * r + own.near : EXIT_AWAY.line * r, own.near + 0.3 * r);
+      return at + own.far;
+    }, 0)));
+    const toward = exits(false), away = exits(true);
     // The labels of its lines are on the near side and need room there.
-    return { r, span, gap, head: EXIT_HEAD, L: r * span, near: Math.max(reach(true), 0.6 * r), far: Math.max(reach(false), 0.25 * r) };
+    return { r, span, gap, head: EXIT_HEAD, L: r * span, near: Math.max(reach(true), 0.6 * r, toward && toward + EXIT_GAP * r), far: Math.max(reach(false), 0.25 * r, away && away + EXIT_GAP * r) };
   }
 
   /*

@@ -1193,6 +1193,25 @@
     equal(xs, xs.map(() => xs[0]), 'first arrows');
   });
 
+  test('an exit keeps room beside it for its own exits', () => {
+    // An exit off an exit runs back toward the line, or away from it when
+    // flipped; either way it keeps clear of the other lines.
+    const sceneOf = flipped => {
+      const inner = loop('Y', [point('y1')], { inside: flipped });
+      const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p', { end: true, through: true }), point('m'), point('e')]), { x: 0, y: 0, open: true }));
+      const kids = doc.roots[0].loop.kids.slice();
+      kids[0] = Object.assign({}, kids[0], { kids: [loop('X', [Object.assign(point('q'), { kids: [inner] }), point('x2'), point('x3')]), loop('Z', [])] });
+      const withExits = Object.assign({}, doc, { roots: [Object.assign({}, doc.roots[0], { loop: Object.assign({}, doc.roots[0].loop, { kids }) })] });
+      return draw(withExits);
+    };
+    const lineY = (scene, key) => scene.byKey.get(key).rim.at(scene.byKey.get(key).rim.L / 2).p[1];
+    const toward = sceneOf(false), r = toward.byKey.get('A').r;
+    const [a, y, x] = ['A', 'A/p/X/q/Y', 'A/p/X'].map(key => lineY(toward, key));
+    ok(y - a > 0.5 * r && x - y > 0.5 * r, 'toward the line, it runs between the line and its exit: ' + [a, y, x].map(Math.round));
+    const away = sceneOf(true), [x2, y2, z2] = ['A/p/X', 'A/p/X/q/Y', 'A/p/Z'].map(key => lineY(away, key));
+    ok(y2 - x2 > 0.5 * r && z2 - y2 > 0.5 * r, 'flipped, it runs between its exit and the next: ' + [x2, y2, z2].map(Math.round));
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
