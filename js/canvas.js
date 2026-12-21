@@ -48,6 +48,7 @@
   };
   svg.addEventListener('blur', () => svg.classList.remove('quiet'));
   canvas.center = () => ({ x: canvas.view.x, y: canvas.view.y });
+  canvas.empty = () => !app.doc.roots.length && !M.notesOf(app.doc).length;
   canvas.kick = () => { if (!request) request = requestAnimationFrame(frame); };
   Object.defineProperty(canvas, 'dragging', { get: () => !!drag || !!area || !!noteDrag });
 
@@ -57,6 +58,12 @@
     request = 0;
     const dt = lastTime ? (time - lastTime) / 1000 : 1 / 60;
     fly(time);
+    // An empty canvas has no zoom: with nothing on it to compare with, a zoom
+    // would only make the first thing put on it larger or smaller than usual.
+    if (canvas.empty() && canvas.view.z !== 1) {
+      flight = null;
+      canvas.view = { x: canvas.view.x, y: canvas.view.y, z: 1 };
+    }
     if (drag) steer(time);
     draw(dt);
     const busy = canvas.scene.moving || flight || (drag && drag.over);

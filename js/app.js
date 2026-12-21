@@ -174,7 +174,8 @@
 
   // The scale of something new on the canvas, so that it looks the same size
   // on the screen at any zoom: 1 at the usual zoom of 1.
-  app.newScale = () => M.readScale(1 / Loops.canvas.view.z) || 1;
+  // An empty canvas is always at zoom 1, so the first thing is the usual size.
+  app.newScale = () => (Loops.canvas.empty() ? 1 : M.readScale(1 / Loops.canvas.view.z) || 1);
 
   // Gives every loop of a group a position. Those that have one keep it; the
   // others, which were sub-loops, find room next to them.
