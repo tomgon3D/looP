@@ -1415,7 +1415,9 @@
               if (band.sign !== side.sign || band.pt === pt || pt.q + to < band.from || pt.q + from > band.to || band.hi < D - plan.near) return;
               const across = pt.q + to > band.q && pt.q + from < band.sw;
               if (!across && band.lo > D + plan.far) return;
-              D = Math.max(D, band.hi + plan.near + margin);
+              // On the grid this keeps the same room as between the exits of
+              // one checkpoint, so that they are spaced alike.
+              D = Math.max(D, band.hi + plan.near + (rim.flat ? 0 : margin));
               // How far an exit may move for loops is limited, but it always
               // moves past other exits, which would otherwise cross it.
               limit = Math.max(limit, snap(D));
