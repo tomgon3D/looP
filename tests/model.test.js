@@ -1220,6 +1220,19 @@
     ok(depths.every(x => x > 0.5 && Math.abs(x - Math.round(x)) < 1e-6), 'depths in half steps: ' + depths.map(x => x.toFixed(2)));
   });
 
+  test('exits that turn run on the grid too, between the line\'s points', () => {
+    // Across the line they keep an odd number of half steps from their
+    // checkpoint; one turned back runs a whole number of half steps below it.
+    const exits = [loop('D1', [loop('k'), point('d1')], { dir: 'down' }), loop('D2', [point('d2')], { dir: 'down' }), loop('B1', [point('b1')], { dir: 'left' })];
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [point('s'), Object.assign(point('p'), { kids: exits }), point('m'), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), p = scene.byKey.get('A/p'), half = L.LINE / 6 * scene.byKey.get('A').r / L.LINE_SCALE;
+    const offset = id => { const rim = scene.byKey.get('A/p/' + id).rim, q = rim.at(rim.L / 2).p; return [(q[0] - p.C[0]) / half, (q[1] - p.C[1]) / half]; };
+    const whole = x => Math.abs(x - Math.round(x)) < 1e-6;
+    ['D1', 'D2'].forEach(id => { const x = offset(id)[0]; ok(whole(x) && Math.round(x) % 2 === 1, id + ' across: ' + x.toFixed(2)); });
+    const below = offset('B1')[1];
+    ok(whole(below) && below > 0, 'B1 below: ' + below.toFixed(2));
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

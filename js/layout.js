@@ -466,9 +466,15 @@
    * the exits before it.
    */
   // `down` is how far it runs its own way before its straight part starts.
+  // Its straight part runs on the grid across its way, a whole number of half
+  // steps from the checkpoint, like the exits that run along a line. Across
+  // the line it keeps to an odd number of them, and exits beside it move by
+  // whole steps (`shift`), so that it runs between the line's points rather
+  // than through one.
   function turnExit(at, side, D, shift, plan, extra, down) {
-    const { d, s } = side, back = dot(d, at.t) < -0.5;
-    const S = add(back ? add(at.p, s, 1.6 * D + shift) : add(add(add(at.p, at.t, D), d, down === undefined ? EXIT_SWITCH * D : down), s, shift), d, extra || 0);
+    const { d, s } = side, back = dot(d, at.t) < -0.5, half = GRID * plan.r / 2;
+    const odd = (2 * Math.ceil((D / half - 1) / 2 - 1e-9) + 1) * half;
+    const S = add(back ? add(at.p, s, laneOf(1.6 * D, plan.r) + shift) : add(add(add(at.p, at.t, odd), d, down === undefined ? EXIT_SWITCH * D : down), s, shift), d, extra || 0);
     const length = back ? 2.4 * D + shift : 1.2 * Math.hypot(S[0] - at.p[0], S[1] - at.p[1]);
     return { rim: straightRim(S, d, s, plan.L, plan.r), curve: joint(at.p, at.t, 0, S, d, 0, length) };
   }
@@ -1296,7 +1302,7 @@
             // Exits that turn the same way stand side by side.
             const shift = turned.get(side.key) || 0;
             const { rim: own, curve } = clearOf(doc, exit, plan, rimsUp(rec), extra => gridTurn(doc, exit, pt.at, side, side.least, shift, plan, extra, step, room, least));
-            turned.set(side.key, shift + plan.near + plan.far + EXIT_GAP * plan.r);
+            turned.set(side.key, 2 * laneOf((shift + plan.near + plan.far + EXIT_GAP * plan.r) / 2, plan.r));
             made(own, curve);
             return;
           }
