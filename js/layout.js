@@ -198,16 +198,15 @@
   }
 
   /*
-   * The length of a line on the canvas, in radii. Its points sit one `GRID`
-   * step apart and it ends one step after the last of them, so that no
-   * stretch is longer than a step and every arrow lines up with the grid. A
-   * checkpoint at the start or the end is no point in between. A line with
-   * no point in between is `SPAN` long.
+   * The length of a line on the canvas, in radii. A line of `SPAN` holds two
+   * points between its start and its end, and each one more makes it a third
+   * of that longer, so its loops never have to shrink. A checkpoint at the
+   * start or the end is no point in between.
    */
   function lineSpan(doc, loop) {
     const kids = Loops.model.bodyOf(doc, loop).kids, { points, atStart, atEnd } = roomOf(kids, 'line', false);
     const between = points.filter((point, i) => !atStart(i) && !atEnd(i)).length;
-    return between ? (between + 1) * GRID : SPAN;
+    return SPAN * Math.max(3, between + 1) / 3;
   }
 
 
