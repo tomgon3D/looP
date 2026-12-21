@@ -151,7 +151,7 @@
 
   function viewOf(path) {
     path = framed(path);
-    const size = canvas.size(), spot = layout.locate(app.doc, path);
+    const size = canvas.size(), spot = layout.spotOf(app.doc, path);
     // A line's radius stands for its scale, and its length grows with it.
     if (spot.flat) return { x: spot.x, y: spot.y - 60, z: Math.min(size.w / (Math.max(layout.LINE, spot.L / spot.r * layout.LINE_SCALE) + 80), size.h / 360) };
     return { x: spot.x, y: spot.y, z: Math.min(size.w, size.h) / (spot.r * 4.6) };
@@ -162,7 +162,7 @@
     const several = app.selectedPaths();
     if (several.length > 1) {
       // Fit the box around all of them, with some room for their sub-loops.
-      const size = canvas.size(), spots = several.map(path => layout.locate(app.doc, path));
+      const size = canvas.size(), spots = several.map(path => layout.spotOf(app.doc, path));
       // A line's radius stands for its scale.
       const reach = (spot, axis) => (spot.flat ? (axis === 'x' ? spot.L / 2 : spot.r) : spot.r) * 1.2;
       const low = axis => Math.min(...spots.map(spot => spot[axis] - reach(spot, axis))), high = axis => Math.max(...spots.map(spot => spot[axis] + reach(spot, axis)));
@@ -182,8 +182,20 @@
   // Moves the view only if a loop is out of sight or too small to make out, and
   // then no further than needed, so that its surroundings stay visible.
   canvas.reveal = path => {
+    const size = canvas.size(), view = flight ? flight.to : canvas.view;
+    // A checkpoint in sight needs nothing, even where its line runs off the
+    // screen, and one out of sight is brought in at the same zoom.
+    if (path.length > 1 && path !== framed(path)) {
+      const dot = layout.spotOf(app.doc, path);
+      if (!dot) return;
+      const [x, y] = layout.toScreen(view, size, dot.x, dot.y);
+      if (dot.r * view.z >= 2) {
+        if (!(x > 0 && x < size.w && y > 20 && y < size.h - BAR)) flyTo({ x: dot.x, y: dot.y, z: view.z });
+        return;
+      }
+    }
     path = framed(path);
-    const size = canvas.size(), spot = layout.locate(app.doc, path), view = flight ? flight.to : canvas.view;
+    const spot = layout.spotOf(app.doc, path);
     if (!spot) return;
     const [x, y] = layout.toScreen(view, size, spot.x, spot.y), r = spot.r * view.z;
     const half = spot.flat ? spot.L / 2 * view.z : Math.min(r, size.w / 2);

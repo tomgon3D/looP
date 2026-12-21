@@ -1605,6 +1605,25 @@
     return Object.assign({ x: rim.C[0], y: rim.C[1], r: rim.r, flat: !!rim.flat }, rim.flat ? { L: rim.L } : null);
   }
 
+  // Where a loop is as drawn. `locate` only estimates: it places an exit as if
+  // it were alone on its side, so items below stacked exits come out far from
+  // where they are. This lays out the free-standing loop the item is in,
+  // without motion, zoomed in far enough that the item is drawn, and reads the
+  // item off it; it falls back to the estimate for what that does not draw.
+  function spotOf(doc, path) {
+    const root = Loops.model.findRoot(doc, path[0]), guess = locate(doc, path);
+    if (!root || !guess || path.length < 2) return guess;
+    const one = Object.assign({}, doc, { roots: [root], notes: [] });
+    // Loops off the screen are not drawn either, so the screen covers well
+    // beyond how far off the estimate can be.
+    const z = Math.max(1, 40 / guess.r), view = { x: guess.x, y: guess.y, z }, size = { w: 4000 * z, h: 4000 * z };
+    const rec = buildScene(one, view, size, null).byKey.get(path.join('/'));
+    if (!rec || !(rec.point ? rec.C : rec.rim && rec.rim.C)) return guess;
+    const [x, y] = toWorld(view, size, rec.point ? rec.C : rec.rim.C);
+    if (rec.point) return { x, y, r: rec.r / view.z, flat: false };
+    return Object.assign({ x, y, r: rec.rim.r / view.z, flat: !!rec.rim.flat }, rec.rim.flat ? { L: rec.rim.L / view.z } : null);
+  }
+
   // The world rectangle that a free-standing loop takes up.
   // The bounds of a free-standing loop: those at its usual size, around its
   // place, times its own scale.
@@ -1691,7 +1710,7 @@
   }
 
   Loops.layout = {
-    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
+    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, spotOf, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);

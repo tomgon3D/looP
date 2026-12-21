@@ -1295,6 +1295,21 @@
     ok(Math.abs(gaps[0] - gaps[1]) < 1e-6, 'gaps below the loops match: ' + gaps.map(Math.round));
   });
 
+  test('spotOf finds loops where they are drawn, also below stacked exits', () => {
+    const deep = loop('E3', [Object.assign(point('c'), { kids: [loop('X', [loop('Lp', [loop('o')], { inside: true })])] })]);
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('Q'), { kids: [loop('E1', [loop('k')]), loop('E2', [loop('k2')]), deep] }), point('e')]), { x: 30, y: -20, open: true }));
+    // Zoomed in far enough that even the smallest is drawn.
+    const view = { x: 30, y: -20, z: 8 }, wide = { w: 20000, h: 20000 }, scene = L.buildScene(doc, view, wide, null);
+    ['A/Q/E2', 'A/Q/E2/k2', 'A/Q/E3/c/X', 'A/Q/E3/c/X/Lp', 'A/Q/E3/c/X/Lp/o', 'A/Q/E3/c'].forEach(key => {
+      const rec = scene.byKey.get(key), spot = L.spotOf(doc, key.split('/'));
+      ok(rec, key + ' is drawn');
+      const at = L.toScreen(view, wide, spot.x, spot.y), C = rec.point ? rec.C : rec.rim.C;
+      // A line's drawn length includes a few pixels, so its middle may differ
+      // a little along it.
+      ok(Math.abs(at[1] - C[1]) < 1e-3 && Math.abs(at[0] - C[0]) < (rec.flat ? 0.05 * rec.rim.L : 1e-3), key + ' is where it is drawn: ' + [at, C].map(p => p.map(Math.round)));
+    });
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

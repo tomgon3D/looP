@@ -7,7 +7,7 @@ How lööP behaves and where the code is. Data and file format: `docs/data.md`; 
 ### Canvas
 
 - Free-standing loops are open (a line) or closed (a circle); the bar switches. New circles, checkpoints and comments get `scale` 1/zoom (`newScale`) to look as at zoom 1; new lines always get 1, so a line is equally long at any zoom. An empty canvas has no zoom (view at 1, zooming does nothing). Moves keep the scale, pastes use 1. An empty circle is `EMPTY_RING` of its size until its first loop.
-- Wheel and pinch zoom at the pointer (canvas only); two fingers, background drag, middle button and Space pan. `0` fits all, `F` the selection.
+- Wheel and pinch zoom at the pointer (canvas only); two fingers, background drag, middle button and Space pan. `0` fits all, `F` the selection. After an edit the view moves only if the new or selected item is out of sight (a checkpoint by its own dot); where things are comes from a layout of their free-standing loop (`spotOf`), since `locate` only estimates exits as if alone on their side.
 - Changes animate unless reduced motion is set.
 
 ### Points, grid and arrows
