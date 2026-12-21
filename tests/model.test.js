@@ -1249,6 +1249,10 @@
       if (o && (o[0] - turn[0]) * (q[0] - turn[0]) <= 0 && o[0] !== q[0]) above.push(o[1] + (q[1] - o[1]) * (turn[0] - o[0]) / (q[0] - o[0]));
     }));
     ok(above.length && above.every(y => y < turn[1]), 'the farther one passes above the nearer one: ' + above.map(Math.round) + ' vs ' + Math.round(turn[1]));
+    // The lanes and where the exits turn down are on the grid, half a step apart.
+    const half = L.LINE / 6 * scene.byKey.get('A').r / L.LINE_SCALE, depth = y => (y - y0) / half;
+    ok(above.every(y => Math.abs(depth(y) - 1) < 1e-4), 'the farther lane is half a step deep: ' + above.map(y => depth(y).toFixed(2)));
+    equal(['D1', 'D2', 'D3'].map(id => Math.round(depth(scene.byKey.get('A/p/' + id).rim.at(0).p[1]) * 1e4) / 1e4), [3, 3, 3], 'they turn down below the lanes');
   });
 
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {

@@ -475,9 +475,10 @@
   // An exit beside others that turn the same way would run along the line to
   // its place, so it drops into a lane below the line first, runs there and
   // then turns (`more` holds those pieces). `fan` says it is the k-th of n + 1
-  // such exits: the lanes of farther ones are shallower, so that each passes
-  // above where the nearer ones turn, and all reach their depth at the same
-  // distance, so that they are stretched copies that never cross. The first
+  // such exits: their lanes are on the grid, half a step apart, farther ones
+  // shallower, so that each passes above where the nearer ones turn, which is
+  // below the deepest lane (see gridTurn). All reach their depth one step from
+  // the dot, so that they are stretched copies that never cross. The first
   // leaves the dot slanted below them, and one that turns back leaves it
   // steeply when others turn too (`fan.others`).
   function turnExit(at, side, D, shift, plan, extra, down, fan) {
@@ -487,7 +488,7 @@
     const rim = straightRim(S, d, s, plan.L, plan.r);
     const { k = 0, n = 0, others = false } = fan || {};
     if (!back && k > 0 && dot(s, at.t) > 0.5) {
-      const h = deep * (n + 1 - k) / (n + 1), c = dot([S[0] - at.p[0], S[1] - at.p[1]], d) - h, A = add(add(at.p, at.t, 2 * deep), d, h);
+      const h = (n + 1 - k) * half, c = dot([S[0] - at.p[0], S[1] - at.p[1]], d) - h, A = add(add(at.p, at.t, 2 * half), d, h);
       const lane = add(S, at.t, -c);
       return { rim, curve: joint(at.p, at.t, 0, A, at.t, 0, 1.1 * Math.hypot(A[0] - at.p[0], A[1] - at.p[1])),
         more: [joint(A, at.t, 0, add(lane, d, -c), at.t, 0, Math.hypot(lane[0] - A[0], lane[1] - A[1])), joint(add(lane, d, -c), at.t, 0, S, d, 0, 1.2 * c)] };
@@ -509,7 +510,11 @@
 
   // A turning exit on the grid of the open line it leaves.
   function gridTurn(doc, exit, at, side, D, shift, plan, extra, step, room, least, fan) {
-    const down = gridSwitch(EXIT_SWITCH * D, step, room, least), off = turnOff(at, side, D, extra, down);
+    let down = gridSwitch(EXIT_SWITCH * D, step, room, least);
+    // Beside others that turn the same way, the straight part starts below
+    // the grid lanes of the farther ones.
+    if (fan && fan.n > 0 && dot(side.d, at.t) > -0.5) down = Math.max(down, (fan.n + 1) * GRID * plan.r / 2);
+    const off = turnOff(at, side, D, extra, down);
     gridExit(doc, exit, plan, gridSpot(off, room, least, step), off);
     return turnExit(at, side, D, shift, plan, extra, down, fan);
   }
