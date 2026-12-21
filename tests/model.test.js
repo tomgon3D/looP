@@ -1132,19 +1132,21 @@
     ok(Math.hypot(spot.x + 500 - Y.C[0], spot.y + 400 - Y.C[1]) < 1, 'locate()');
   });
 
-  test('the points of an open line sit on its grid, a third of a line apart', () => {
-    // From its start, every point is a whole number of steps along; a branch's
-    // halves share a step. Its arrows sit in the middle of their stretches, on
-    // half steps.
+  test('the points of an open line are evenly spread, on its grid once it has two', () => {
+    // All its stretches, from its start to its end, are equally long; a
+    // branch's halves share a point. With two or more points between its start
+    // and its end they are a third of a line apart. Its arrows sit in the
+    // middle of their stretches.
     const check = (kids, what) => {
       const doc = freeze(M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true }));
       const scene = L.buildScene(doc, { x: 0, y: 0, z: 1 }, { w: 3000, h: 800 }, null), rec = scene.byKey.get('A'), x0 = rec.rim.at(0).p[0], step = L.LINE / 3;
       const steps = M.pointsOf(M.bodyOf(doc, M.findLoop(doc, 'A').loop).kids).map(point => (scene.byKey.get('A/' + point.loops[0].id).C[0] - x0) / step);
-      ok(steps.every(x => Math.abs(x - Math.round(x)) < 1e-6), what + ': points at ' + steps.map(x => x.toFixed(2)));
       const arrows = rec.arrows.map(a => (a.at.p[0] - x0) / step);
-      ok(arrows.every(x => Math.abs(2 * x - Math.round(2 * x)) < 1e-6), what + ': arrows at ' + arrows.map(x => x.toFixed(2)));
-      // Each arrow is in the middle of its stretch.
       const ends = [0].concat(steps, rec.rim.L / step).sort((p, q) => p - q).filter((x, i, all) => !i || x - all[i - 1] > 1e-6);
+      const lengths = ends.slice(1).map((x, i) => x - ends[i]);
+      ok(lengths.every(x => Math.abs(x - lengths[0]) < 1e-6), what + ': stretches ' + lengths.map(x => x.toFixed(2)));
+      if (ends.length > 3) ok(steps.every(x => Math.abs(x - Math.round(x)) < 1e-6), what + ': points at ' + steps.map(x => x.toFixed(2)));
+      // Each arrow is in the middle of its stretch.
       const middles = ends.slice(1).map((x, i) => (x + ends[i]) / 2);
       ok(arrows.every(x => middles.some(m => Math.abs(m - x) < 1e-6)), what + ': arrows in the middle of their stretches, at ' + arrows.map(x => x.toFixed(2)));
     };
