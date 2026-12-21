@@ -1553,6 +1553,50 @@
     equal(L.pointerOn(rec(scenes[3]), end).v, 1, 'its end is the end for dragging');
   });
 
+  test('an exit grows with its points like a line, and shrinks back when they go', () => {
+    // The exit of the starting scene, with n loops before its checkpoint.
+    const withLoops = n => {
+      let doc = M.startDoc();
+      const line = doc.roots[0].loop, ex = line.kids[2].kids[0];
+      for (let i = 0; i < n; i++) doc = M.insert(doc, loop('n' + i), { parent: ex.id, index: i });
+      return { doc, key: [line.id, line.kids[2].id, ex.id].join('/'), ex: ex.id };
+    };
+    const wide = { w: 8000, h: 1200 }, view = { x: 3600, y: 0, z: 1 };
+    const sceneOf = doc => L.buildScene(doc, view, wide, null);
+    const made = [0, 1, 2, 3, 6].map(withLoops), scenes = made.map(m => sceneOf(m.doc));
+    const recs = made.map((m, i) => scenes[i].byKey.get(m.key));
+    const third = recs[0].r * 6 / 3;
+    // Lining up with the line may only change its first stretch, by less than one.
+    recs.slice(1).forEach((rec, i) => ok(rec.rim.L > recs[i].rim.L + third / 2, (i + 1) + ' loops make it longer'));
+    const sizes = made.slice(1).map((m, i) => scenes[i + 1].byKey.get(m.key + '/n0').r);
+    equal(sizes, sizes.map(() => recs[0].r * 0.5), 'its loops keep their full size');
+    const at = (m, scene, id) => scene.byKey.get(m.key + '/' + id).C[0] - scene.byKey.get(m.key).rim.at(0).p[0];
+    const gaps = m => { const scene = sceneOf(m.doc); return ['n0', 'n1', 'n2'].map(id => at(m, scene, id)).map((x, i, xs) => (i ? x - xs[i - 1] : x)).slice(1); };
+    // Its stretches are as long as on a line on the canvas with as many loops
+    // and an end, in radii. Like an exit, that line has no dot at its start.
+    [3, 6].forEach(n => {
+      const canvas = M.insert(M.createDoc(), loop('A', [].concat(Array.from({ length: n }, (_, i) => loop('n' + i)), [point('e')])), { x: 0, y: 0, open: true });
+      const scene = sceneOf(canvas), line = scene.byKey.get('A'), x = id => scene.byKey.get('A/' + id).C[0];
+      const m = withLoops(n), on = gaps(m)[0] / recs[0].r, there = (x('n1') - x('n0')) / line.r;
+      ok(Math.abs(on - there) < 1e-6, 'with ' + n + ' loops its stretches are those of a line: ' + on.toFixed(3) + ' and ' + there.toFixed(3));
+    });
+    // A line dropped past its end adds a stretch there; the first loop stays.
+    const m = made[2], end = M.findLoop(m.doc, m.ex).loop.kids.at(-1).id, joined = M.joinLine(m.doc, m.ex, M.createLoop(), true, false, 'q');
+    const before = recs[2], after = sceneOf(joined.doc).byKey.get(m.key);
+    ok(after.rim.L > before.rim.L + third / 2, 'a line dropped past its end makes it longer');
+    ok(Math.abs(at(m, sceneOf(joined.doc), 'n0') - at(m, scenes[2], 'n0')) < 1, 'and leaves its first loop where it was');
+    ok(M.findLoop(joined.doc, end).loop.through, 'its checkpoint goes on');
+    // Taking loops away shrinks it again.
+    let doc = made[4].doc;
+    ['n5', 'n4', 'n3', 'n2', 'n1', 'n0'].forEach(id => { doc = M.remove(doc, id); });
+    ok(Math.abs(sceneOf(doc).byKey.get(made[4].key).rim.L - recs[0].rim.L) < 1e-6, 'back to its length without loops');
+    // The bounds and the position of its last loop follow its length.
+    const long = made[4].doc, scene = scenes[4], last = scene.byKey.get(made[4].key + '/n5'), tip = recs[4].rim.at(recs[4].rim.L).p;
+    const found = L.locate(long, made[4].key.split('/').concat('n5'));
+    ok(Math.abs(found.x - (last.C[0] - wide.w / 2 + view.x)) < 1e-6, 'locate() finds its last loop');
+    ok(L.rootBounds(long, long.roots[0]).right > tip[0] - wide.w / 2 + view.x, 'the bounds reach its end');
+  });
+
   test('a line dropped past the end of an empty line extends it at its end', () => {
     const empty = M.insert(M.createDoc(), loop('A'), { x: 0, y: 0, open: true });
     let joined = M.joinLine(empty, 'A', M.createLoop(), true, false, 'p1');

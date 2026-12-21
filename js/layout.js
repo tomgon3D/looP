@@ -74,9 +74,9 @@
   // 60 degrees.
   const MAX_LEAN = 1.75;
   const EXIT_GAP = 0.4;
-  // An exit alongside an open line grows or shrinks by up to this factor so
-  // that its first arrow lines up with something on that line.
-  const EXIT_ALIGN = 2;
+  // How much longer than its stretches an exit is, in its radii, before the
+  // first of them.
+  const EXIT_HEAD = 0.4;
   // The last part of an exit's switch, this share of its length along the
   // exit, already looks straight. The exit's first stretch, and so the place
   // of its first arrow, counts from there.
@@ -130,8 +130,9 @@
    * the parent's radius. Both halves of a branch share a point.
    */
   // An exit begins at its checkpoint, so only a checkpoint at its end is
-  // pinned there.
-  function arrange(doc, kids, kind, ring, span, exit) {
+  // pinned there. `head` is length an exit has before its first stretch, in
+  // radii, so that it lines up with its line without its stretches changing.
+  function arrange(doc, kids, kind, ring, span, exit, head) {
     const M = Loops.model, goals = new Map();
     const full = kids.some(k => k.inside && M.bodyOf(doc, k).kids.some(sub => !sub.inside));
     const { points, dot, atStart, atEnd, weights, total, room } = roomOf(kids, kind, exit), count = points.length;
@@ -146,9 +147,9 @@
     // important. Inside there is less room, so where a rim has inside loops,
     // the outside ones take their size.
     const hasInside = kids.some(k => k.inside && !M.isCheckpoint(k));
-    // A line on the canvas grows with its points, so its loops are always at
-    // full size. An exit has a length to keep, so its loops shrink instead.
-    const fit = kind === 'line' && !exit ? Math.max(span || SPAN, FULL_ROOM * room) : span;
+    // A line, on the canvas or an exit, grows with its points, so its loops
+    // are always at full size.
+    const fit = kind === 'line' ? Math.max(span || SPAN, FULL_ROOM * room) : span;
     const outer = scale * (hasInside ? Math.min(slotSize(room, kind, fit), insideSize(room, kind, full, ring ? look.liftInside : LIFT, fit)) : slotSize(room, kind, fit));
     const inner = outer;
     const spacing = (kind === 'line' ? span || SPAN : kind === 'ring' ? 2 * PI : 240 * PI / 180) / room;
@@ -159,7 +160,11 @@
       const n = ring ? Math.min(look.neck * s, look.share * spacing) : own ? Math.min(look.ownNeck * s, 0.47 * spacing) : NECK * s;
       goals.set(k.id, { f: slotAt(where[i], kind), s, h: lift * s * (k.inside ? -1 : 1), n });
     }));
-    if (kind === 'line') evenStretches(points, goals, dot, atStart, atEnd, span || SPAN);
+    if (kind === 'line' && head) {
+      const rest = span - head;
+      evenStretches(points, goals, dot, atStart, atEnd, rest);
+      goals.forEach(goal => { goal.f = (head + goal.f * rest) / span; });
+    } else if (kind === 'line') evenStretches(points, goals, dot, atStart, atEnd, span || SPAN);
     // How far an inside loop and its sub-loops reach from its center toward the
     // parent's, in its own radii.
     return { points, goals, extent: full ? 2.2 : 1 };
@@ -327,19 +332,20 @@
   /*
    * The size of an exit line and how far its content reaches: `near` toward
    * the line it leaves, where its inside loops and its labels are, and `far`
-   * away from it, where its outside loops are. Its length grows with what is
-   * on it, up to that of a line on the canvas. `r` is its radius.
+   * away from it, where its outside loops are. It grows with its points as a
+   * line on the canvas does, a third of `SPAN` for each, so that its loops
+   * stay at full size and its stretches are as long as on such a line. A
+   * checkpoint at its end is no point of its own. Before its first stretch
+   * it has `EXIT_HEAD` more, where it comes out of its switch. `r` is its
+   * radius.
    */
   function exitPlan(doc, exit, r) {
-    const M = Loops.model, kids = M.bodyOf(doc, exit).kids, points = M.pointsOf(kids), count = points.length;
-    const total = points.reduce((sum, point, i) => {
-      if (!M.isCheckpoint(point.loops[0])) return sum + 1;
-      return sum + (i === count - 1 ? 0 : DOT_ROOM);
-    }, 0);
-    const span = Math.min(SPAN, 2.4 + 1.9 * total), s = slotSize(Math.max(total, 1), 'line', span);
+    const M = Loops.model, kids = M.bodyOf(doc, exit).kids, { points, atEnd } = roomOf(kids, 'line', true);
+    const between = points.filter((point, i) => !atEnd(i)).length;
+    const span = SPAN * (between + 1) / 3 + EXIT_HEAD, s = FULL_LOOP;
     const reach = inside => (kids.some(k => !M.isCheckpoint(k) && k.inside === inside) ? (LIFT + 1.3) * s * r : 0);
     // The labels of its lines are on the near side and need room there.
-    return { r, span, L: r * span, near: Math.max(reach(true), 0.6 * r), far: Math.max(reach(false), 0.25 * r) };
+    return { r, span, head: EXIT_HEAD, L: r * span, near: Math.max(reach(true), 0.6 * r), far: Math.max(reach(false), 0.25 * r) };
   }
 
   /*
@@ -361,7 +367,9 @@
    * An exit that runs alongside an open line takes the length that puts its
    * first arrow straight across from the nearest of the line's `marks`, so
    * that the two lines read as one grid. Its straight part starts `a` ahead
-   * of its checkpoint. Where no mark is near enough, it keeps its length.
+   * of its checkpoint. Only its first stretch changes, so that its others
+   * stay as long as on any line. Where no mark is near enough, it keeps its
+   * length.
    */
   function alignExit(doc, exit, plan, marks, a) {
     const M = Loops.model, kids = M.bodyOf(doc, exit).kids, ring = isRing(doc, exit), r = plan.r;
@@ -370,14 +378,14 @@
     // the drawing does.
     const level = EXIT_LEVEL * a;
     const arrowAt = L => {
-      const { points, goals } = arrange(doc, kids, 'line', ring, L / r, true);
+      const { points, goals } = arrange(doc, kids, 'line', ring, L / r, true, (L - base) / r + EXIT_HEAD);
       if (!points.length) return (L - level) / 2;
       const first = points[0].loops, c = goals.get(first[0].id).f * L;
       const reach = M.isCheckpoint(first[0]) ? 1.6 * dotRadius(r, DOT) : r * Math.max(...first.map(k => goals.get(k.id).n));
       const b = c - reach, room = Math.min(b / 2, 1.2 * Math.min(8, 0.17 * r));
       return b > 0 ? clamp((c - level) / 2, room, b - room) : (c - level) / 2;
     };
-    const base = r * exitPlan(doc, exit, r).span;
+    const base = r * exitPlan(doc, exit, r).span, stretch = r * SPAN / 3;
     let best = base;
     marks.forEach(m => {
       if (m <= a) return;
@@ -387,15 +395,17 @@
       for (let k = 0; k < 8 && Math.abs(h0) > 1e-9; k++) {
         const h1 = arrowAt(L1) - (m - a);
         if (h1 === h0) break;
-        const next = clamp(L1 - h1 * (L1 - L0) / (h1 - h0), base / (2 * EXIT_ALIGN), base * 2 * EXIT_ALIGN);
+        const next = clamp(L1 - h1 * (L1 - L0) / (h1 - h0), base - stretch / 2, base + 2 * stretch);
         [L0, h0, L1] = [L1, h1, next];
       }
       const L = Math.abs(h0) < 1e-6 * base ? L0 : L1;
       if (Math.abs(arrowAt(L) - (m - a)) > 1e-6 * base) return;
-      if (L > base / EXIT_ALIGN && L < base * EXIT_ALIGN && (best === base || Math.abs(Math.log(L / base)) < Math.abs(Math.log(best / base)))) best = L;
+      // The first stretch may get up to half shorter or twice as long again.
+      if (L > base - stretch / 2 && L < base + 2 * stretch && (best === base || Math.abs(L - base) < Math.abs(best - base))) best = L;
     });
     plan.L = best;
     plan.span = best / r;
+    plan.head = (best - base) / r + EXIT_HEAD;
   }
 
   /*
@@ -495,7 +505,7 @@
    */
   function clearOf(doc, exit, plan, lines, make) {
     const M = Loops.model, kids = M.bodyOf(doc, exit).kids;
-    const goals = arrange(doc, kids, 'line', isRing(doc, exit), plan.span, true).goals;
+    const goals = arrange(doc, kids, 'line', isRing(doc, exit), plan.span, true, plan.head).goals;
     const loops = kids.filter(k => !M.isCheckpoint(k)).map(k => {
       const goal = goals.get(k.id), full = M.bodyOf(doc, k).kids.some(sub => !sub.inside);
       return { goal, grow: full ? 2.3 : 1.3 };
@@ -1052,7 +1062,7 @@
     // foot of each sub-loop, so that the color reaches the line everywhere.
     const walk = rec => {
       const { r, body } = rec, kids = body.kids;
-      const { points, goals, extent } = arrange(doc, kids, rec.kind, rec.ring, rec.span, rec.exit), count = points.length;
+      const { points, goals, extent } = arrange(doc, kids, rec.kind, rec.ring, rec.span, rec.exit, rec.head), count = points.length;
       const placed = placeKids(motion, rec.key, kids, goals);
       // A line turns at its checkpoints that have a way of their own.
       if (rec.flat) rec.rim = bentRim(rec.rim, turnsOf(kids, k => placed[kids.indexOf(k)].f, rec.rim.L));
@@ -1229,7 +1239,7 @@
           const side = exitSide(rim, pt.at, exit, pt.q), { s } = side, t = pt.at.t, plan = exitPlan(doc, exit, side.r);
           keepClear(side, plan);
           const made = (own, curve) => {
-            const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
+            const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, head: plan.head, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
             const t0 = own.at(0).t;
             line.level = EXIT_LEVEL * Math.abs(dot([curve[5][0] - curve[0][0], curve[5][1] - curve[0][1]], t0));
             stroke(line, bezierPoints(curve, size));
@@ -1406,13 +1416,13 @@
     let kind = root.open ? 'line' : 'ring';
     // `span` is the length of the line the loop is on, in radii; `onExit`
     // says whether that line is an exit.
-    let span = root.open ? lineSpan(doc, root.loop) : undefined, onExit = false;
+    let span = root.open ? lineSpan(doc, root.loop) : undefined, onExit = false, head = 0;
     let rim = rootRim([root.x, root.y], rootScale(doc, root), root.open, ringStart(M.pointsOf(M.bodyOf(doc, root.loop).kids).length), root.loop.dir, span);
     // The rims so far, which exits stay clear of.
     const rims = [rim];
     for (let i = 1; i < chain.length; i++) {
       const kid = chain[i], kids = M.bodyOf(doc, chain[i - 1]).kids;
-      const goals = arrange(doc, kids, kind, isRing(doc, chain[i - 1]), span, onExit).goals, goal = goals.get(kid.id);
+      const goals = arrange(doc, kids, kind, isRing(doc, chain[i - 1]), span, onExit, head).goals, goal = goals.get(kid.id);
       if (rim.flat) rim = bentRim(rim, turnsOf(kids, k => goals.get(k.id).f, rim.L));
       if (M.isCheckpoint(kid)) {
         const at = rim.at(goal.f * rim.L);
@@ -1437,11 +1447,13 @@
         rims.push(rim);
         kind = 'line';
         span = plan.span;
+        head = plan.head;
         onExit = true;
         continue;
       }
       span = undefined;
       onExit = false;
+      head = 0;
       rim = curl(rim, goal.f * rim.L, goal.s * rim.r, goal.h * rim.r, goal.n * rim.r, kid.inside, isRing(doc, kid), false).rim;
       rims.push(rim);
       kind = 'curl';
@@ -1466,7 +1478,18 @@
       // they run a way of their own. The box is that of a line running right,
       // turned to the way this one runs.
       const exits = exitList.length > 0, reach = turning ? 340 : 0, length = lineSpan(doc, root.loop) * LINE_SCALE;
-      const back = -LINE / 2 - 10 - reach, ahead = length - LINE / 2 + (exits ? 300 : 10), up = (full ? 235 : 60) + reach;
+      const back = -LINE / 2 - 10 - reach, up = (full ? 235 : 60) + reach;
+      // An exit grows with its points, so it can run far past the line's end:
+      // its switch, then its own length, from its checkpoint. Lining up with
+      // the line can make it somewhat longer than planned.
+      let ahead = length - LINE / 2 + (exits ? 300 : 10);
+      if (exits) {
+        const span = lineSpan(doc, root.loop), goals = arrange(doc, kids, 'line', isRing(doc, root.loop), span).goals, r = LINE_SCALE * EXIT_LINE;
+        kids.filter(M.isCheckpoint).forEach(k => k.kids.forEach(e => {
+          const plan = exitPlan(doc, e, r), D = Math.max(EXIT_AWAY.line * LINE_SCALE, plan.near + 0.3 * r);
+          ahead = Math.max(ahead, goals.get(k.id).f * length - LINE / 2 + EXIT_SWITCH * D + plan.L + r * SPAN / 3 + 60);
+        }));
+      }
       const down = exits ? 340 : kids.some(k => k.inside) ? 265 : 60;
       const t = WAYS[root.loop.dir] || WAYS.right, o = outsideOf(t);
       // A line that turns at a checkpoint: the box of its corners, with room
