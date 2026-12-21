@@ -1206,12 +1206,14 @@
     const arrows = line.arrows.map(a => a.at.p[0]).sort((a, b) => a - b);
     equal(arrows.length, xs.length - 1, 'one arrow between each pair of points');
     arrows.forEach((x, i) => ok(Math.abs(x - (xs[i] + xs[i + 1]) / 2) < 1e-6, 'arrow ' + i + ' at ' + x + ', not halfway between ' + xs[i] + ' and ' + xs[i + 1]));
+    // The exit continues the line's grid: its first point is straight below
+    // End, the line's next point, and its arrow below the line's arrow before
+    // End, halfway from its checkpoint.
     const exit = scene.loops.find(r => r.exit), end = scene.loops.find(r => r.loop.label === 'End');
-    ok(Math.abs(exit.arrows[0].at.p[0] - line.rim.at(end.q).p[0]) < 1e-6, 'the exit\'s arrow is straight below End');
-    // Its arrow is in the middle of the run, counted from where its switch
-    // looks straight, to its end.
-    const from = exit.rim.at(-exit.level).p[0], to = exit.rim.at(exit.rim.L).p[0], at = exit.arrows[0].at.p[0];
-    ok(exit.level > 0 && Math.abs((at - from) - (to - at)) < 1e-6, (at - from) + ' before the exit\'s arrow, ' + (to - at) + ' after it');
+    const below = scene.loops.find(r => r.loop.label === 'Alternate End'), dot = exit.parent;
+    ok(Math.abs(below.C[0] - end.C[0]) < 1e-6, 'the exit\'s end is straight below End');
+    ok(Math.abs(exit.arrows[0].at.p[0] - arrows[arrows.length - 1]) < 1e-6, 'its arrow is straight below the line\'s');
+    ok(Math.abs(exit.arrows[0].at.p[0] - (dot.C[0] + below.C[0]) / 2) < 1e-6, 'halfway from its checkpoint');
   });
 
   test('the arrows on the two sides of a loop are level', () => {
@@ -1604,8 +1606,14 @@
     const line = scene.byKey.get('A'), x = scene.byKey.get('A/p/X'), y = scene.byKey.get('A/q/Y');
     ok(x.rim.at(0).p[1] > y.rim.at(0).p[1], 'the earlier exit runs further from the line');
     // Below Y's switch, X has passed: at the x where Y's switch ends, X is deeper.
-    const end = y.rim.at(0).p, xs = x.strokes.flat().filter(pt => Math.abs(pt[0] - end[0]) < 4);
-    ok(xs.length && xs.every(pt => pt[1] > end[1]), 'and passes below where the later one starts');
+    // Straight stretches have few points, so this looks at the segments that
+    // span that x.
+    const end = y.rim.at(0).p, hits = [];
+    x.strokes.forEach(pts => pts.forEach((b, i) => {
+      const a = pts[i - 1];
+      if (i && (a[0] - end[0]) * (b[0] - end[0]) <= 0 && a[0] !== b[0]) hits.push(a[1] + (b[1] - a[1]) * (end[0] - a[0]) / (b[0] - a[0]));
+    }));
+    ok(hits.length && hits.every(h => h > end[1]), 'and passes below where the later one starts');
     ok(line.C[1] < y.rim.at(0).p[1], 'both run below the line');
   });
 
