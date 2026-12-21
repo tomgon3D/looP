@@ -60,11 +60,13 @@
   // A loop with everything nested in it stays within this many radii.
   const REACH = 3;
   // An exit line is sized like an open line of this many radii of the loop the
-  // checkpoint is on, smaller off a circle, whose sub-loops are smaller too. It
+  // checkpoint is on: off an open line just like it, so that its loops are as
+  // big as the line's, and smaller off a circle, whose sub-loops are smaller
+  // too. It
   // runs at least EXIT_AWAY of those radii away from that loop's line, and its
   // switch, the curve that leads there, is EXIT_SWITCH times as long as that
   // distance. Exits on the same side keep EXIT_GAP of their own radii apart.
-  const EXIT_LINE = 0.75;
+  const EXIT_LINE = 1;
   const EXIT_CIRCLE = 0.4;
   const EXIT_AWAY = { line: 0.8, circle: 0.5 };
   const EXIT_SWITCH = 1.4;
@@ -350,38 +352,62 @@
   }
 
   /*
-   * How far ahead of the checkpoint at `at` the next point of an open line
-   * is, or its end, on the straight part of the line that runs on from
-   * there; undefined if there is none. `qs` are the points' places.
+   * How far ahead of the checkpoint at `at` the points of an open line are,
+   * and its end, in order, on the straight part of the line that runs on from
+   * there. `qs` are the points' places.
    */
-  function nextAhead(rim, qs, at) {
-    const ahead = qs.concat([rim.L]).map(q => {
+  function pointsAhead(rim, qs, at) {
+    return qs.concat([rim.L]).map(q => {
       const p = rim.at(q).p, rel = [p[0] - at.p[0], p[1] - at.p[1]];
       return Math.abs(dot(rel, [-at.t[1], at.t[0]])) < 1e-6 * rim.L ? dot(rel, at.t) : -1;
-    }).filter(x => x > 1e-6);
-    return ahead.length ? Math.min(...ahead) : undefined;
+    }).filter(x => x > 1e-6).sort((x, y) => x - y)
+      // A checkpoint at the end is the end.
+      .filter((x, i, xs) => !i || x - xs[i - 1] > 1e-6);
+  }
+
+  /*
+   * Where on the line's grid an exit whose switch is `a` long lines up: the
+   * first of the line's points ahead, `P`, whose arrow, halfway from the one
+   * before it, `from` (0 for the checkpoint), lies past the end of the switch
+   * by at least `room`, and where the exit's first point has `least` of room
+   * after the switch. Past the line's end the grid goes on with its last
+   * stretch. Undefined without points ahead.
+   */
+  function gridSpot(ahead, a, room, least) {
+    if (!ahead.length) return undefined;
+    const step = ahead.length > 1 ? ahead[ahead.length - 1] - ahead[ahead.length - 2] : ahead[0];
+    for (let k = 0, from = 0; k < 64; k++) {
+      const P = k < ahead.length ? ahead[k] : ahead[ahead.length - 1] + step * (k - ahead.length + 1);
+      if ((from + P) / 2 - room >= a && P - a >= least) return { P, from };
+      from = P;
+    }
+    return undefined;
   }
 
   /*
    * An exit that runs alongside an open line continues its grid: its first
-   * point, or its end if it has none, is straight across from the line's next
-   * point `P` ahead of the checkpoint, and its first arrow, halfway between
-   * the checkpoint and that point, across from the line's arrow. Its straight
-   * part starts `a` ahead of the checkpoint. Only its first stretch changes,
-   * so that its others stay as long as on any line. Where the switch leaves
-   * too little room, the first point stays clear of it.
+   * point, or its end if it has none, is straight across from a point `P` of
+   * the line ahead of the checkpoint (`gridSpot`), and its first arrow across
+   * from the line's arrow before that point. Its straight part starts `a`
+   * ahead of the checkpoint. Only its first stretch changes, so that its
+   * others stay as long as on any line. Where the switch leaves too little
+   * room, the first point stays clear of it.
    */
-  function gridExit(doc, exit, plan, P, a) {
-    if (P === undefined) return;
-    const M = Loops.model, kids = M.bodyOf(doc, exit).kids, r = plan.r, own = exitPlan(doc, exit, r);
+  // Where an exit's first point is, or its end, before it is put on a grid,
+  // and how much room it needs after the switch.
+  function firstOn(doc, exit, r) {
+    const M = Loops.model, kids = M.bodyOf(doc, exit).kids, own = exitPlan(doc, exit, r);
     const { points, goals } = arrange(doc, kids, 'line', isRing(doc, exit), own.span, true, own.head);
-    let c = own.L, reach = 0;
-    if (points.length) {
-      const first = points[0].loops;
-      c = goals.get(first[0].id).f * own.L;
-      reach = M.isCheckpoint(first[0]) ? 1.6 * dotRadius(r, DOT) : r * Math.max(...first.map(k => goals.get(k.id).n));
-    }
-    const shift = Math.max(P - a, reach + 0.5 * r) - c;
+    if (!points.length) return { own, c: own.L, least: 0.5 * r };
+    const first = points[0].loops, c = goals.get(first[0].id).f * own.L;
+    const reach = M.isCheckpoint(first[0]) ? 1.6 * dotRadius(r, DOT) : r * Math.max(...first.map(k => goals.get(k.id).n));
+    return { own, c, least: reach + 0.5 * r };
+  }
+
+  function gridExit(doc, exit, plan, spot, a) {
+    if (!spot) return;
+    const r = plan.r, { own, c, least } = firstOn(doc, exit, r);
+    const shift = Math.max(spot.P - a, least) - c;
     plan.span = own.span + shift / r;
     plan.L = plan.span * r;
     plan.head = own.head + shift / r;
@@ -1221,13 +1247,13 @@
         pt.body.kids.forEach(exit => {
           const side = exitSide(rim, pt.at, exit, pt.q), { s } = side, t = pt.at.t, plan = exitPlan(doc, exit, side.r);
           keepClear(side, plan);
-          // The first arrow of an exit alongside an open line is halfway from
-          // its checkpoint, like the line's; others start counting where the
-          // switch looks straight.
-          const made = (own, curve, grid) => {
+          // The first arrow of an exit on the grid of an open line is halfway
+          // from the line's point before it (`level` behind the exit's straight
+          // part); others start counting where the switch looks straight.
+          const made = (own, curve, level) => {
             const line = record({ loop: exit, path: pt.path.concat(exit.id), group: rec.group, kind: 'line', flat: true, exit: true, started: true, span: plan.span, head: plan.head, C: own.C, r: plan.r, rim: own, ring: isRing(doc, exit) }, pt);
             const t0 = own.at(0).t;
-            line.level = (grid ? 1 : EXIT_LEVEL) * Math.abs(dot([curve[5][0] - curve[0][0], curve[5][1] - curve[0][1]], t0));
+            line.level = level !== undefined ? level : EXIT_LEVEL * Math.abs(dot([curve[5][0] - curve[0][0], curve[5][1] - curve[0][1]], t0));
             stroke(line, bezierPoints(curve, size));
             walk(line);
           };
@@ -1257,14 +1283,15 @@
           }
           // Off an open line, the exit continues the grid of the line it runs
           // beside.
-          const P = rim.flat ? nextAhead(rim, spots.map(spot => spot.q), pt.at) : undefined;
-          const align = D => gridExit(doc, exit, plan, P, switchFor(D));
+          const ahead = rim.flat ? pointsAhead(rim, spots.map(spot => spot.q), pt.at) : [];
+          const room = 1.2 * Math.min(8, 0.17 * plan.r), P = ahead.length ? ahead[0] : undefined, least = firstOn(doc, exit, plan.r).least;
+          const align = D => gridExit(doc, exit, plan, gridSpot(ahead, switchFor(D), room, least), switchFor(D));
           const usual = D => (first.has(side.sign) ? EXIT_SWITCH * first.get(side.sign) * Math.pow(D / first.get(side.sign), 0.25) : EXIT_SWITCH * D);
           // On the line's grid the switch ends before the first arrow, so that
           // the arrow can sit across from the line's; it gets no steeper than
           // MIN_SWITCH for that. Switches of one length but different depths
           // are stretched copies of each other, so they still never cross.
-          const switchFor = D => (P === undefined ? usual(D) : Math.min(usual(D), Math.max(MIN_SWITCH * D, P / 2 - 1.2 * Math.min(8, 0.17 * plan.r))));
+          const switchFor = D => (P === undefined ? usual(D) : Math.min(usual(D), Math.max(MIN_SWITCH * D, Math.min(P / 2 - room, P - least))));
           // Pushing the exit further away also makes its switch longer, so this
           // looks again a few times.
           for (let pass = 0; pass < 4; pass++) {
@@ -1301,10 +1328,11 @@
             else if (D < limit) { D = Math.min(limit, D * 1.15); a = switchFor(D); lean = 0; }
             else { a = switchFor(D); lean = 0; break; }
           }
-          gridExit(doc, exit, plan, P, a);
+          const spot = gridSpot(ahead, a, room, least);
+          gridExit(doc, exit, plan, spot, a);
           const { rim: own, curve } = exitRim(pt.at, rim.bend, s, D, a, plan, lean);
           if (!first.has(side.sign)) first.set(side.sign, D);
-          made(own, curve, P !== undefined);
+          made(own, curve, spot && a - spot.from);
           reached.set(side.sign, D + plan.far);
           if (rec.flat) bands.push({ sign: side.sign, from: pt.q + a * 0.5, to: pt.q + a + plan.L, lo: D - plan.near, hi: D + plan.far });
         });
@@ -1425,10 +1453,11 @@
         const base = rim, up = rims.slice();
         let a = EXIT_SWITCH * side.least;
         if (base.flat && !side.turn) {
-          const qs = M.pointsOf(kids).map(point => goals.get(point.loops[0].id).f * base.L), P = nextAhead(base, qs, at);
+          const qs = M.pointsOf(kids).map(point => goals.get(point.loops[0].id).f * base.L), ahead = pointsAhead(base, qs, at);
           // As drawn: on the line's grid the switch ends before the first arrow.
-          if (P !== undefined) a = Math.min(a, Math.max(MIN_SWITCH * side.least, P / 2 - 1.2 * Math.min(8, 0.17 * plan.r)));
-          gridExit(doc, exit, plan, P, a);
+          const room = 1.2 * Math.min(8, 0.17 * plan.r), least = firstOn(doc, exit, plan.r).least;
+          if (ahead.length) a = Math.min(a, Math.max(MIN_SWITCH * side.least, Math.min(ahead[0] / 2 - room, ahead[0] - least)));
+          gridExit(doc, exit, plan, gridSpot(ahead, a, room, least), a);
         }
         // Off a circle, it passes around the loops on it as well.
         const extent = base.flat ? 0 : Math.max(base.r, ...kids.filter(k => !M.isCheckpoint(k)).map(k => {

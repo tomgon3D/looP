@@ -1615,6 +1615,14 @@
     }));
     ok(hits.length && hits.every(h => h > end[1]), 'and passes below where the later one starts');
     ok(line.C[1] < y.rim.at(0).p[1], 'both run below the line');
+    // Exits off a line hold loops as big as the line's.
+    ['A/p/X/a', 'A/q/Y/f'].forEach(key => ok(Math.abs(scene.byKey.get(key).r - scene.byKey.get('A/m').r) < 1e-6, key + ' is as big as m'));
+    // Even the deep exit lines up with the line: its first arrow is across
+    // from one of the line's, and its first loop from one of its points.
+    const near = (x, list) => list.some(v => Math.abs(v - x) < 1e-6);
+    const arrows = line.arrows.map(a => a.at.p[0]), points = ['A/q', 'A/e'].map(key => scene.byKey.get(key).C[0]);
+    [x, y].forEach(exit => ok(near(exit.arrows[0].at.p[0], arrows), exit.key + ': its first arrow lines up'));
+    ok(near(scene.byKey.get('A/p/X/a').C[0], points) && near(scene.byKey.get('A/q/Y/f').C[0], points), 'and its first loop');
   });
 
   test('a line dropped past the end of an empty line extends it at its end', () => {
