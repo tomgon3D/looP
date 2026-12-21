@@ -13,7 +13,7 @@ How lööP behaves and where the code is. Data and file format: `docs/data.md`; 
 ### Points, grid and arrows
 
 - On a circle, sub-loops sit at points spread evenly and shrink as points are added; on a sub-loop's own loop they sit symmetrically about its middle, as if the crossing took a slot (`slotAt`).
-- An open line puts its points on an invisible grid (`GRID`, 200): each a whole number of steps from its start, each arrow halfway between steps, nearest its stretch's middle. A line on the canvas is 600 long with room for two points between start and end (checkpoints there do not count); each further point (loop, checkpoint or extension) adds a step (`lineSpan`); removing points shrinks it. Its loops are radius 50 (`FULL_LOOP`). An exit grows the same way (`exitPlan`), sized like its line (`EXIT_LINE`).
+- An open line puts its points on an invisible grid (`GRID`, 200): each a whole number of steps from its start, each arrow in the middle of its stretch on a grid of half steps (100), so a stretch two steps long has its arrow on the step between. A line on the canvas is 600 long with room for two points between start and end (checkpoints there do not count); each further point (loop, checkpoint or extension) adds a step (`lineSpan`); removing points shrinks it. Its loops are radius 50 (`FULL_LOOP`). An exit grows the same way (`exitPlan`), sized like its line (`EXIT_LINE`).
 - Elsewhere arrows sit halfway between points; a sub-loop's lines count from its crossing, so side arrows are at its widest. Names, arrows and line labels show when there is room. A line label keeps 12 px off text, lines and dots; it slides, moves in or hides.
 
 ### Lines and color

@@ -1099,14 +1099,16 @@
       // visible line, so that a loop sits as far from the arrow before it as
       // from the one after it, whatever the size of the things on either side.
       const mids = gaps.map(([a, b]) => (a + b) / 2);
-      // On an open line an arrow sits on its grid, halfway between two steps:
-      // the one nearest the middle of its stretch that fits in it.
-      const step = GRID * rec.r, half = (rec.exit ? (rec.head === undefined ? EXIT_HEAD : rec.head) * rec.r : 0) - step / 2;
+      // On an open line an arrow sits on its grid of half steps, at the place
+      // nearest the middle of its stretch that fits in it: halfway between two
+      // points one step apart, and on the step between two points further
+      // apart, so that a line keeps its length and its arrows still line up.
+      const unit = GRID * rec.r / 2, origin = rec.exit ? (rec.head === undefined ? EXIT_HEAD : rec.head) * rec.r : 0;
       const arrowAt = (a, b, middle, room) => {
         if (rec.kind !== 'line') return clamp(middle, a + room, b - room);
-        let q = half + Math.round((middle - half) / step) * step;
-        if (q < a + room) q += step;
-        if (q > b - room) q -= step;
+        let q = origin + Math.round((middle - origin) / unit) * unit;
+        if (q < a + room) q += unit;
+        if (q > b - room) q -= unit;
         return clamp(q, a + room, b - room);
       };
       const stretch = (a, b, key, i, from = a, to = b) => {
