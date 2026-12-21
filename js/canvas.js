@@ -593,12 +593,17 @@
     // The half of the line under the pointer decides between end and start.
     if (joins(rec)) { drag.spot = { join: true, start: layout.pointerOn(rec, p).v < 0.5 }; return; }
     settleOne(rec, p, isNew);
-    // A checkpoint alone on a line goes to the end nearer the pointer.
+    // A checkpoint that lands first on a line is its start, and one that lands
+    // last its end, only when dropped near there, within one radius of the
+    // line; elsewhere it stays on the line: first, it is marked as no start
+    // (`end`), and last, the line goes on past it (`through`). Alone, it is
+    // the start or the end near those, and mid-line in between.
     if (M.isCheckpoint(drag.loop) && rec.flat && !rec.exit && drag.spot && !drag.spot.pair) {
-      const alone = !M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)).length;
-      // Among other points, a first checkpoint is the start, so a mark from
-      // when it stood alone at the end is cleared.
-      drag.spot.end = alone && layout.pointerOn(rec, p).v >= 0.5;
+      const n = M.pointsOf(M.without(M.findBody(drag.base, rec.body.id).kids, drag.loop.id)).length;
+      const along = layout.pointerOn(rec, p).v * rec.rim.L, first = drag.spot.index === 0, last = drag.spot.index === n;
+      const nearStart = along < rec.r, nearEnd = along > rec.rim.L - rec.r;
+      drag.spot.end = first && !nearStart;
+      drag.spot.through = last && !nearEnd && !(n === 0 && nearStart);
     }
   }
 
@@ -733,7 +738,9 @@
       if (!drag.open && (drag.fresh || !M.findRoot(base, loop.id))) target.scale = app.newScale();
     }
     app.preview = drag.fresh ? M.insert(base, loop, target) : M.move(base, loop.id, target);
-    if (drag.parentPath && drag.spot && drag.spot.end !== undefined) app.preview = M.setEnd(app.preview, loop.id, drag.spot.end);
+    if (drag.parentPath && drag.spot && drag.spot.end !== undefined) {
+      app.preview = M.setThrough(M.setEnd(app.preview, loop.id, drag.spot.end), loop.id, drag.spot.through);
+    }
   }
 
   function previewGroup() {
