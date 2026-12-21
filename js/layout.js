@@ -1636,8 +1636,19 @@
   // The world rectangle that a free-standing loop takes up as drawn, with room
   // for its names, for fitting the view. `rootBounds` only estimates how far
   // exits reach, which stacked exits go well beyond. What draws nothing, such
-  // as a lone checkpoint, keeps the estimate.
+  // as a lone checkpoint, keeps the estimate. Placing a group asks for the
+  // same loops again and again, so the result is kept for each root record
+  // and the prefabs it was drawn with: an edit makes new records.
+  const boundsCache = new WeakMap();
   function drawnBounds(doc, root) {
+    const kept = boundsCache.get(root);
+    if (kept && kept.prefabs === doc.prefabs) return kept.box;
+    const box = measureBounds(doc, root);
+    boundsCache.set(root, { prefabs: doc.prefabs, box });
+    return box;
+  }
+
+  function measureBounds(doc, root) {
     const S = 40000, view = { x: root.x, y: root.y, z: 1 }, size = { w: S, h: S };
     const scene = buildScene(Object.assign({}, doc, { roots: [root], notes: [] }), view, size, null);
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;

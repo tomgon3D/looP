@@ -152,9 +152,10 @@
   // --------------------------------------------------------------- placing
 
   // Finds the place closest to a point where a box is free of other loops. The
-  // box is given like the bounds of a loop, relative to the place.
+  // box is given like the bounds of a loop, relative to the place. Loops take
+  // the room they are drawn with, exits and all.
   function freePlace(doc, box, near) {
-    const others = doc.roots.map(root => layout.rootBounds(doc, root));
+    const others = doc.roots.map(root => layout.drawnBounds(doc, root));
     const free = (x, y) => others.every(o =>
       x + box.left > o.right || x + box.right < o.left || y + box.top > o.bottom || y + box.bottom < o.top);
     // The steps follow the size of the box, which is small for things made
@@ -170,7 +171,7 @@
   }
 
   const freeSpot = (doc, loop, open, near, scale) =>
-    Object.assign(freePlace(doc, layout.rootBounds(doc, M.withScale({ x: 0, y: 0, open, loop }, scale)), near), { open, scale });
+    Object.assign(freePlace(doc, layout.drawnBounds(doc, M.withScale({ x: 0, y: 0, open, loop }, scale)), near), { open, scale });
 
   // The scale of something new on the canvas, so that it looks the same size
   // on the screen at any zoom: 1 at the usual zoom of 1.
@@ -244,7 +245,7 @@
       const [{ loop, open, scale }] = items;
       app.commit(withNotes(M.insert(doc, loop, freeSpot(doc, loop, open, near, scale))), selectionOf(paths, ids));
     } else {
-      const group = app.spreadOut(doc, items), all = group.map(item => layout.rootBounds(doc, item));
+      const group = app.spreadOut(doc, items), all = group.map(item => layout.drawnBounds(doc, item));
       const box = { left: Math.min(...all.map(b => b.left)), right: Math.max(...all.map(b => b.right)), top: Math.min(...all.map(b => b.top)), bottom: Math.max(...all.map(b => b.bottom)) };
       const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
       const at = freePlace(doc, { left: box.left - x, right: box.right - x, top: box.top - y, bottom: box.bottom - y }, near);
