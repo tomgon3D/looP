@@ -1633,6 +1633,26 @@
     return Object.assign({ x, y, r: rec.rim.r / view.z, flat: !!rec.rim.flat }, rec.rim.flat ? { L: rec.rim.L / view.z } : null);
   }
 
+  // The world rectangle that a free-standing loop takes up as drawn, with room
+  // for its names, for fitting the view. `rootBounds` only estimates how far
+  // exits reach, which stacked exits go well beyond. What draws nothing, such
+  // as a lone checkpoint, keeps the estimate.
+  function drawnBounds(doc, root) {
+    const S = 40000, view = { x: root.x, y: root.y, z: 1 }, size = { w: S, h: S };
+    const scene = buildScene(Object.assign({}, doc, { roots: [root], notes: [] }), view, size, null);
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    const take = (x, y, r) => { left = Math.min(left, x - r); right = Math.max(right, x + r); top = Math.min(top, y - r); bottom = Math.max(bottom, y + r); };
+    scene.byKey.forEach(rec => {
+      (rec.strokes || []).forEach(pts => pts.forEach(p => take(p[0], p[1], 0)));
+      if (rec.C && !rec.flat) take(rec.C[0], rec.C[1], rec.r || 0);
+    });
+    if (left > right) return rootBounds(doc, root);
+    // Names stand below lines and beside dots.
+    const pad = 60 * rootScale(doc, root);
+    const [l, t] = toWorld(view, size, [left, top]), [r, b] = toWorld(view, size, [right, bottom]);
+    return { left: l - pad, right: r + pad, top: t - pad, bottom: b + pad };
+  }
+
   // The world rectangle that a free-standing loop takes up.
   // The bounds of a free-standing loop: those at its usual size, around its
   // place, times its own scale.
@@ -1719,7 +1739,7 @@
   }
 
   Loops.layout = {
-    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, spotOf, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
+    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, spotOf, rootBounds, drawnBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);

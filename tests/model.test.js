@@ -1318,6 +1318,16 @@
     ok(Math.hypot(kk.C[0] - o.C[0], kk.C[1] - o.C[1]) > kk.r + o.r, 'they do not overlap');
   });
 
+  test('the bounds used to show everything hold a tall stack of exits', () => {
+    const exits = ['E1', 'E2', 'E3', 'E4', 'E5'].map(id => loop(id, [loop(id + 'k', [loop(id + 'kk')])]));
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('Q'), { kids: exits }), point('e')]), { x: 10, y: 20, open: true }));
+    const box = L.drawnBounds(doc, doc.roots[0]), view = { x: 10, y: 20, z: 1 }, wide = { w: 40000, h: 40000 };
+    const scene = L.buildScene(doc, view, wide, null), pts = [];
+    scene.byKey.forEach(rec => (rec.strokes || []).forEach(line => line.forEach(p => pts.push(L.toWorld(view, wide, p)))));
+    ok(pts.length && pts.every(([x, y]) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom), 'every line is inside');
+    ok(box.bottom - box.top > L.rootBounds(doc, doc.roots[0]).bottom - L.rootBounds(doc, doc.roots[0]).top, 'taller than the estimate');
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

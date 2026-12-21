@@ -135,7 +135,7 @@
   function viewOfAll(doc) {
     const notes = M.notesOf(doc).map(n => ({ left: n.x - 20, right: n.x + n.w + 20, top: n.y - 20, bottom: n.y + n.h + 20 }));
     if (!doc.roots.length && !notes.length) return { x: 0, y: 0, z: 1 };
-    const size = canvas.size(), all = doc.roots.map(root => layout.rootBounds(doc, root)).concat(notes);
+    const size = canvas.size(), all = doc.roots.map(root => layout.drawnBounds(doc, root)).concat(notes);
     const left = Math.min(...all.map(b => b.left)), right = Math.max(...all.map(b => b.right));
     const top = Math.min(...all.map(b => b.top)), bottom = Math.max(...all.map(b => b.bottom));
     const z = Math.min(size.w / (right - left + 60), (size.h - BAR) / (bottom - top + 60), 1.6);
