@@ -378,10 +378,15 @@
   /*
    * How long a switch can be so that the exit's first point is one grid step
    * ahead: it ends before the arrow half a step ahead, with room for the
-   * point. It gets no steeper than MIN_SWITCH of the distance D for that, and
-   * is never longer than `usual`.
+   * point, however deep the exit runs, so that the arrows of all exits line
+   * up; it is never shorter than a quarter step nor longer than `usual`.
    */
-  const gridSwitch = (usual, D, step, room, least) => Math.min(usual, Math.max(MIN_SWITCH * D, Math.min(step / 2 - room, step - least)));
+  const gridSwitch = (usual, D, step, room, least) => Math.min(usual, Math.max(step / 4, Math.min(step / 2 - room, step - least)));
+
+  // A switch steeper than MIN_SWITCH leaves the dot tilted toward its exit, so
+  // that the switches of exits at different depths fan out from the dot
+  // instead of running on top of each other down to where they turn.
+  const steepLean = (D, a) => 3 * Math.max(0, D / a - 1 / MIN_SWITCH);
 
   /*
    * Every exit runs from left to right, like the lines on the canvas. Off an
@@ -1311,12 +1316,13 @@
             const pts = bezierPoints(exitRim(pt.at, rim.bend, s, D, a, plan, lean).curve, size);
             return beside.some(({ C, R }) => pts.some(q => Math.hypot(q[0] - C[0], q[1] - C[1]) < R + margin));
           };
-          let a = switchFor(D), lean = 0;
+          let a = switchFor(D), lean = steepLean(D, a);
           for (let tries = 0; tries < 80 && through(D, a, lean); tries++) {
-            if (a > MIN_SWITCH * D) a = Math.max(MIN_SWITCH * D, a * 0.85);
-            else if (lean < MAX_LEAN) { lean = Math.min(MAX_LEAN, lean + 0.35); a = switchFor(D); }
-            else if (D < limit) { D = Math.min(limit, D * 1.15); a = switchFor(D); lean = 0; }
-            else { a = switchFor(D); lean = 0; break; }
+            const most = MAX_LEAN + steepLean(D, switchFor(D));
+            if (a > MIN_SWITCH * D) { a = Math.max(MIN_SWITCH * D, a * 0.85); lean = steepLean(D, a); }
+            else if (lean < most) { lean = Math.min(most, lean + 0.35); a = switchFor(D); }
+            else if (D < limit) { D = Math.min(limit, D * 1.15); a = switchFor(D); lean = steepLean(D, a); }
+            else { a = switchFor(D); lean = steepLean(D, a); break; }
           }
           gridExit(doc, exit, plan, gridSpot(a, room, least, step), a);
           const { rim: own, curve } = exitRim(pt.at, rim.bend, s, D, a, plan, lean);

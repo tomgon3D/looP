@@ -1176,6 +1176,15 @@
     equal(two[0] + two[1], -180, 'two, mirrored about the top');
   });
 
+  test('the first arrows of deep exits line up with those of shallow ones', () => {
+    // Four exits off one checkpoint: however deep, each switch ends before the
+    // first arrow, so all those arrows are straight below each other.
+    const exits = ['x0', 'x1', 'x2', 'x3'].map(id => loop(id, [point(id + 'e')]));
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [point('s'), Object.assign(point('p'), { kids: exits }), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), xs = ['x0', 'x1', 'x2', 'x3'].map(id => Math.round(scene.byKey.get('A/p/' + id).arrows[0].at.p[0] * 100));
+    equal(xs, xs.map(() => xs[0]), 'first arrows');
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
