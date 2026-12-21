@@ -8,12 +8,6 @@
   'use strict';
   const Loops = global.Loops = global.Loops || {};
   const M = Loops.model, app = Loops.app, layout = Loops.layout, { clamp } = layout;
-  // How much a line grows when it is extended: only a line on the canvas has a
-  // length of its own to grow; an exit keeps its length.
-  const extensionOf = (doc, line) => {
-    const root = M.findRoot(doc, line.id);
-    return root && root.open ? layout.lineStretch(doc, line) : undefined;
-  };
   const { Renderer, hasRoom } = Loops.render;
   const svg = document.getElementById('canvas');
 
@@ -712,13 +706,7 @@
           drag.starts = loop.id;
           const own = !drag.fresh && M.findRoot(base, loop.id), half = layout.LINE / 2 * (own ? M.scaleOf(own) : 1);
           app.preview = M.startLine(base, point.id, loop, drag.fresh, { x: root.x + t[0] * half, y: root.y + t[1] * half });
-        } else {
-          // Dropped on the last checkpoint of a line on the canvas, the line
-          // grows there by a stretch as long as those on it.
-          const line = chain.length === 2 && chain[0], kids = line && M.bodyOf(base, line).kids;
-          const stretch = kids && kids[kids.length - 1].id === point.id ? extensionOf(base, line) : undefined;
-          app.preview = M.continueLine(base, point.id, loop, drag.fresh, stretch);
-        }
+        } else app.preview = M.continueLine(base, point.id, loop, drag.fresh);
         return;
       }
       if (drag.spot && drag.spot.join) {
@@ -727,8 +715,7 @@
         drag.joinPoint = drag.joinPoint || M.createCheckpoint().id;
         // Only a free-standing line is at the top of its path; a line further
         // down is an exit, also when it is a placement of a prefab.
-        const stretch = chain.length === 1 && !drag.spot.start ? extensionOf(base, chain[0]) : undefined;
-        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start, drag.joinPoint, chain.length > 1, stretch);
+        const joined = M.joinLine(base, M.bodyOf(base, chain[chain.length - 1]).id, loop, drag.fresh, drag.spot.start, drag.joinPoint, chain.length > 1);
         app.preview = joined.doc;
         // Afterwards the line that was extended, or the new exit, is selected.
         drag.joined = drag.spot.start ? drag.parentPath.concat(joined.point, joined.holder) : drag.parentPath;

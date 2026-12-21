@@ -870,7 +870,7 @@
     equal(rec.stretches.map(s => s.key + ':' + s.path[s.path.length - 1]), ['after:s', 'after:B', 'after:m', 'after:C']);
     const loops = line([loop('B'), loop('x'), loop('C')]), dots = line([loop('B'), point('m'), loop('C')]);
     equal(dots.byKey.get('A/B').r, loops.byKey.get('A/B').r, 'loops beside a checkpoint are as large as beside a loop');
-    ok(dots.byKey.get('A').rim.L < loops.byKey.get('A').rim.L, 'a checkpoint makes the line grow less than a loop');
+    equal(dots.byKey.get('A').rim.L, loops.byKey.get('A').rim.L, 'a checkpoint makes the line grow as a loop does');
     const located = L.locate(M.insert(M.createDoc(), loop('A', [point('s'), loop('B'), point('m'), loop('C'), point('e')]), { x: 0, y: 0, open: true }), ['A', 'm']);
     ok(Math.abs(located.y) < 1e-9, 'locate() puts a checkpoint on the line');
   });
@@ -949,8 +949,9 @@
     equal(exit.rim.at(0).t, [1, 0], 'it runs in the direction of the line');
     ok(exit.C[1] > line.C[1] + 0.7 * line.r, 'below an open line');
     ok(exit.started, 'no start dot of its own');
-    const finish = scene.byKey.get('A/p/X/end');
-    ok(Math.hypot(finish.C[0] - end.p[0], finish.C[1] - end.p[1]) < 1e-6 && exit.ended, 'a checkpoint at its end takes the place of the end dot');
+    // Seen from further along, so that the end of the exit is on the canvas.
+    const along = draw(exitDoc(), { x: 300, y: 0, z: 1 }), far = along.byKey.get('A/p/X'), finish = along.byKey.get('A/p/X/end'), last = far.rim.at(far.rim.L);
+    ok(Math.hypot(finish.C[0] - last.p[0], finish.C[1] - last.p[1]) < 1e-6 && far.ended, 'a checkpoint at its end takes the place of the end dot');
     ok(scene.byKey.get('A/p/X/Y') && exit.stretches[0].text === 'Lose', 'loops and labels on it');
     // The rest of the line does not grow for the exit.
     const plain = draw(M.remove(exitDoc(), 'X'));
@@ -1132,9 +1133,19 @@
   });
 
   test('the stretches of an open line between its points are equally long', () => {
+    // From the start to the first circle or dot, between them, and from the
+    // last one to the end. A branch's halves share a point.
     const lengths = kids => {
       const doc = freeze(M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true }));
-      return draw(doc).byKey.get('A').stretches.map(s => s.b - s.a);
+      const scene = L.buildScene(doc, { x: 0, y: 0, z: 1 }, { w: 3000, h: 800 }, null), rec = scene.byKey.get('A'), x0 = rec.rim.at(0).p[0];
+      const points = M.pointsOf(M.bodyOf(doc, M.findLoop(doc, 'A').loop).kids).map(point => point.loops.map(k => scene.byKey.get('A/' + k.id)));
+      const edges = points.map(recs => {
+        const half = recs[0].point ? 0.16 * L.LINE_SCALE : Math.max(...recs.map(r => r.r));
+        return [recs[0].C[0] - half - x0, recs[0].C[0] + half - x0];
+      });
+      // A checkpoint at the start or the end is that end.
+      const last = edges[edges.length - 1], all = (edges[0][0] < 0 ? [] : [[0, 0]]).concat(edges, last[1] > rec.rim.L - 1e-6 ? [] : [[rec.rim.L, rec.rim.L]]);
+      return all.slice(1).map((e, i) => e[0] - all[i][1]);
     };
     const same = (list, what) => ok(list.length > 1 && Math.max(...list) - Math.min(...list) < 1e-6, what + ': ' + list.map(Math.round));
     same(lengths([point('s'), loop('B', [loop('C')]), point('m'), point('e')]), 'start, loop, checkpoint, end');
@@ -1529,10 +1540,6 @@
     equal(scenes.map(scene => rec(scene).rim.at(0).p), scenes.map(() => rec(scenes[0]).rim.at(0).p), 'its start stays in place');
     const sizes = scenes.map(scene => scene.byKey.get('A/k0').r);
     equal(sizes, sizes.map(() => sizes[0]), 'its loops keep their size');
-    const gap = scene => scene.byKey.get('A/k1').C[0] - scene.byKey.get('A/k0').C[0];
-    equal([gap(scenes[3]), gap(scenes[2])].map(Math.round), [gap(scenes[1]), gap(scenes[1])].map(Math.round), 'and their spacing');
-    const first = scene => scene.byKey.get('A/k0').C[0] - rec(scene).rim.at(0).p[0];
-    equal(Math.round(first(scenes[3])), Math.round(first(scenes[1])), 'also from the start');
     // Taking loops away shrinks it again.
     let doc = lineOf(6);
     ['k5', 'k4', 'k3', 'k2'].forEach(id => { doc = M.remove(doc, id); });
@@ -1565,44 +1572,28 @@
     equal(scene.byKey.get('A/b').C, scene.byKey.get('A').rim.at(0).p);
   });
 
-  test('extending a line adds one stretch at its end and leaves the line before it alone', () => {
+  test('a line holds two points, and each one more makes it a third longer', () => {
     const wide = { w: 8000, h: 800 }, view = { x: 3700, y: 0, z: 1 };
     const sceneOf = doc => L.buildScene(doc, view, wide, null);
-    const along = (scene, key) => scene.byKey.get(key).C[0] - scene.byKey.get('A').rim.at(0).p[0];
-    const lengthOf = scene => scene.byKey.get('A').rim.L;
-    // An empty line has one stretch, the whole line, so each extension adds one
-    // as long, and the old end stays where it was.
-    const extend = (doc, id) => M.joinLine(doc, 'A', M.createLoop(), true, false, id, false, L.lineStretch(doc, M.findLoop(doc, 'A').loop)).doc;
-    let doc = M.insert(M.createDoc(), loop('A'), { x: 0, y: 0, open: true });
-    const before = lengthOf(sceneOf(doc));
-    doc = extend(doc, 'p1');
-    let scene = sceneOf(doc);
-    equal(Math.round(along(scene, 'A/p1')), Math.round(before + L.LINE_SCALE * 0.16), 'the first checkpoint is where the line ended');
-    const once = lengthOf(scene);
-    ok(once > 2 * before, 'and the line goes on by a stretch as long');
-    doc = extend(doc, 'p2');
-    scene = sceneOf(doc);
-    equal(Math.round(along(scene, 'A/p1')), Math.round(before + L.LINE_SCALE * 0.16), 'the first checkpoint stays');
-    equal(Math.round(along(scene, 'A/p2')), Math.round(once + L.LINE_SCALE * 0.16), 'the second is where the line ended');
-    // On a line with loops, the loops stay where they were.
-    let loops = M.insert(M.createDoc(), loop('A', [loop('k0'), loop('k1')]), { x: 0, y: 0, open: true });
-    const old = sceneOf(loops);
-    loops = extend(loops, 'p');
-    scene = sceneOf(loops);
-    equal(['A/k0', 'A/k1'].map(key => Math.round(along(scene, key))), ['A/k0', 'A/k1'].map(key => Math.round(along(old, key))), 'the loops stay');
-    ok(lengthOf(scene) > lengthOf(old) && along(scene, 'A/p') > lengthOf(old), 'the checkpoint is past the old end');
-    // A checkpoint that only sits on the line adds no length.
-    const dotted = M.insert(M.insert(M.createDoc(), loop('A', [loop('k0')]), { x: 0, y: 0, open: true }), M.createCheckpoint({ id: 'c' }), { parent: 'A', index: 1 });
-    equal(lengthOf(sceneOf(dotted)), L.LINE, 'a plain checkpoint does not extend it');
-    // Loops added to an extended line never make it shorter, and the length
-    // it gained is saved.
-    const twice = lengthOf(sceneOf(doc));
-    let more = doc;
-    [0, 1, 2].forEach(i => { more = M.insert(more, loop('n' + i), { parent: 'A', index: 0 }); });
-    ok(lengthOf(sceneOf(more)) >= twice - 1e-6, 'adding loops does not shrink it');
-    equal(lengthOf(sceneOf(M.parse(M.serialize(doc)).doc)), twice, 'saved and loaded');
-    // Taking the checkpoints away takes the stretches away again.
-    equal(lengthOf(sceneOf(M.remove(M.remove(doc, 'p2'), 'p1'))), L.LINE, 'back to its usual length');
+    const lengthOf = doc => sceneOf(doc).byKey.get('A').rim.L;
+    const lineOf = kids => M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true });
+    const cp = id => M.createCheckpoint({ id });
+    equal([[], [loop('k0')], [loop('k0'), loop('k1')], [loop('k0'), cp('c')], [cp('a'), cp('b')]].map(kids => lengthOf(lineOf(kids))), [L.LINE, L.LINE, L.LINE, L.LINE, L.LINE], 'up to two points it keeps its length');
+    // A checkpoint at the start or the end is not in between.
+    equal(lengthOf(lineOf([cp('s'), loop('k0'), loop('k1'), cp('e')])), L.LINE, 'start and end do not count');
+    equal(Math.round(lengthOf(lineOf([loop('k0'), cp('a'), loop('k1')]))), Math.round(L.LINE * 4 / 3), 'a third point adds a third');
+    equal(Math.round(lengthOf(lineOf([loop('k0'), loop('k1'), loop('k2'), loop('k3')]))), Math.round(L.LINE * 5 / 3), 'a fourth another');
+    // The line between the start, the circles and the end is all equally long.
+    const scene = sceneOf(lineOf([loop('k0'), loop('k1')])), rec = scene.byKey.get('A'), x0 = rec.rim.at(0).p[0];
+    const circles = ['A/k0', 'A/k1'].map(key => scene.byKey.get(key)).map(r => [r.C[0] - r.r - x0, r.C[0] + r.r - x0]);
+    const gaps = [circles[0][0], circles[1][0] - circles[0][1], rec.rim.L - circles[1][1]].map(Math.round);
+    equal(gaps, [gaps[0], gaps[0], gaps[0]], 'equal gaps');
+    // Extending an empty line twice gives two checkpoints and keeps its length.
+    let doc = lineOf([]);
+    doc = M.joinLine(doc, 'A', M.createLoop(), true, false, 'p1').doc;
+    doc = M.joinLine(doc, 'A', M.createLoop(), true, false, 'p2').doc;
+    equal(lengthOf(doc), L.LINE, 'extended twice');
+    ok(lengthOf(M.joinLine(doc, 'A', M.createLoop(), true, false, 'p3').doc) > L.LINE, 'a third time it grows');
   });
 
   test('labels of any length save and load', () => {

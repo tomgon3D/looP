@@ -576,12 +576,10 @@
     return replaceLoop(doc, loopId, next);
   }
 
-  // Lets the line go on past a checkpoint, or end there again. `stretch` is
-  // the length the line grows by there, in radii of the line; see continueLine().
-  function setThrough(doc, loopId, through, stretch) {
+  // Lets the line go on past a checkpoint, or end there again.
+  function setThrough(doc, loopId, through) {
     const loop = findLoop(doc, loopId).loop, next = Object.assign({}, loop);
-    delete next.stretch;
-    if (through) Object.assign(next, { through: true }, stretch > 0 ? { stretch } : null);
+    if (through) next.through = true;
     else delete next.through;
     return isCheckpoint(loop) ? replaceLoop(doc, loopId, next) : doc;
   }
@@ -624,23 +622,18 @@
     const first = Object.assign({}, point, { inside: false, fork: false });
     delete first.end;
     delete first.through;
-    delete first.stretch;
     // A line keeps its own size if it had one on the canvas; a new line is the
     // usual size, whatever the size of the checkpoint.
     const was = findRoot(doc, line.id);
     return insert(next, Object.assign({}, own, { kids: [first].concat(kids) }), Object.assign({ x: at.x, y: at.y, open: true }, was && was.scale ? { scale: was.scale } : null));
   }
 
-  // Extending a line at its end adds a stretch of line there, `stretch` long
-  // in radii of the line, which the checkpoint keeps. The model cannot measure
-  // the line, so the caller gives it; without it the line keeps its length.
-  function continueLine(doc, pointId, line, fresh, stretch) {
+  function continueLine(doc, pointId, line, fresh) {
     let next = fresh ? doc : remove(doc, line.id);
     const content = line.prefab ? findPrefab(doc, line.prefab).kids.map(cloneFresh) : line.kids;
     const entry = findLoop(next, pointId), body = findBody(next, entry.parent), at = body.kids.findIndex(k => k.id === pointId);
     const moved = content.map((kid, i) => (i === 0 && kid.fork ? Object.assign({}, kid, { fork: false }) : kid));
-    const point = Object.assign({}, entry.loop, { through: true }, stretch > 0 ? { stretch } : null);
-    const kids = body.kids.slice(0, at).concat(point, moved, body.kids.slice(at + 1));
+    const kids = body.kids.slice(0, at).concat(Object.assign({}, entry.loop, { through: true }), moved, body.kids.slice(at + 1));
     next = replaceBody(next, entry.parent, Object.assign({}, body, { kids }));
     return next;
   }
@@ -658,7 +651,7 @@
    * Returns the document and the IDs of that checkpoint and of what now holds
    * the dropped line's content.
    */
-  function joinLine(doc, bodyId, line, fresh, atStart, pointId, asExit, stretch) {
+  function joinLine(doc, bodyId, line, fresh, atStart, pointId, asExit) {
     const kids = findBody(doc, bodyId).kids, edge = atStart ? kids[0] : kids[kids.length - 1];
     // The checkpoint at an edge is used only if it really is the start or the
     // end. An exit starts at its own checkpoint, so its first one is not its
@@ -677,11 +670,10 @@
       point = createCheckpoint(Object.assign(pointId ? { id: pointId } : {}, alone ? { end: true } : null));
       next = insert(next, point, { parent: bodyId, index: atStart ? 0 : kids.length });
     }
-    if (!atStart) return { doc: continueLine(next, point.id, line, fresh, stretch), point: point.id, holder: bodyId };
+    if (!atStart) return { doc: continueLine(next, point.id, line, fresh), point: point.id, holder: bodyId };
     // An exit is a line of its own, so a placement stays linked as one.
     const exit = Object.assign({}, line, { inside: false, fork: false, after: '' });
     delete exit.through;
-    delete exit.stretch;
     delete exit.end;
     return { doc: insert(fresh ? next : remove(next, line.id), exit, { parent: point.id }), point: point.id, holder: line.id };
   }
@@ -996,7 +988,7 @@
         const exits = (Array.isArray(raw.kids) ? raw.kids : []).filter(kid => !(kid && kid.checkpoint === true))
           .map(readLoop).map(kid => Object.assign(kid, { fork: false }));
         return Object.assign({ id, label: text(raw.label), color: readColor(raw.color), lead: '', anyOrder: false, kids: exits },
-          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? Object.assign({ through: true }, Number.isFinite(raw.stretch) && raw.stretch > 0 ? { stretch: raw.stretch } : null) : null, raw.end === true ? { end: true } : null,
+          readPlace(raw), { inside: false, fork: false, checkpoint: true }, raw.through === true ? { through: true } : null, raw.end === true ? { end: true } : null,
           readOwn(raw, 'lineColor'));
       }
       return Object.assign({ id }, readBody(raw), readPlace(raw), readOwn(raw, 'leadColor'));

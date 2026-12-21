@@ -22,7 +22,7 @@
   // which needs the room.
   const RING = 122;
   const EMPTY_RING = 0.4;
-  const LINE = 620;
+  const LINE = 600;
   // An open line has no radius. This stands in for one when sizing its sub-loops.
   const LINE_SCALE = 100;
   // Half the angle of the gap at the foot of a sub-loop, where the line enters
@@ -99,7 +99,7 @@
   const SPAN = LINE / LINE_SCALE;
   // The size of a loop on a line, in radii, and the room, in radii of line,
   // that one loop needs at that size.
-  const FULL_LOOP = 0.7, FULL_ROOM = 4.5 * FULL_LOOP;
+  const FULL_LOOP = 0.5, FULL_ROOM = 4.5 * FULL_LOOP;
   function slotSize(count, kind, span) {
     if (kind === 'line') return Math.min(FULL_LOOP, (span || SPAN) / (4.5 * count));
     const q = Math.sin(PI / Math.max(kind === 'curl' ? count * 1.5 : count, 2));
@@ -187,54 +187,29 @@
   }
 
   /*
-   * The length of a line on the canvas, in radii. Its loops are at full size,
-   * and the stretches of line between its points are all as long, at least
-   * `STRETCH`, that of a line of `SPAN` with two loops on it. So a line keeps
-   * `SPAN` until its loops would have to shrink, and beyond that it grows
-   * instead. Where it was extended, it is longer still: a checkpoint the line
-   * goes on past keeps the `stretch` it added, which was as long as the
-   * stretches on the line then, so the line before it stayed as it was.
-   * Adding loops later never makes the line shorter; removing the checkpoint
-   * takes its stretch away again. The parts are counted as in evenStretches(),
-   * which then spreads them out again.
+   * The length of a line on the canvas, in radii. A line of `SPAN` holds two
+   * points between its start and its end, and each one more makes it a third
+   * of that longer, so its loops never have to shrink. A checkpoint at the
+   * start or the end is no point in between.
    */
-  const STRETCH = (SPAN - 4 * NECK * FULL_LOOP) / 3;
-  function lineParts(doc, loop) {
-    const kids = Loops.model.bodyOf(doc, loop).kids, { points, dot, atStart, atEnd, room } = roomOf(kids, 'line', false);
-    if (!points.length) return { points, parts: [0, 0], covered: 0 };
-    const { goals } = arrange(doc, kids, 'line', isRing(doc, loop), Math.max(SPAN, FULL_ROOM * room), false);
-    const half = points.map(point => (dot(point) ? 1.6 * DOT_SIZE : Math.max(...point.loops.map(k => goals.get(k.id).n))));
-    const parts = (atStart(0) ? [] : [0]).concat(half, atEnd(points.length - 1) ? [] : [0]);
-    const covered = parts.reduce((sum, h, i) => sum + (i > 0 ? h : 0) + (i < parts.length - 1 ? h : 0), 0);
-    return { points, parts, covered };
-  }
   function lineSpan(doc, loop) {
-    const { points, parts, covered } = lineParts(doc, loop);
-    const added = points.reduce((sum, point) => {
-      const k = point.loops[0];
-      return sum + (k.through && k.stretch > 0 ? k.stretch + 2 * 1.6 * DOT_SIZE : 0);
-    }, 0);
-    return Math.max(SPAN + added, covered + (parts.length - 1) * STRETCH);
-  }
-  // How long each stretch on a line on the canvas is now, in radii. Extending
-  // the line adds one as long.
-  function lineStretch(doc, loop) {
-    const { parts, covered } = lineParts(doc, loop);
-    return (lineSpan(doc, loop) - covered) / (parts.length - 1);
+    const kids = Loops.model.bodyOf(doc, loop).kids, { points, atStart, atEnd } = roomOf(kids, 'line', false);
+    const between = points.filter((point, i) => !atStart(i) && !atEnd(i)).length;
+    return SPAN * Math.max(3, between + 1) / 3;
   }
 
   /*
    * On an open line, the stretches of line that show between its points are
    * all equally long: from the start to the first loop, between loops and
    * checkpoints, and from the last one to the end. Each point covers some of
-   * the line, a loop the foot of its curl and a checkpoint its dot, as a
+   * the line, a loop the width of its circle and a checkpoint its dot, as a
    * share of the line's length L = span radii. Where the points need more
    * than the line has, the places from their weights stay.
    */
   function evenStretches(points, goals, dot, atStart, atEnd, span) {
     const count = points.length;
     if (!count) return;
-    const half = points.map(point => (dot(point) ? 1.6 * DOT_SIZE : Math.max(...point.loops.map(k => goals.get(k.id).n))) / span);
+    const half = points.map(point => (dot(point) ? 1.6 * DOT_SIZE : Math.max(...point.loops.map(k => goals.get(k.id).s))) / span);
     // The parts in a row: the start of the line, the points and its end. A
     // checkpoint pinned to an end is that end.
     const parts = (atStart(0) ? [] : [0]).concat(half, atEnd(count - 1) ? [] : [0]);
@@ -244,7 +219,8 @@
     let x = 0;
     const at = parts.map((h, i) => (i === 0 ? 0 : (x += parts[i - 1] + gap + h)));
     const offset = atStart(0) ? 0 : 1;
-    points.forEach((point, i) => point.loops.forEach(k => { goals.get(k.id).f = at[i + offset]; }));
+    // A checkpoint pinned to the end is exactly there, whatever the rounding.
+    points.forEach((point, i) => point.loops.forEach(k => { goals.get(k.id).f = atEnd(i) ? 1 : at[i + offset]; }));
   }
 
   // The color of a line at q: that of the stretch there if it has one of its
@@ -1546,7 +1522,7 @@
   }
 
   Loops.layout = {
-    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, lineStretch, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
+    RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, rootBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
     toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
   };
 })(window);
