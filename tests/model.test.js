@@ -1310,6 +1310,14 @@
     });
   });
 
+  test('sub-loops look alike whatever checkpoints are beside them, and exits keep room for them', () => {
+    const lower = loop('E4', [Object.assign(point('c'), { kids: [loop('X', [loop('Lp', [point('m1'), loop('o'), point('m2')])])] })]);
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('Q'), { kids: [loop('E3', [loop('k1'), loop('k3', [loop('kk')])]), lower] }), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = L.buildScene(doc, { x: 0, y: 0, z: 4 }, { w: 20000, h: 20000 }, null), kk = scene.byKey.get('A/Q/E3/k3/kk'), o = scene.byKey.get('A/Q/E4/c/X/Lp/o');
+    ok(Math.abs(kk.r - o.r) < 1e-6, 'same size: ' + [kk.r, o.r].map(Math.round));
+    ok(Math.hypot(kk.C[0] - o.C[0], kk.C[1] - o.C[1]) > kk.r + o.r, 'they do not overlap');
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

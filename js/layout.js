@@ -106,10 +106,13 @@
   // The size of a loop on a line, in radii, and the room, in radii of line,
   // that one loop needs at that size.
   const FULL_LOOP = 0.5, FULL_ROOM = 4.5 * FULL_LOOP;
-  function slotSize(count, kind, span) {
+  // On a circle, loops get smaller the more loops share it, so that sub-loops
+  // look alike whatever checkpoints are beside them (`loops`); only where
+  // they would not fit do the checkpoints count too (`count`).
+  function slotSize(count, kind, span, loops = count) {
     if (kind === 'line') return Math.min(FULL_LOOP, (span || SPAN) / (4.5 * count));
     const q = Math.sin(PI / Math.max(kind === 'curl' ? count * 1.5 : count, 2));
-    return Math.min(1 / (2.6 + 0.35 * count), 0.95 * q / (2 - q));
+    return Math.min(1 / (2.6 + 0.35 * Math.max(1, loops)), 0.95 * q / (2 - q));
   }
 
   // Inside loops close in on each other and on the parent's name, which limits
@@ -157,7 +160,8 @@
     // A line, on the canvas or an exit, grows with its points, so its loops
     // are always at full size.
     const fit = kind === 'line' ? Math.max(span || SPAN, FULL_ROOM * room) : span;
-    const outer = scale * (hasInside ? Math.min(slotSize(room, kind, fit), insideSize(room, kind, full, ring ? look.liftInside : LIFT, fit)) : slotSize(room, kind, fit));
+    const loops = points.filter(point => !dot(point)).length;
+    const outer = scale * (hasInside ? Math.min(slotSize(room, kind, fit, loops), insideSize(room, kind, full, ring ? look.liftInside : LIFT, fit)) : slotSize(room, kind, fit, loops));
     const inner = outer;
     const spacing = (kind === 'line' ? span || SPAN : kind === 'ring' ? 2 * PI : 240 * PI / 180) / room;
     points.forEach((point, i) => point.loops.forEach(k => {
@@ -350,7 +354,12 @@
     const M = Loops.model, kids = M.bodyOf(doc, exit).kids, { points, atEnd } = roomOf(kids, 'line', true);
     const between = points.filter((point, i) => !atEnd(i)).length;
     const span = EXIT_HEAD + between * gap, s = FULL_LOOP;
-    const reach = inside => (kids.some(k => !M.isCheckpoint(k) && k.inside === inside) ? (LIFT + 1.3) * s * r : 0);
+    // A loop with outside sub-loops reaches further by as far as they hang.
+    const below = loop => {
+      const subs = M.bodyOf(doc, loop).kids.filter(k => !M.isCheckpoint(k) && !k.inside);
+      return subs.length ? slotSize(1, 'curl') * (LIFT + 1 + Math.max(...subs.map(below))) : 0;
+    };
+    const reach = inside => Math.max(0, ...kids.filter(k => !M.isCheckpoint(k) && !!k.inside === inside).map(k => (LIFT + 1.3 + below(k)) * s * r));
     // Its own exits run beside it, toward the line it leaves unless flipped,
     // so it keeps room for them there: as far as the deepest of them reaches,
     // with those of one checkpoint stacked.
