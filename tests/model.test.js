@@ -1132,25 +1132,35 @@
     ok(Math.hypot(spot.x + 500 - Y.C[0], spot.y + 400 - Y.C[1]) < 1, 'locate()');
   });
 
-  test('the stretches of an open line between its points are equally long', () => {
-    // From the start to the first circle or dot, between them, and from the
-    // last one to the end. A branch's halves share a point.
-    const lengths = kids => {
+  test('the points of an open line sit on its grid, a third of a line apart', () => {
+    // From its start, every point is a whole number of steps along; a branch's
+    // halves share a step. Its arrows sit halfway between steps.
+    const check = (kids, what) => {
       const doc = freeze(M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true }));
-      const scene = L.buildScene(doc, { x: 0, y: 0, z: 1 }, { w: 3000, h: 800 }, null), rec = scene.byKey.get('A'), x0 = rec.rim.at(0).p[0];
-      const points = M.pointsOf(M.bodyOf(doc, M.findLoop(doc, 'A').loop).kids).map(point => point.loops.map(k => scene.byKey.get('A/' + k.id)));
-      const edges = points.map(recs => {
-        const half = recs[0].point ? 0.16 * L.LINE_SCALE : Math.max(...recs.map(r => r.r));
-        return [recs[0].C[0] - half - x0, recs[0].C[0] + half - x0];
-      });
-      // A checkpoint at the start or the end is that end.
-      const last = edges[edges.length - 1], all = (edges[0][0] < 0 ? [] : [[0, 0]]).concat(edges, last[1] > rec.rim.L - 1e-6 ? [] : [[rec.rim.L, rec.rim.L]]);
-      return all.slice(1).map((e, i) => e[0] - all[i][1]);
+      const scene = L.buildScene(doc, { x: 0, y: 0, z: 1 }, { w: 3000, h: 800 }, null), rec = scene.byKey.get('A'), x0 = rec.rim.at(0).p[0], step = L.LINE / 3;
+      const steps = M.pointsOf(M.bodyOf(doc, M.findLoop(doc, 'A').loop).kids).map(point => (scene.byKey.get('A/' + point.loops[0].id).C[0] - x0) / step);
+      ok(steps.every(x => Math.abs(x - Math.round(x)) < 1e-6), what + ': points at ' + steps.map(x => x.toFixed(2)));
+      const arrows = rec.arrows.map(a => (a.at.p[0] - x0) / step);
+      ok(arrows.every(x => Math.abs(x - Math.floor(x) - 0.5) < 1e-6), what + ': arrows at ' + arrows.map(x => x.toFixed(2)));
     };
-    const same = (list, what) => ok(list.length > 1 && Math.max(...list) - Math.min(...list) < 1e-6, what + ': ' + list.map(Math.round));
-    same(lengths([point('s'), loop('B', [loop('C')]), point('m'), point('e')]), 'start, loop, checkpoint, end');
-    same(lengths([loop('B'), loop('C')]), 'loops without checkpoints');
-    same(lengths([point('s'), loop('B'), loop('C', [], { inside: true, fork: true }), loop('D'), point('e')]), 'with a branch');
+    check([point('s'), loop('B', [loop('C')]), point('m'), point('e')], 'start, loop, checkpoint, end');
+    check([loop('B'), loop('C')], 'loops without checkpoints');
+    check([point('s'), loop('B'), loop('C', [], { inside: true, fork: true }), loop('D'), point('e')], 'with a branch');
+    check([loop('B')], 'one loop');
+    check([], 'empty');
+  });
+
+  test('an exit that turns sits on the grid of its line too', () => {
+    // In the level example the pit exit runs down beside the part of the line
+    // that turns down at the castle gate: their points and arrows are level.
+    const doc = M.levelDoc(), scene = draw(doc, { x: 300, y: 300, z: 0.5 });
+    const byLabel = label => scene.loops.find(rec => rec.loop.label === label);
+    const y = label => byLabel(label).C[1];
+    ok(Math.abs(y('Lose a life') - y('Bonus room')) < 1e-6, 'Lose a life is level with Bonus room');
+    ok(Math.abs(y('Back to start') - y('Clear')) < 1e-6, 'Back to start is level with Clear');
+    const pit = byLabel('Fall in a pit'), line = byLabel('Level 1-1'), level = list => list.map(a => Math.round(a.at.p[1] * 1e4));
+    const down = line.arrows.filter(a => Math.abs(a.at.t[1]) > 0.99);
+    equal(level(pit.arrows), level(down), 'its arrows are level with those of the line');
   });
 
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
@@ -1655,11 +1665,9 @@
     equal(lengthOf(lineOf([cp('s'), loop('k0'), loop('k1'), cp('e')])), L.LINE, 'start and end do not count');
     equal(Math.round(lengthOf(lineOf([loop('k0'), cp('a'), loop('k1')]))), Math.round(L.LINE * 4 / 3), 'a third point adds a third');
     equal(Math.round(lengthOf(lineOf([loop('k0'), loop('k1'), loop('k2'), loop('k3')]))), Math.round(L.LINE * 5 / 3), 'a fourth another');
-    // The line between the start, the circles and the end is all equally long.
+    // Its loops sit a third of a line apart, from its start.
     const scene = sceneOf(lineOf([loop('k0'), loop('k1')])), rec = scene.byKey.get('A'), x0 = rec.rim.at(0).p[0];
-    const circles = ['A/k0', 'A/k1'].map(key => scene.byKey.get(key)).map(r => [r.C[0] - r.r - x0, r.C[0] + r.r - x0]);
-    const gaps = [circles[0][0], circles[1][0] - circles[0][1], rec.rim.L - circles[1][1]].map(Math.round);
-    equal(gaps, [gaps[0], gaps[0], gaps[0]], 'equal gaps');
+    equal(['A/k0', 'A/k1'].map(key => Math.round(scene.byKey.get(key).C[0] - x0)), [L.LINE / 3, 2 * L.LINE / 3], 'on the grid');
     // Extending an empty line twice gives two checkpoints and keeps its length.
     let doc = lineOf([]);
     doc = M.joinLine(doc, 'A', M.createLoop(), true, false, 'p1').doc;
