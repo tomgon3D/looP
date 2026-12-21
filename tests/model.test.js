@@ -1191,7 +1191,8 @@
     const first = q(M.insert(end, loop('B'), { parent: 'A', index: 1 }));
     ok(first > 0 && first < L, 'first of two stays on the line');
     equal(q(M.insert(doc, loop('B'), { parent: 'A', index: 1 })), 0, 'without the mark, a first checkpoint is the start');
-    equal(q(M.insert(end, loop('B'), { parent: 'A', index: 0 })), L, 'last of two');
+    const two = M.insert(end, loop('B'), { parent: 'A', index: 0 });
+    equal(q(two), draw(two).byKey.get('A').rim.L, 'last of two');
   });
 
   test('a checkpoint stands on its own, and a line dropped on it starts there', () => {
@@ -1560,7 +1561,8 @@
     const wide = { w: 6000, h: 800 }, view = { x: 2700, y: 0, z: 1 };
     const sceneOf = doc => L.buildScene(doc, view, wide, null);
     const scenes = [1, 2, 3, 6].map(n => sceneOf(lineOf(n))), rec = scene => scene.byKey.get('A');
-    equal(scenes.slice(0, 2).map(scene => rec(scene).rim.L), [L.LINE, L.LINE], 'up to two loops a line keeps its usual length');
+    // It ends one grid step after its last loop.
+    equal(scenes.slice(0, 2).map(scene => Math.round(rec(scene).rim.L)), [2 * L.LINE / 3, L.LINE], 'one loop, then two');
     ok(rec(scenes[2]).rim.L > L.LINE && rec(scenes[3]).rim.L > rec(scenes[2]).rim.L, 'more loops make it longer');
     equal(scenes.map(scene => rec(scene).rim.at(0).p), scenes.map(() => rec(scenes[0]).rim.at(0).p), 'its start stays in place');
     const sizes = scenes.map(scene => scene.byKey.get('A/k0').r);
@@ -1667,13 +1669,16 @@
     equal(scene.byKey.get('A/b').C, scene.byKey.get('A').rim.at(0).p);
   });
 
-  test('a line holds two points, and each one more makes it a third longer', () => {
+  test('a line ends a grid step after its last point', () => {
     const wide = { w: 8000, h: 800 }, view = { x: 3700, y: 0, z: 1 };
     const sceneOf = doc => L.buildScene(doc, view, wide, null);
     const lengthOf = doc => sceneOf(doc).byKey.get('A').rim.L;
     const lineOf = kids => M.insert(M.createDoc(), loop('A', kids), { x: 0, y: 0, open: true });
     const cp = id => M.createCheckpoint({ id });
-    equal([[], [loop('k0')], [loop('k0'), loop('k1')], [loop('k0'), cp('c')], [cp('a'), cp('b')]].map(kids => lengthOf(lineOf(kids))), [L.LINE, L.LINE, L.LINE, L.LINE, L.LINE], 'up to two points it keeps its length');
+    // It ends one grid step after its last point, so no stretch is longer
+    // than a step; with no point in between it has the usual length.
+    equal([[], [loop('k0')], [loop('k0'), loop('k1')], [loop('k0'), cp('c')], [cp('a'), cp('b')]].map(kids => Math.round(lengthOf(lineOf(kids)))), [L.LINE, 2 * L.LINE / 3, L.LINE, 2 * L.LINE / 3, L.LINE], 'a step after its last point');
+    equal(Math.round(lengthOf(lineOf([cp('s'), cp('m'), cp('e')]))), 2 * L.LINE / 3, 'start, one checkpoint, end');
     // A checkpoint at the start or the end is not in between.
     equal(lengthOf(lineOf([cp('s'), loop('k0'), loop('k1'), cp('e')])), L.LINE, 'start and end do not count');
     equal(Math.round(lengthOf(lineOf([loop('k0'), cp('a'), loop('k1')]))), Math.round(L.LINE * 4 / 3), 'a third point adds a third');
