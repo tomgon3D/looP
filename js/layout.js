@@ -478,7 +478,11 @@
   // such exits: their lanes are on the grid, half a step apart, farther ones
   // shallower, so that each passes above where the nearer ones turn, which is
   // below the deepest lane (see gridTurn). All reach their depth one step from
-  // the dot, so that they are stretched copies that never cross. The first
+  // the dot, so that they are stretched copies that never cross. Where loops
+  // hang below the line ahead, the lanes run below them (`fan.base`, on the
+  // grid too): they bend down one after the other between the first exit and
+  // the nearest loop (`fan.clear` from the checkpoint), nested so that each
+  // stays outside the bends of the nearer ones. The first
   // leaves the dot slanted below them, and one that turns back leaves it
   // steeply when others turn too (`fan.others`).
   function turnExit(at, side, D, shift, plan, extra, down, fan) {
@@ -486,12 +490,30 @@
     const odd = (2 * Math.ceil((D / half - 1) / 2 - 1e-9) + 1) * half, deep = down === undefined ? EXIT_SWITCH * D : down;
     const S = add(back ? add(at.p, s, laneOf(1.6 * D, plan.r) + shift) : add(add(add(at.p, at.t, odd), d, deep), s, shift), d, extra || 0);
     const rim = straightRim(S, d, s, plan.L, plan.r);
-    const { k = 0, n = 0, others = false } = fan || {};
+    const { k = 0, n = 0, others = false, base = 0, clear = Infinity } = fan || {};
+    if (!back && k > 0 && base > 0 && dot(s, at.t) > 0.5) {
+      const h = base + (n + 1 - k) * half, bend = half / 2, c = dot([S[0] - at.p[0], S[1] - at.p[1]], d) - h;
+      const apart = Math.max(0.1 * half, Math.min(half, (clear - odd - 0.15 * plan.r) / n)), x = odd + k * apart, y = Math.min(x, h - bend);
+      const V = add(add(at.p, at.t, x), d, y), C = add(add(at.p, at.t, x), d, h - bend), E = add(C, at.t, bend), F = add(E, d, bend);
+      const lane = add(S, at.t, -c), G = add(lane, d, -c);
+      const pieces = [];
+      if (h - bend - y > 1e-6) pieces.push(joint(V, d, 0, C, d, 0, h - bend - y));
+      pieces.push(joint(C, d, 0, F, at.t, 0, 1.2 * bend));
+      if (dot([G[0] - F[0], G[1] - F[1]], at.t) > 1e-6) pieces.push(joint(F, at.t, 0, G, at.t, 0, Math.hypot(G[0] - F[0], G[1] - F[1])));
+      pieces.push(joint(G, at.t, 0, S, d, 0, 1.2 * c));
+      return { rim, curve: joint(at.p, at.t, 0, V, d, 0, 1.2 * Math.min(x, y)), more: pieces };
+    }
     if (!back && k > 0 && dot(s, at.t) > 0.5) {
       const h = (n + 1 - k) * half, c = dot([S[0] - at.p[0], S[1] - at.p[1]], d) - h, A = add(add(at.p, at.t, 2 * half), d, h);
       const lane = add(S, at.t, -c);
       return { rim, curve: joint(at.p, at.t, 0, A, at.t, 0, 1.1 * Math.hypot(A[0] - at.p[0], A[1] - at.p[1])),
         more: [joint(A, at.t, 0, add(lane, d, -c), at.t, 0, Math.hypot(lane[0] - A[0], lane[1] - A[1])), joint(add(lane, d, -c), at.t, 0, S, d, 0, 1.2 * c)] };
+    }
+    // The first of a group above loops bends down tightly, inside the lanes.
+    if (!back && k === 0 && n > 0 && base > 0 && dot(s, at.t) > 0.5 && dot([S[0] - at.p[0], S[1] - at.p[1]], at.t) > 0) {
+      const x = dot([S[0] - at.p[0], S[1] - at.p[1]], at.t), y = Math.min(x, dot([S[0] - at.p[0], S[1] - at.p[1]], d)), V = add(add(at.p, at.t, x), d, y);
+      const v = add(at.t, d, 1), l = Math.hypot(v[0], v[1]);
+      return { rim, curve: joint(at.p, [v[0] / l, v[1] / l], 0, V, d, 0, 1.1 * x), more: dot([S[0] - V[0], S[1] - V[1]], d) > 1e-6 ? [joint(V, d, 0, S, d, 0, dot([S[0] - V[0], S[1] - V[1]], d))] : [] };
     }
     const length = back ? 2.4 * D + shift : 1.2 * Math.hypot(S[0] - at.p[0], S[1] - at.p[1]);
     const tilt = back ? (others ? add(at.t, s, 2.5) : null) : n > 0 ? add(at.t, d, 1) : null;
@@ -513,7 +535,7 @@
     let down = gridSwitch(EXIT_SWITCH * D, step, room, least);
     // Beside others that turn the same way, the straight part starts below
     // the grid lanes of the farther ones.
-    if (fan && fan.n > 0 && dot(side.d, at.t) > -0.5) down = Math.max(down, (fan.n + 1) * GRID * plan.r / 2);
+    if (fan && fan.n > 0 && dot(side.d, at.t) > -0.5) down = Math.max(down, (fan.base || 0) + (fan.n + 1) * GRID * plan.r / 2);
     const off = turnOff(at, side, D, extra, down);
     gridExit(doc, exit, plan, gridSpot(off, room, least, step), off);
     return turnExit(at, side, D, shift, plan, extra, down, fan);
@@ -1309,7 +1331,7 @@
         // switch over almost as soon, so that they fan out without crossing:
         // the length grows with the fourth root of the distance, slower than
         // the steepest part of the curve moves out.
-        const reached = new Map(), first = new Map(), turned = new Map();
+        const reached = new Map(), first = new Map(), turned = new Map(), under = new Map();
         pt.body.kids.forEach(exit => {
           const side = exitSide(rim, pt.at, exit, pt.q), { s } = side, t = pt.at.t;
           const plan = exitPlan(doc, exit, side.r, rim.flat ? exitGap(doc, rec, side.r) : GRID);
@@ -1330,7 +1352,18 @@
             // Exits that turn the same way stand side by side.
             const shift = turned.get(side.key) || 0;
             const sides = pt.body.kids.map(e => exitSide(rim, pt.at, e, pt.q)), mates = pt.body.kids.filter((e, i) => sides[i].turn && sides[i].key === side.key);
-            const fan = { k: mates.indexOf(exit), n: mates.length - 1, others: sides.some((other, i) => other.turn && pt.body.kids[i] !== exit) };
+            // The loops below the line ahead that the lanes would meet: how deep
+            // they hang and where the nearest begins. The first exit of a group
+            // decides it, from how far the group is likely to reach, so that
+            // all its lanes share it.
+            if (!under.has(side.key)) {
+              const reach = Math.abs(dot(side.s, pt.at.t)) > 0.5 ? (mates.length - 1) * 2 * laneOf((plan.near + plan.far + EXIT_GAP * plan.r) / 2, plan.r) + GRID * plan.r : 0;
+              const ahead = discs.map(({ C, R }) => ({ R, x: dot([C[0] - pt.C[0], C[1] - pt.C[1]], pt.at.t), y: dot([C[0] - pt.C[0], C[1] - pt.C[1]], side.d) }))
+                .filter(({ R, x, y }) => x + R > 0 && x - R < reach && y > 0);
+              const deepest = Math.max(0, ...ahead.map(({ R, y }) => y + R));
+              under.set(side.key, { base: deepest > 0 ? laneOf(deepest + 0.15 * plan.r, plan.r) : 0, clear: Math.min(Infinity, ...ahead.map(({ R, x }) => x - R)) });
+            }
+            const fan = Object.assign({ k: mates.indexOf(exit), n: mates.length - 1, others: sides.some((other, i) => other.turn && pt.body.kids[i] !== exit) }, under.get(side.key));
             const { rim: own, curve, more } = clearOf(doc, exit, plan, rimsUp(rec), extra => gridTurn(doc, exit, pt.at, side, side.least, shift, plan, extra, step, room, least, fan));
             turned.set(side.key, 2 * laneOf((shift + plan.near + plan.far + EXIT_GAP * plan.r) / 2, plan.r));
             made(own, curve, more);

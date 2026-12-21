@@ -1255,6 +1255,23 @@
     equal(['D1', 'D2', 'D3'].map(id => Math.round(depth(scene.byKey.get('A/p/' + id).rim.at(0).p[1]) * 1e4) / 1e4), [3, 3, 3], 'they turn down below the lanes');
   });
 
+  test('the lanes of exits that turn beside each other pass below the loops hanging below the line', () => {
+    const exits = [loop('D1', [point('d1')], { dir: 'down' }), loop('D2', [point('d2')], { dir: 'down' }), loop('D3', [point('d3')], { dir: 'down' })];
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [point('s'), Object.assign(point('p'), { kids: exits }), loop('in1', [], { inside: true }), loop('in2', [loop('x')], { inside: true }), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), strokes = id => scene.byKey.get('A/p/' + id).strokes;
+    ['in1', 'in2'].forEach(id => {
+      const sub = scene.byKey.get('A/' + id), [cx, cy] = sub.rim.C || sub.C;
+      ['D1', 'D2', 'D3'].forEach(e => ok(strokes(e).every(pts => pts.every(q => Math.hypot(q[0] - cx, q[1] - cy) > sub.r)), e + ' stays out of ' + id));
+    });
+    // No two connectors cross: sampled segments of different exits never intersect.
+    const segs = id => [].concat(...strokes(id).map(pts => pts.slice(1).map((q, i) => [pts[i], q])));
+    const cross = ([a, b], [c, e]) => {
+      const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+      return o(a, b, c) * o(a, b, e) < 0 && o(c, e, a) * o(c, e, b) < 0;
+    };
+    [['D1', 'D2'], ['D1', 'D3'], ['D2', 'D3']].forEach(([u, v]) => ok(!segs(u).some(g => segs(v).some(h => cross(g, h))), u + ' and ' + v + ' do not cross'));
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
