@@ -161,11 +161,11 @@
     const inner = outer;
     const spacing = (kind === 'line' ? span || SPAN : kind === 'ring' ? 2 * PI : 240 * PI / 180) / room;
     points.forEach((point, i) => point.loops.forEach(k => {
-      if (M.isCheckpoint(k)) { goals.set(k.id, { f: slotAt(where[i], kind), s: DOT, h: 0, n: DOT }); return; }
+      if (M.isCheckpoint(k)) { goals.set(k.id, { f: slotAt(where[i], kind, room), s: DOT, h: 0, n: DOT }); return; }
       const s = k.inside ? inner : outer, own = isRing(doc, k);
       const lift = ring ? (k.inside && kind !== 'line' ? look.liftInside : look.lift) : own ? look.ownLift : LIFT;
       const n = ring ? Math.min(look.neck * s, look.share * spacing) : own ? Math.min(look.ownNeck * s, 0.47 * spacing) : NECK * s;
-      goals.set(k.id, { f: slotAt(where[i], kind), s, h: lift * s * (k.inside ? -1 : 1), n });
+      goals.set(k.id, { f: slotAt(where[i], kind, room), s, h: lift * s * (k.inside ? -1 : 1), n });
     }));
     if (kind === 'line') {
       const L = span || SPAN, from = exit ? (head === undefined ? EXIT_HEAD : head) : count && atStart(0) ? 0 : GRID;
@@ -221,8 +221,14 @@
 
   // The position of a slot as a fraction of the rim's length, from its place x
   // between 0 and 1 among the slots.
-  function slotAt(x, kind) {
-    return kind === 'curl' ? (60 + x * 240 - 50) / 260 : x;
+  // On a sub-loop's own loop the slots are spread around the circle as if its
+  // crossing at the bottom took one more, so that they sit symmetrically,
+  // three at its left, top and right, but never closer to the crossing than
+  // 60 degrees. `room` is how many loops' room they take.
+  const curlWidth = room => (room > 1 ? Math.min(360 * room / (room + 1), 240 * room / (room - 1)) : 240);
+  function slotAt(x, kind, room) {
+    if (kind !== 'curl') return x;
+    return (180 + (x - 0.5) * curlWidth(room) - 50) / 260;
   }
 
   // The radius of a checkpoint on the line of a loop of radius r. While it grows
@@ -1529,8 +1535,10 @@
     const depth = 1 - Math.hypot(x, y) / rec.r, a = Math.atan2(y, x);
     if (rec.kind === 'ring') return { v: turn(a + PI / 2) / T, depth };
     const deg = turn(rec.rim.turn * (a - rec.rim.a0)) * 180 / PI;
-    // Angles near the foot past the end of the line count as its start.
-    return { v: ((deg > 310 ? deg - 360 : deg) - 10) / 240, depth };
+    // Angles near the foot past the end of the line count as its start. The
+    // slots are spread as slotAt() spreads them.
+    const width = curlWidth(roomOf(rec.body.kids, 'curl').room);
+    return { v: ((deg > 310 ? deg - 360 : deg) + 50 - 180) / width + 0.5, depth };
   }
 
   // The same position for point i of n, and the signed way from one to another.

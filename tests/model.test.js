@@ -1163,6 +1163,19 @@
     equal(level(pit.arrows), level(down), 'its arrows are level with those of the line');
   });
 
+  test('the sub-loops of a loop sit symmetrically around its middle', () => {
+    // Three at its left, top and right; two above and below its middle.
+    const at = n => {
+      const kids = Array.from({ length: n }, (_, i) => loop('k' + i));
+      const doc = freeze(M.insert(M.createDoc(), loop('A', [loop('B', kids)]), { x: 0, y: 0, open: true }));
+      const scene = draw(doc), B = scene.byKey.get('A/B');
+      return kids.map(k => { const C = scene.byKey.get('A/B/' + k.id).C; return Math.round(Math.atan2(C[1] - B.C[1], C[0] - B.C[0]) * 180 / Math.PI); });
+    };
+    equal(at(3).sort((a, b) => a - b), [-90, 0, 180], 'three');
+    const two = at(2);
+    equal(two[0] + two[1], -180, 'two, mirrored about the top');
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;
