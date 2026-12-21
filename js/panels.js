@@ -130,11 +130,12 @@
 
   // A still picture of the prefab, made by the same code as the canvas.
   function drawThumb(svg, prefab) {
-    const size = { w: 46, h: 46 }, full = prefab.kids.length > 0;
+    const size = { w: 46, h: 46 };
     const root = { x: 0, y: 0, open: prefab.open, loop: M.createPlacement(prefab.id) }, doc = { roots: [root], prefabs: app.doc.prefabs };
-    // A line fills the width, and its sub-loops decide where its middle is.
-    const box = Loops.layout.rootBounds(doc, root);
-    const view = prefab.open ? { x: 0, y: (box.top + box.bottom) / 2, z: size.w / (box.right - box.left) } : { x: 0, y: 0, z: full ? 0.092 : 0.15 };
+    // It fills the picture as drawn, with a little room at the edges.
+    const box = Loops.layout.drawnBounds(doc, root, false), edge = 3;
+    const z = Math.min((size.w - 2 * edge) / Math.max(1, box.right - box.left), (size.h - 2 * edge) / Math.max(1, box.bottom - box.top));
+    const view = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, z };
     const scene = Loops.layout.buildScene(doc, view, size, null);
     // The marker says nothing here, where everything is a prefab.
     scene.loops.forEach(rec => { rec.loop = Object.assign({}, rec.loop, { prefab: null }); });

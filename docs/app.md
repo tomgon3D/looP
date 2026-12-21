@@ -123,7 +123,7 @@ For a selected sub-loop: "Add branch" (`B`) adds an empty loop opposite, "Move i
 
 ### Library
 
-- "Save as prefab", or dropping a loop on the library, makes the loop a prefab's first placement. Clicking a prefab highlights its placements and offers renaming, color, placing and deleting.
+- "Save as prefab", or dropping a loop on the library, makes the loop a prefab's first placement. Its picture there fills the square as drawn (`drawnBounds` without room for names). Clicking a prefab highlights its placements and offers renaming, color, placing and deleting.
 - A prefab keeps its saved form, shown in its picture, for new placements on the canvas; nested, a placement is closed. Each placement on the canvas opens or closes by itself.
 - An edit inside any placement reaches all; the line label after a placement is its own. Placements have a small diamond; selecting one highlights the others and counts the uses.
 - "Make independent" unlinks one placement (prefabs inside stay linked); deleting a prefab makes its placements independent. A prefab cannot contain itself, even indirectly; such a drop or paste is refused.

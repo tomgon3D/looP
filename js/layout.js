@@ -1640,12 +1640,18 @@
   // same loops again and again, so the result is kept for each root record
   // and the prefabs it was drawn with: an edit makes new records.
   const boundsCache = new WeakMap();
-  function drawnBounds(doc, root) {
+  // `names` adds room for names, which below lines and beside dots stand
+  // outside what is drawn; a thumbnail shows none.
+  function drawnBounds(doc, root, names = true) {
     const kept = boundsCache.get(root);
-    if (kept && kept.prefabs === doc.prefabs) return kept.box;
-    const box = measureBounds(doc, root);
-    boundsCache.set(root, { prefabs: doc.prefabs, box });
-    return box;
+    let box = kept && kept.prefabs === doc.prefabs ? kept.box : undefined;
+    if (box === undefined) {
+      box = measureBounds(doc, root);
+      boundsCache.set(root, { prefabs: doc.prefabs, box });
+    }
+    if (!box) return rootBounds(doc, root);
+    const pad = names ? 60 * rootScale(doc, root) : 0;
+    return { left: box.left - pad, right: box.right + pad, top: box.top - pad, bottom: box.bottom + pad };
   }
 
   function measureBounds(doc, root) {
@@ -1657,11 +1663,9 @@
       (rec.strokes || []).forEach(pts => pts.forEach(p => take(p[0], p[1], 0)));
       if (rec.C && !rec.flat) take(rec.C[0], rec.C[1], rec.r || 0);
     });
-    if (left > right) return rootBounds(doc, root);
-    // Names stand below lines and beside dots.
-    const pad = 60 * rootScale(doc, root);
+    if (left > right) return null;
     const [l, t] = toWorld(view, size, [left, top]), [r, b] = toWorld(view, size, [right, bottom]);
-    return { left: l - pad, right: r + pad, top: t - pad, bottom: b + pad };
+    return { left: l, right: r, top: t, bottom: b };
   }
 
   // The world rectangle that a free-standing loop takes up.
