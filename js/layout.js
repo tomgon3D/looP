@@ -1405,8 +1405,12 @@
               D = Math.max(D, across + R + plan.near + margin);
             });
             // Exits of other checkpoints on the same open line run parallel.
+            // One that runs past where such an exit leaves the line would cross
+            // its switch at any depth above it, so it runs below it instead.
             bands.forEach(band => {
-              if (band.sign !== side.sign || pt.q + to < band.from || pt.q + from > band.to || band.lo > D + plan.far || band.hi < D - plan.near) return;
+              if (band.sign !== side.sign || band.pt === pt || pt.q + to < band.from || pt.q + from > band.to || band.hi < D - plan.near) return;
+              const across = pt.q + to > band.q && pt.q + from < band.sw;
+              if (!across && band.lo > D + plan.far) return;
               D = Math.max(D, band.hi + plan.near + margin);
             });
             D = snap(D);
@@ -1437,7 +1441,7 @@
           if (!first.has(side.sign)) first.set(side.sign, D);
           made(own, curve);
           reached.set(side.sign, D + plan.far);
-          if (rec.flat) bands.push({ sign: side.sign, from: pt.q + a * 0.5, to: pt.q + a + plan.L, lo: D - plan.near, hi: D + plan.far });
+          if (rec.flat) bands.push({ pt, q: pt.q, sw: pt.q + a, sign: side.sign, from: pt.q + a * 0.5, to: pt.q + a + plan.L, lo: D - plan.near, hi: D + plan.far });
         });
       });
     };
