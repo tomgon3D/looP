@@ -70,7 +70,7 @@ How lööP behaves and where the code is. Data and file format: `docs/data.md`; 
 ### Name and logo
 
 - The name is lööP, with a capital P only, also starting a sentence. Technical names stay `loop-tool` and `Loops`, so files and autosaves keep opening.
-- The logo (`assets/logo.svg`, colored by a filter in `css/app.css`) is on the start screen and top bar; the tab icon (`assets/favicon.svg`) is an ö with loops for dots. Help ends with the copyright and `LICENSE`.
+- The logo (`assets/logo.svg`, colored by a filter in `css/app.css`) is on the start screen and top bar; the tab icon (`assets/favicon.svg`) is an ö with loops for dots; both lines end in a dot at each end. Help ends with the copyright and `LICENSE`.
 
 ### Inside loops
 
