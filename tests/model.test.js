@@ -1281,6 +1281,13 @@
     ok(lanes.every((v, i) => Math.abs(v - (i + 1)) < 1e-6), 'evenly spaced: ' + lanes.map(v => v.toFixed(2)));
   });
 
+  test('an earlier exit moves past a later checkpoint\'s exits however far they reach', () => {
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [Object.assign(point('P'), { kids: [loop('B', [point('b1'), point('b2')])] }), Object.assign(point('Q'), { kids: [loop('E1', [loop('k', [], { inside: true })]), loop('E2'), loop('E3')] }), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), y0 = scene.byKey.get('A').rim.at(0).p[1], depth = key => Math.abs(scene.byKey.get(key).rim.at(0).p[1] - y0);
+    const lanes = ['A/Q/E1', 'A/Q/E2', 'A/Q/E3', 'A/P/B'].map(key => depth(key) / (depth('A/Q/E2') - depth('A/Q/E1')));
+    ok(lanes.slice(1).every((v, i) => Math.abs(v - lanes[i] - 1) < 1e-6), 'one lane apart, B last: ' + lanes.map(v => v.toFixed(2)));
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

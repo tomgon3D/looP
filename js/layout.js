@@ -1377,7 +1377,8 @@
           // one only needs room for the lines and labels between them, which
           // keeps them evenly spaced.
           let D = snap(Math.max(side.least, reached.has(sideKey) ? reached.get(sideKey) + plan.near + (rim.flat ? 0 : EXIT_GAP * plan.r) : 0));
-          const limit = 4 * D, margin = 0.15 * plan.r;
+          let limit = 4 * D;
+          const margin = 0.15 * plan.r;
           if (!rim.flat) {
             // Exits of different checkpoints that run the same way stack.
             const key = side.d.join() + side.sign, passes = aroundCircle(pt.at, s, side.d);
@@ -1415,6 +1416,9 @@
               const across = pt.q + to > band.q && pt.q + from < band.sw;
               if (!across && band.lo > D + plan.far) return;
               D = Math.max(D, band.hi + plan.near + margin);
+              // How far an exit may move for loops is limited, but it always
+              // moves past other exits, which would otherwise cross it.
+              limit = Math.max(limit, snap(D));
             });
             D = snap(D);
             if (D > limit) { D = limit; break; }
