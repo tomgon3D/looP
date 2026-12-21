@@ -256,7 +256,8 @@
   // ---------------------------------------------------------------- adding
 
   app.addFree = (open, at) => {
-    const loop = M.createLoop(), scale = app.newScale();
+    // Lines are always the usual size; circles suit the view.
+    const loop = M.createLoop(), scale = open ? 1 : app.newScale();
     const target = at ? { x: at.x, y: at.y, open, scale } : freeSpot(app.doc, loop, open, Loops.canvas.center(), scale);
     app.commit(M.insert(app.doc, loop, target), { type: 'loop', path: [loop.id] });
     Loops.canvas.reveal([loop.id]);

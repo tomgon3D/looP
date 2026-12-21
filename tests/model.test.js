@@ -1176,6 +1176,9 @@
     const line = draw(started).byKey.get('A'), start = draw(started).byKey.get('A/p');
     ok(Math.hypot(start.C[0] - (100 + 500), start.C[1] - (50 + 400)) < 1e-6 && start.q === 0, 'the line starts where the dot was');
     ok(line.flat);
+    // A checkpoint made zoomed out is larger, but a line started on it is not.
+    const big = M.insert(M.insert(M.createDoc(), loop('A', [loop('B')]), { x: 0, y: 0, open: true }), M.createCheckpoint({ id: 'p' }), { x: 100, y: 50, scale: 3 });
+    equal(M.startLine(big, 'p', M.findLoop(big, 'A').loop, false, { x: 0, y: 0 }).roots[0].scale, undefined, 'a line is the usual size');
   });
 
   test('the start-up scene is a line from Start to End with a loop, a branch and an exit', () => {

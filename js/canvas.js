@@ -703,7 +703,7 @@
           // A line dropped on a checkpoint on its own starts there.
           const t = layout.WAYS[loop.dir] || layout.WAYS.right;
           drag.starts = loop.id;
-          const half = layout.LINE / 2 * M.scaleOf(root);
+          const own = !drag.fresh && M.findRoot(base, loop.id), half = layout.LINE / 2 * (own ? M.scaleOf(own) : 1);
           app.preview = M.startLine(base, point.id, loop, drag.fresh, { x: root.x + t[0] * half, y: root.y + t[1] * half });
         } else {
           // Dropped on the last checkpoint of a line on the canvas, the line
@@ -733,9 +733,10 @@
     } else {
       const w = layout.toWorld(canvas.view, canvas.size(), drag.at);
       // Something new, or a sub-loop taken out, gets the size that suits the
-      // view; a free-standing loop keeps its own.
+      // view; a free-standing loop keeps its own. Lines are always the usual
+      // size, so that their length means the same at any zoom.
       target = { x: w[0] - drag.grab[0], y: w[1] - drag.grab[1], open: drag.open };
-      if (drag.fresh || !M.findRoot(base, loop.id)) target.scale = app.newScale();
+      if (!drag.open && (drag.fresh || !M.findRoot(base, loop.id))) target.scale = app.newScale();
     }
     app.preview = drag.fresh ? M.insert(base, loop, target) : M.move(base, loop.id, target);
     if (drag.parentPath && drag.spot && drag.spot.end !== undefined) app.preview = M.setEnd(app.preview, loop.id, drag.spot.end);

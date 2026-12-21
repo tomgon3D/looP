@@ -625,8 +625,10 @@
     delete first.end;
     delete first.through;
     delete first.stretch;
-    // The line has the size of the checkpoint it starts at.
-    return insert(next, Object.assign({}, own, { kids: [first].concat(kids) }), { x: at.x, y: at.y, open: true, scale: findRoot(doc, pointId).scale });
+    // A line keeps its own size if it had one on the canvas; a new line is the
+    // usual size, whatever the size of the checkpoint.
+    const was = findRoot(doc, line.id);
+    return insert(next, Object.assign({}, own, { kids: [first].concat(kids) }), Object.assign({ x: at.x, y: at.y, open: true }, was && was.scale ? { scale: was.scale } : null));
   }
 
   // Extending a line at its end adds a stretch of line there, `stretch` long
