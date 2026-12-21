@@ -1597,6 +1597,18 @@
     ok(L.rootBounds(long, long.roots[0]).right > tip[0] - wide.w / 2 + view.x, 'the bounds reach its end');
   });
 
+  test('a long exit runs below the exits of later checkpoints instead of crossing them', () => {
+    const long = loop('X', ['a', 'b', 'c', 'd', 'e'].map(id => loop(id)).concat([point('xe')]));
+    const doc = M.insert(M.createDoc(), loop('A', [point('s'), loop('m'), exits(point('p'), [long]), exits(point('q'), [loop('Y', [loop('f'), point('ye')])]), point('e')]), { x: 0, y: 0, open: true });
+    const scene = L.buildScene(doc, { x: 600, y: 0, z: 1 }, { w: 3000, h: 1200 }, null);
+    const line = scene.byKey.get('A'), x = scene.byKey.get('A/p/X'), y = scene.byKey.get('A/q/Y');
+    ok(x.rim.at(0).p[1] > y.rim.at(0).p[1], 'the earlier exit runs further from the line');
+    // Below Y's switch, X has passed: at the x where Y's switch ends, X is deeper.
+    const end = y.rim.at(0).p, xs = x.strokes.flat().filter(pt => Math.abs(pt[0] - end[0]) < 4);
+    ok(xs.length && xs.every(pt => pt[1] > end[1]), 'and passes below where the later one starts');
+    ok(line.C[1] < y.rim.at(0).p[1], 'both run below the line');
+  });
+
   test('a line dropped past the end of an empty line extends it at its end', () => {
     const empty = M.insert(M.createDoc(), loop('A'), { x: 0, y: 0, open: true });
     let joined = M.joinLine(empty, 'A', M.createLoop(), true, false, 'p1');

@@ -1227,7 +1227,11 @@
       // How far beyond that the exits that pass around the circle reach so
       // far, above and below, so that those of different checkpoints stack.
       const around = new Map();
-      rec.subs.forEach(pt => {
+      // Off an open line, the exits of later checkpoints are placed first and
+      // run nearest to it: an earlier exit long enough to reach them then runs
+      // below them instead of crossing their switches.
+      const order = rim.flat ? rec.subs.slice().reverse() : rec.subs;
+      order.forEach(pt => {
         if (!pt.point || !pt.body.kids.length) return;
         // How far the exits so far reach on each side, and how far away the
         // first one there runs. Later exits on a side run further away but
