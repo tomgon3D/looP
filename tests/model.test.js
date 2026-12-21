@@ -1212,6 +1212,14 @@
     ok(y2 - x2 > 0.5 * r && z2 - y2 > 0.5 * r, 'flipped, it runs between its exit and the next: ' + [x2, y2, z2].map(Math.round));
   });
 
+  test('exits off an open line run on a grid across it, half a step apart', () => {
+    const exits = ['x0', 'x1', 'x2'].map(id => loop(id, [loop(id + 'l'), point(id + 'e')]));
+    const doc = freeze(M.insert(M.createDoc(), loop('A', [point('s'), Object.assign(point('p'), { kids: exits }), point('e')]), { x: 0, y: 0, open: true }));
+    const scene = draw(doc), line = scene.byKey.get('A'), y0 = line.rim.at(0).p[1], half = L.LINE / 6 * line.r / L.LINE_SCALE;
+    const depths = exits.map(e => { const rim = scene.byKey.get('A/p/' + e.id).rim; return (rim.at(rim.L / 2).p[1] - y0) / half; });
+    ok(depths.every(x => x > 0.5 && Math.abs(x - Math.round(x)) < 1e-6), 'depths in half steps: ' + depths.map(x => x.toFixed(2)));
+  });
+
   test('a checkpoint alone on a line sits at its start or, when told, its end, and stays off the start', () => {
     const doc = freeze(M.insert(M.createDoc(), loop('A', [point('p')]), { x: 0, y: 0, open: true }));
     const q = d => draw(d).byKey.get('A/p').q, L = draw(doc).byKey.get('A').rim.L;

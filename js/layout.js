@@ -411,6 +411,10 @@
    */
   const gridSwitch = (usual, step, room, least) => Math.min(usual, Math.max(step / 4, Math.min(step / 2 - room, step - least)));
 
+  // The distance of an exit from the open line it leaves, rounded up to the
+  // grid across the line: half a `GRID` step of the exit's radius r.
+  const laneOf = (D, r) => Math.ceil(D / (GRID * r / 2) - 1e-9) * (GRID * r / 2);
+
   // A switch steeper than MIN_SWITCH leaves the dot tilted toward its exit, so
   // that the switches of exits at different depths fan out from the dot
   // instead of running on top of each other down to where they turn.
@@ -1297,7 +1301,10 @@
             return;
           }
           const sideKey = rim.flat ? side.sign : side.d.join() + side.sign;
-          let D = Math.max(side.least, reached.has(sideKey) ? reached.get(sideKey) + plan.near + EXIT_GAP * plan.r : 0);
+          // Off an open line exits run on a grid across it too, half a step
+          // apart, so that they line up with the exits of other checkpoints.
+          const snap = D => (rim.flat ? laneOf(D, plan.r) : D);
+          let D = snap(Math.max(side.least, reached.has(sideKey) ? reached.get(sideKey) + plan.near + EXIT_GAP * plan.r : 0));
           const limit = 4 * D, margin = 0.15 * plan.r;
           if (!rim.flat) {
             // Exits of different checkpoints that run the same way stack.
@@ -1333,6 +1340,7 @@
               if (band.sign !== side.sign || pt.q + to < band.from || pt.q + from > band.to || band.lo > D + plan.far || band.hi < D - plan.near) return;
               D = Math.max(D, band.hi + plan.near + margin);
             });
+            D = snap(D);
             if (D > limit) { D = limit; break; }
             if (D === before) break;
           }
@@ -1352,7 +1360,7 @@
             const most = MAX_LEAN + steepLean(D, switchFor(D));
             if (a > MIN_SWITCH * D) { a = Math.max(MIN_SWITCH * D, a * 0.85); lean = steepLean(D, a); }
             else if (lean < most) { lean = Math.min(most, lean + 0.35); a = switchFor(D); }
-            else if (D < limit) { D = Math.min(limit, D * 1.15); a = switchFor(D); lean = steepLean(D, a); }
+            else if (D < limit) { D = Math.min(limit, snap(D * 1.15)); a = switchFor(D); lean = steepLean(D, a); }
             else { a = switchFor(D); lean = steepLean(D, a); break; }
           }
           gridExit(doc, exit, plan, gridSpot(a, room, least, step), a);
@@ -1481,6 +1489,7 @@
         const base = rim, up = rims.slice();
         // As drawn: off an open line, the exit sits on the line's grid.
         const step = plan.gap * plan.r, room = 1.2 * Math.min(8, 0.17 * plan.r), least = firstRoom(doc, exit, plan.r, plan.gap);
+        if (base.flat && !side.turn) side.least = laneOf(side.least, plan.r);
         let a = EXIT_SWITCH * side.least;
         if (base.flat && !side.turn) {
           a = gridSwitch(a, step, room, least);
@@ -1492,7 +1501,7 @@
           return Math.hypot(C[0] - base.C[0], C[1] - base.C[1]) + g.s * base.r * (M.bodyOf(doc, k).kids.some(sub => !sub.inside) ? 2.3 : 1.15);
         }));
         rim = side.turn ? clearOf(doc, exit, plan, up, extra => gridTurn(doc, exit, at, side, side.least, 0, plan, extra, step, room, least)).rim
-          : base.flat ? exitRim(at, base.bend, side.s, side.least, a, plan).rim
+          : base.flat ? exitRim(at, base.bend, side.s, laneOf(side.least, plan.r), a, plan).rim
             : exit.dir ? clearOf(doc, exit, plan, up, extra => circleExit(base, at, side.s, side.least, plan, extent, undefined, side.d, extra)).rim
               : circleExit(base, at, side.s, side.least, plan, extent, undefined, side.d).rim;
         rims.push(rim);
