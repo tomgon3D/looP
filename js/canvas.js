@@ -542,18 +542,19 @@
           return;
         }
         if (rec.r < 14 || (best && best.point)) return;
-        const z = rec.r / layout.LINE_SCALE, c = rec.flat && layout.lineCoords(rec, p);
         // A line dropped a little past the end of another line extends it, so
         // that a drop that overshoots the end dot does not land on the canvas.
-        // This stays within the distance at which isOutside lets it go.
-        const past = joins(rec) ? END_REACH * z : 10;
-        const inside = rec.flat
-          ? c.x > -rec.rim.L / 2 - 10 && c.x < rec.rim.L / 2 + past && Math.abs(c.y) < 110 * z
+        // This stays within the distance at which isOutside lets it go. On the
+        // bend where an exit leaves, the gap is measured to the drawn exit.
+        // Equal gaps keep the line found first, which is the line before its
+        // exits.
+        const z = rec.r / layout.LINE_SCALE, c = rec.flat && layout.lineCoords(rec, p);
+        const gap = joins(rec) ? layout.joinGap(rec, p, END_REACH) : Infinity;
+        const inside = joins(rec) ? gap < Infinity
+          : rec.flat ? c.x > -rec.rim.L / 2 - 10 && c.x < rec.rim.L / 2 + 10 && Math.abs(c.y) < 110 * z
           : distance(p, rec.C) < rec.r;
         if (inside && (!best || rec.r < best.r)) best = rec;
         if (inside && rec.flat) {
-          // How far the pointer is from the line, or from its end beyond it.
-          const beyond = Math.max(0, c.x - rec.rim.L / 2, -rec.rim.L / 2 - c.x), gap = Math.hypot(beyond, c.y);
           const closer = joins(rec) ? gap < lineGap : !line || rec.r < line.r;
           if (closer) { line = rec; lineGap = gap; }
         }

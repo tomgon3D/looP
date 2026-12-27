@@ -1066,6 +1066,23 @@
     return { x: dot(d, t), y: dot(d, o) };
   }
 
+  // How far a pointer is from an open line that a dragged line could join, or
+  // Infinity when it is outside the line's zone. The zone runs along the line,
+  // from a little before its start to `reach` (in line units) past its end. A
+  // dragged line joins the line with the smallest gap.
+  function joinGap(rec, p, reach) {
+    const z = rec.r / LINE_SCALE, c = lineCoords(rec, p), half = rec.rim.L / 2;
+    // An exit leaves its checkpoint along a bend before its straight part
+    // begins. A pointer on the bend is measured to the drawn exit, so that the
+    // exit takes a drop there when it is nearer than the line it leaves.
+    if (rec.exit && c.x < -half) {
+      const drawn = distanceToLine(rec, p);
+      if (drawn < 110 * z) return drawn;
+    }
+    if (c.x <= -half - 10 || c.x >= half + reach * z || Math.abs(c.y) >= 110 * z) return Infinity;
+    return Math.hypot(Math.max(0, c.x - half, -half - c.x), c.y);
+  }
+
   // Whether two segments cross.
   function segmentsCross(a, b, c, d) {
     const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
@@ -1755,6 +1772,6 @@
 
   Loops.layout = {
     RING, EMPTY_RING, LINE, LINE_SCALE, lineSpan, WAYS, rootScale, Motion, buildScene, locate, spotOf, rootBounds, drawnBounds, pointerOn, pointAt, wayTo, nearestPoint, gapAt,
-    toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords
+    toneAt, toScreen, toWorld, arcPoints, clipStroke, clamp, lineWidth, passUnder, encloses, distanceToLine, distanceToRim, lineCoords, joinGap
   };
 })(window);

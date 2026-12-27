@@ -1391,6 +1391,41 @@
     ok(Math.abs(exit.arrows[0].at.p[0] - (dot.C[0] + below.C[0]) / 2) < 1e-6, 'halfway from its checkpoint');
   });
 
+  // A dragged line joins the line with the smallest `joinGap`, so these tests
+  // pin which line takes a drop.
+  test('a line dropped on the bend where an exit leaves goes to the nearer line', () => {
+    const scene = draw(M.startDoc()), main = scene.roots[0].loops[0], exit = scene.loops.find(r => r.exit);
+    // The exit's first stroke is its bend from the checkpoint; its middle lies
+    // before the exit's straight part, nearer to the exit than to the line.
+    const bend = exit.strokes[0], p = bend[Math.floor(bend.length / 2)];
+    ok(L.lineCoords(exit, p).x < -exit.rim.L / 2, 'the point is on the bend, before the straight part');
+    const toExit = L.joinGap(exit, p, 60), toMain = L.joinGap(main, p, 60);
+    ok(toExit < toMain, 'the exit (' + toExit + ') is nearer than the line (' + toMain + ')');
+    // There it is the exit's earlier half, so the dropped line branches off it.
+    ok(L.pointerOn(exit, p).v < 0.5, 'it counts as the start of the exit');
+    // Right at the checkpoint the two are equally near, and the line keeps it.
+    const at = bend[0];
+    ok(L.joinGap(main, at, 60) <= L.joinGap(exit, at, 60), 'at the checkpoint the line is not farther');
+    // Far from the bend, on the line's own stretch, the line stays nearer.
+    const on = main.rim.at(main.rim.L / 4).p;
+    ok(L.joinGap(main, on, 60) < L.joinGap(exit, on, 60), 'the line wins on its own stretch');
+  });
+
+  test('a line dropped just before another line\'s start stays on the canvas', () => {
+    const scene = draw(M.startDoc());
+    scene.loops.filter(rec => rec.flat).forEach(rec => {
+      const { p, t } = rec.rim.at(0), z = rec.r / L.LINE_SCALE;
+      const before = [p[0] - t[0] * 30 * z, p[1] - t[1] * 30 * z];
+      // An exit's bend lies before its start, so only a line on the canvas is
+      // free there.
+      if (!rec.exit) equal(L.joinGap(rec, before, 60), Infinity, rec.key + ' takes a drop before its start');
+      // Past the end, the reach holds up to its limit and no further.
+      const end = rec.rim.at(rec.rim.L);
+      ok(L.joinGap(rec, [end.p[0] + end.t[0] * 50 * z, end.p[1] + end.t[1] * 50 * z], 60) < Infinity, rec.key + ' takes a drop a little past its end');
+      equal(L.joinGap(rec, [end.p[0] + end.t[0] * 70 * z, end.p[1] + end.t[1] * 70 * z], 60), Infinity, rec.key + ' takes a drop far past its end');
+    });
+  });
+
   test('the arrows on the two sides of a loop are level', () => {
     // On a sub-loop they sit halfway between its crossing and its own
     // sub-loops at the top: at its widest, level with its center.
