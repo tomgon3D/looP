@@ -1405,7 +1405,7 @@
     ok(L.pointerOn(exit, p).v < 0.5, 'it counts as the start of the exit');
     // Right at the checkpoint the two are equally near, and the line keeps it.
     const at = bend[0];
-    ok(L.joinGap(main, at, 60) <= L.joinGap(exit, at, 60), 'at the checkpoint the line is not farther');
+    ok(L.joinGap(main, at, 60) <= L.joinGap(exit, at, 60) + 1e-9, 'at the checkpoint the line is not farther');
     // Far from the bend, on the line's own stretch, the line stays nearer.
     const on = main.rim.at(main.rim.L / 4).p;
     ok(L.joinGap(main, on, 60) < L.joinGap(exit, on, 60), 'the line wins on its own stretch');
@@ -1423,6 +1423,16 @@
       const end = rec.rim.at(rec.rim.L);
       ok(L.joinGap(rec, [end.p[0] + end.t[0] * 50 * z, end.p[1] + end.t[1] * 50 * z], 60) < Infinity, rec.key + ' takes a drop a little past its end');
       equal(L.joinGap(rec, [end.p[0] + end.t[0] * 70 * z, end.p[1] + end.t[1] * 70 * z], 60), Infinity, rec.key + ' takes a drop far past its end');
+    });
+    // An exit that leaves from a line's start has its bend there, and the
+    // bend does not reach back past the start either.
+    const doc = M.startDoc(), id = doc.roots[0].loop.id, joined = M.joinLine(doc, id, M.createLoop(), true, true).doc;
+    const branched = draw(joined), main = branched.byKey.get(id), exit = branched.loops.find(rec => rec.exit && rec.parent.loop.label === 'Start');
+    ok(exit, 'the new exit leaves from Start');
+    const { p, t } = main.rim.at(0), z = main.r / L.LINE_SCALE;
+    [[30, 0], [30, 20], [60, 40]].forEach(([back, down]) => {
+      const before = [p[0] - t[0] * back * z, p[1] + down * z];
+      equal(branched.loops.filter(rec => rec.flat).map(rec => L.joinGap(rec, before, 60)).filter(gap => gap < Infinity), [], 'a drop ' + back + ' before and ' + down + ' below Start is taken');
     });
   });
 

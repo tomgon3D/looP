@@ -1074,8 +1074,10 @@
     const z = rec.r / LINE_SCALE, c = lineCoords(rec, p), half = rec.rim.L / 2;
     // An exit leaves its checkpoint along a bend before its straight part
     // begins. A pointer on the bend is measured to the drawn exit, so that the
-    // exit takes a drop there when it is nearer than the line it leaves.
-    if (rec.exit && c.x < -half) {
+    // exit takes a drop there when it is nearer than the line it leaves. The
+    // bend begins at the checkpoint, so behind it, before the start of a line
+    // that the exit leaves from its start, a drop still lands on the canvas.
+    if (rec.exit && c.x < -half && c.x >= lineCoords(rec, rec.parent.C).x) {
       const drawn = distanceToLine(rec, p);
       if (drawn < 110 * z) return drawn;
     }

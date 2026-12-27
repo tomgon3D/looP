@@ -507,6 +507,10 @@
   function isOutside(rec, p) {
     if (rec.point) return distance(p, rec.C) > Math.max(6 * rec.r, 60);
     if (!rec.flat) return distance(p, rec.C) > 2.3 * rec.r;
+    // A line that a dragged line could join holds it anywhere in its join
+    // zone, which on an exit's bend can reach further back than the margin
+    // below.
+    if (joins(rec) && layout.joinGap(rec, p, END_REACH) < Infinity) return false;
     const z = rec.r / layout.LINE_SCALE, { x, y } = layout.lineCoords(rec, p);
     return Math.abs(x) > rec.rim.L / 2 + 70 * z || Math.abs(y) > 250 * z;
   }
@@ -544,8 +548,8 @@
         if (rec.r < 14 || (best && best.point)) return;
         // A line dropped a little past the end of another line extends it, so
         // that a drop that overshoots the end dot does not land on the canvas.
-        // This stays within the distance at which isOutside lets it go. On the
-        // bend where an exit leaves, the gap is measured to the drawn exit.
+        // isOutside does not let go within this zone. On the bend where an exit
+        // leaves, the gap is measured to the drawn exit.
         // Equal gaps keep the line found first, which is the line before its
         // exits.
         const z = rec.r / layout.LINE_SCALE, c = rec.flat && layout.lineCoords(rec, p);
