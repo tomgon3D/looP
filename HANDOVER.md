@@ -6,7 +6,8 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 
 ## Where things are
 
-- Main branch: `master`. Remote: `origin`, https://github.com/tomgon3d/looP.git
+- Branch: only `master` is active; the old worktree branches (`claude/...`) are merged. Remote: `origin`, https://github.com/tomgon3d/looP.git
+- `js/`, `css/`: the app's scripts and styles; `docs/app.md` says which script does what.
 - `index.html`: the app. Opens by double-click.
 - `assets/logo.svg`: the logo, used by the app.
 - `assets/logo-on-light.svg` and `assets/logo-on-dark.svg`: copies of the logo with fixed colors, for the README. They change together with `assets/logo.svg`.
@@ -25,24 +26,25 @@ lööP is a tool for visualizing gameplay loops as literal loops. A drawing is o
 
 ## State
 
-- Built: everything listed under "Built" in `docs/PLAN.md`, which is the first version plus inside loops, branches and any-order loops.
-- Not verified: the native file dialogs (tested with stand-ins), Ctrl+C, X and V with a physical keyboard (tested with simulated clipboard events), and any browser other than Chrome and Edge.
+- Built: everything in `docs/app.md`, summarized under "Built" in `docs/PLAN.md`: lines and circles, nesting, inside loops, branches, any order, checkpoints, exits and directions on a grid, comments, fills and stretch colors, prefabs, files and autosave.
+- Tests: `tests/model.html` runs 117 model and layout tests; interaction is checked by hand in the browser.
 
 ## Known gaps
 
-- Two tabs share one autosave, so the last one to change wins. Files are not affected.
-- Undo steps are lost when the page is reloaded.
-- No pinch zoom on touch screens, and the view does not scroll while dragging at the edge. Zooming with the wheel during a drag works.
-- A line that was nested and is taken out later is a circle until the user opens it again. Placements of open prefabs are an exception.
-- On rings with more than about ten sub-loops, names and arrows of the sub-loops show only after zooming in.
-- A label longer than its room ends in “…” on the canvas; the whole text shows only in its editor.
-- Copies of the app from before file version 2 refuse files saved now.
-- In a small loop with several inside loops, the name shows only after zooming in.
+Open issues, unverified parts and missing tests are listed in the backlog of `docs/PLAN.md`.
 
-## Next step
+## Suggested next steps
 
-Let the owner use inside loops, branches and any order, then decide which of the "Proposed" points and parked plans in `docs/PLAN.md` to take up.
+1. Try touch and pinch on a real touch device, including iOS Safari.
+2. Fix drops just before a line's start or on an exit's switch curve, which go to the canvas or main line.
+3. Keep points from shifting when a line or exit is extended, and speed up settling after big length changes.
+4. Add tests for the nearest-line pick, Delete of a stretch, prefab pictures and long exits beside other exits.
 
 ## Working agreement
 
-Planning happens in one session and building in separate ones, each on its own branch and worktree. Build sessions commit to their own branch. `master` changes only when the owner asks, and nothing is ever forced.
+- The planning session plans, investigates and merges. Builds run in their own worktree sessions from a brief written with `docs/BRIEF_TEMPLATE.md`.
+- Build sessions commit only to their own branch. `master` changes only when the owner asks, and nothing is ever forced.
+- Tests are written before the change.
+- Every build is reviewed by two fresh reviewer subagents that see only the diff and `CLAUDE.md`, for up to three rounds.
+- Docs over 20 KB get condensed. Docs describe current behavior; history goes in commit messages.
+- Ignore `sourceFiles/` completely.
